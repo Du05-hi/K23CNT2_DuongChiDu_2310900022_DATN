@@ -27,7 +27,10 @@ import {
   Lock,
   ShieldCheck,
   Flag,
+  LayoutGrid,
+  CalendarRange,
 } from 'lucide-react';
+import { GanttChart } from '@/components/GanttChart';
 import { useSocket } from '@/hooks/useSocket';
 import taskService, { type Task, type Milestone } from '@/services/taskService';
 import projectService from '@/services/projectService';
@@ -140,6 +143,9 @@ export const KanbanPage: React.FC = () => {
   const [tasks, setTasks] = useState<KanbanTask[]>([]);
   const [projectDetails, setProjectDetails] = useState<any>(null);
   const [highlightedId, setHighlightedId] = useState<string | null>(highlightTaskId);
+
+  // View Tab State (Kanban | Gantt)
+  const [activeView, setActiveView] = useState<'kanban' | 'gantt'>('kanban');
 
   // Filters State
   const [searchText, setSearchText] = useState('');
@@ -636,6 +642,40 @@ export const KanbanPage: React.FC = () => {
         </div>
       </div>
 
+      {/* THANH CHUYỂN CHẾ ĐỘ XEM DỰ ÁN (Kanban | Gantt) */}
+      <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
+        <button
+          type="button"
+          onClick={() => setActiveView('kanban')}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
+            activeView === 'kanban'
+              ? 'bg-indigo-600 text-white shadow-sm'
+              : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
+          }`}
+        >
+          <LayoutGrid className="w-4 h-4" />
+          <span>Bảng Kanban</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveView('gantt')}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
+            activeView === 'gantt'
+              ? 'bg-indigo-600 text-white shadow-sm'
+              : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
+          }`}
+        >
+          <CalendarRange className="w-4 h-4" />
+          <span>Gantt</span>
+        </button>
+      </div>
+
+      {activeView === 'gantt' && projectId && (
+        <GanttChart projectId={projectId} />
+      )}
+
+      {activeView === 'kanban' && (
+        <>
       {/* BỘ LỌC KANBAN THÔNG MINH (Phần 4: Kanban Quick Filters) */}
       <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-slate-900/90 lg:flex-row lg:items-center">
         {/* Ô tìm kiếm thời gian thực */}
@@ -1188,6 +1228,8 @@ export const KanbanPage: React.FC = () => {
           );
         })}
       </div>
+        </>
+      )}
 
       {/* MODAL CHI TIẾT TASK (Render một lần duy nhất tại root) */}
       {selectedTaskId && (
