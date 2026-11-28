@@ -5,6 +5,18 @@ import { AuthenticatedRequest } from '../middlewares/authMiddleware';
 import { logActivity } from '../services/activityLogService';
 import { createNotification, sendRealtimeNotification } from '../services/notificationService';
 import { generateKpiStructuredFeedback } from '../services/geminiService';
+import {
+  calculateKpiForUser,
+  determineKpiRank,
+  parseKpiDetails,
+} from '../services/kpiEngine';
+import {
+  ENTERPRISE_NORMS,
+  categorizeTaskHours,
+  computeEnterprisePayroll,
+} from '../services/payrollEngine';
+
+export { parseKpiDetails, determineKpiRank, ENTERPRISE_NORMS, categorizeTaskHours, computeEnterprisePayroll };
 
 export type KpiAiFeedback = {
   strengths: string;
@@ -14,22 +26,6 @@ export type KpiAiFeedback = {
   updatedBy?: string;
   updatedById?: string;
 };
-
-export function parseKpiDetails(raw: unknown): Record<string, any> {
-  if (!raw) return {};
-  if (typeof raw === 'string') {
-    try {
-      const parsed = JSON.parse(raw);
-      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
-    } catch {
-      return {};
-    }
-  }
-  if (typeof raw === 'object' && !Array.isArray(raw)) {
-    return { ...(raw as Record<string, any>) };
-  }
-  return {};
-}
 
 export function extractAiFeedback(rawDetails: unknown): KpiAiFeedback | null {
   const details = parseKpiDetails(rawDetails);
@@ -197,28 +193,6 @@ export const getMyKpi = async (req: AuthenticatedRequest, res: Response): Promis
 };
 
 /**
- * Hàm phụ trợ xác định hạng rank chữ đơn (S, A, B, C, D) chuẩn quốc tế
- */
-export function determineKpiRank(totalScore: number): 'S' | 'A' | 'B' | 'C' | 'D' {
-  if (totalScore >= 90) return 'S';
-  if (totalScore >= 80) return 'A';
-  if (totalScore >= 65) return 'B';
-  if (totalScore >= 50) return 'C';
-  return 'D';
-}
-
-/**
- * Hàm phụ trợ xác định hạng rank dựa trên tổng điểm (tương thích ngược)
- */
-function determineRank(totalScore: number): string {
-  if (totalScore >= 90) return 'S (Xuất sắc)';
-  if (totalScore >= 80) return 'A (Tốt)';
-  if (totalScore >= 65) return 'B (Khá)';
-  if (totalScore >= 50) return 'C (Trung bình)';
-  return 'D (Cần cải thiện)';
-}
-
-/**
  * Phân tích chuỗi period (Tháng YYYY-MM, Quý YYYY-QX, Năm YYYY) thành mốc thời gian Date
  */
 export function parsePeriodRange(rawPeriod?: unknown): { startDate: Date; endDate: Date; normalizedPeriod: string } {
@@ -377,67 +351,27 @@ export async function computeAndPersistKpiForUsers(
   const results = await Promise.all(
     users.map(async (user) => {
       const userTasks = tasksByUser.get(user.id) ?? [];
-      const totalTasksCount = userTasks.length;
-      const completedTasks = userTasks.filter((t) => t.status === 'DONE');
-      const completedTasksCount = completedTasks.length;
-
-      // Công việc hoàn thành đúng hạn (không quá hạn hoặc không set deadline)
-      const onTimeTasks = completedTasks.filter((t) => {
-        if (!t.dueDate) return true;
-        const compDate = t.completedAt ? new Date(t.completedAt) : new Date(t.updatedAt);
-        return compDate <= new Date(t.dueDate);
-      });
-      const onTimeTasksCount = onTimeTasks.length;
-
-      // Xử lý ngoại lệ: Nếu user chưa có task nào trong kỳ
-      const hasTasks = totalTasksCount > 0;
-
-      // 1. Điểm hoàn thành công việc (Trọng số 40%): (Số Task DONE / Tổng Task) * 40
-      const completionRate = hasTasks
-        ? Math.round((completedTasksCount / totalTasksCount) * 100 * 10) / 10
-        : 0;
-      const taskCompletionScore = hasTasks
-        ? Math.round(((completedTasksCount / totalTasksCount) * 40) * 10) / 10
-        : 0;
-
-      // 2. Điểm đúng hạn Deadline (Trọng số 40%): (Số Task DONE đúng hạn / Số Task DONE) * 40
-      const onTimeRate = completedTasksCount > 0
-        ? Math.round((onTimeTasksCount / completedTasksCount) * 100 * 10) / 10
-        : 0;
-      const onTimeScore = completedTasksCount > 0
-        ? Math.round(((onTimeTasksCount / completedTasksCount) * 40) * 10) / 10
-        : 0;
-
-      // 3. Điểm định tính Manager (Trọng số 20%): Mặc định lấy điểm đã chấm hoặc giá trị fallback hợp lệ
       const existingKpi = existingKpiMap.get(user.id);
       const existingDetails = parseKpiDetails(existingKpi?.details);
-      let bonusScore = 0;
 
-      if (!hasTasks) {
-        bonusScore = 0;
-      } else if (typeof existingDetails.bonusScore === 'number') {
-        bonusScore = Math.max(0, Math.min(20, existingDetails.bonusScore));
-      } else if (typeof existingDetails.bonus === 'number') {
-        bonusScore = Math.max(0, Math.min(20, existingDetails.bonus));
-      } else {
-        // Fallback tự động: dựa trên độ ưu tiên task và điểm thưởng kpiBonusScore
-        let autoBonus = 0;
-        for (const t of onTimeTasks) {
-          if (t.priority === 'URGENT') autoBonus += 4;
-          else if (t.priority === 'HIGH') autoBonus += 3;
-          else autoBonus += 2;
-        }
-        for (const t of completedTasks) {
-          if ((t as any).kpiBonusScore) autoBonus += Number((t as any).kpiBonusScore);
-        }
-        bonusScore = Math.min(20, Math.max(0, autoBonus || (completedTasksCount > 0 ? 10 : 0)));
-      }
+      const calc = calculateKpiForUser({
+        tasks: userTasks,
+        existingDetails,
+      });
 
-      // Tổng điểm (tối đa 100)
-      const totalScore = hasTasks
-        ? Math.min(100, Math.round((taskCompletionScore + onTimeScore + bonusScore) * 10) / 10)
-        : 0;
-      const rank = hasTasks ? determineKpiRank(totalScore) : 'D';
+      const {
+        totalTasksCount,
+        completedTasksCount,
+        onTimeTasksCount,
+        hasTasks,
+        completionRate,
+        taskCompletionScore,
+        onTimeRate,
+        onTimeScore,
+        bonusScore,
+        totalScore,
+        rank,
+      } = calc;
 
       const savedKpi = await prisma.kpiLog.upsert({
         where: {
@@ -1701,195 +1635,6 @@ export const saveAiKpiFeedback = async (req: AuthenticatedRequest, res: Response
     });
   }
 };
-
-export const ENTERPRISE_NORMS = {
-  // Nhóm 1: Quản trị dự án & Vận hành nội bộ (Management & Internal Operations)
-  MANAGEMENT_INTERNAL_STANDARD_HOURS: 660, // 660 giờ chuẩn hành chính/kỳ
-  // Nhóm 2: Thực thi Dự án trọng điểm & Phát triển sản phẩm (Core Project Delivery)
-  PROJECT_CORE_HOURS: 200, // 200 giờ chuẩn cốt lõi
-  PROJECT_CONVERSION_RATIO: 3, // 1 giờ dự án = 3 giờ hành chính
-  PROJECT_CONVERTED_STANDARD_HOURS: 600, // 200 * 3 = 600 giờ chuẩn quy đổi
-  // Nhóm 3: Nghiên cứu phát triển (R&D), Sáng kiến & Tối ưu hệ thống (R&D & Innovation)
-  RD_INNOVATION_MAX_HOURS: 500, // Định mức chuẩn 500 giờ/kỳ (Trần nhận thưởng)
-  // Tổng định mức chuẩn toàn diện quy đổi: 660 + 600 + 500 = 1760h
-  TOTAL_ANNUAL_STANDARD_HOURS: 1760,
-
-  // Tham số cấu hình mặc định (cho phép điều chỉnh trên giao diện)
-  DEFAULT_STANDARD_HOUR_RATE: 100000, // 100,000 VNĐ / giờ
-  DEFAULT_PROJECT_HOUR_RATE: 180000, // 180,000 VNĐ / giờ
-  DEFAULT_PROJECT_SCALE_FACTOR: 1.2, // 1.0 đến 1.5 (mặc định 1.2)
-  SENIORITY_FACTORS: {
-    JUNIOR: 0.1,
-    MIDDLE: 0.2,
-    SENIOR: 0.4,
-    TECH_LEAD_DIRECTOR: 0.6,
-  },
-};
-
-/**
- * Phân loại công việc vào 3 nhóm cốt lõi và lấy số giờ thực tế
- */
-export function categorizeTaskHours(task: {
-  title?: string | null;
-  description?: string | null;
-  actualHours?: number | null;
-  estimatedHours?: number | null;
-  project?: { name?: string | null } | null;
-}): { type: 'MANAGEMENT' | 'PROJECT' | 'RD'; hours: number } {
-  const content = `${task.title || ''} ${task.description || ''} ${task.project?.name || ''}`.toLowerCase();
-  const rawHours =
-    Number(task.actualHours) > 0
-      ? Number(task.actualHours)
-      : Number(task.estimatedHours) > 0
-      ? Number(task.estimatedHours)
-      : 8;
-
-  // Nhóm 3: R&D & Sáng kiến
-  if (
-    content.includes('r&d') ||
-    content.includes('nghiên cứu') ||
-    content.includes('sáng kiến') ||
-    content.includes('tối ưu') ||
-    content.includes('innovation') ||
-    content.includes('ai') ||
-    content.includes('poc') ||
-    content.includes('thử nghiệm') ||
-    content.includes('kiến trúc') ||
-    content.includes('cải tiến')
-  ) {
-    return { type: 'RD', hours: rawHours };
-  }
-
-  // Nhóm 1: Quản trị & Vận hành nội bộ
-  if (
-    content.includes('quản trị') ||
-    content.includes('vận hành') ||
-    content.includes('họp') ||
-    content.includes('meeting') ||
-    content.includes('báo cáo') ||
-    content.includes('admin') ||
-    content.includes('operation') ||
-    content.includes('management') ||
-    content.includes('pmo') ||
-    content.includes('kế hoạch') ||
-    content.includes('review') ||
-    content.includes('hỗ trợ') ||
-    content.includes('nội bộ')
-  ) {
-    return { type: 'MANAGEMENT', hours: rawHours };
-  }
-
-  // Nhóm 2: Thực thi dự án cốt lõi (mặc định)
-  return { type: 'PROJECT', hours: rawHours };
-}
-
-/**
- * Tính toán lương doanh nghiệp chuẩn theo 2 công thức: Quản lý vs Nhân viên
- */
-export function computeEnterprisePayroll(params: {
-  role: string;
-  managementHours: number;
-  projectHours: number;
-  rdHours: number;
-  standardHourRate?: number;
-  projectHourRate?: number;
-  projectScaleFactor?: number;
-  seniorityLevel?: 'JUNIOR' | 'MIDDLE' | 'SENIOR' | 'TECH_LEAD_DIRECTOR' | string;
-}) {
-  const standardHourRate = params.standardHourRate || ENTERPRISE_NORMS.DEFAULT_STANDARD_HOUR_RATE;
-  const projectHourRate = params.projectHourRate || ENTERPRISE_NORMS.DEFAULT_PROJECT_HOUR_RATE;
-  const projectScaleFactor = params.projectScaleFactor || ENTERPRISE_NORMS.DEFAULT_PROJECT_SCALE_FACTOR;
-
-  const isManager = params.role === 'ADMIN' || params.role === 'MANAGER';
-
-  // Seniority factor
-  const levelUpper = (params.seniorityLevel || (isManager ? 'TECH_LEAD_DIRECTOR' : 'MIDDLE')).toUpperCase();
-  let seniorityFactor = ENTERPRISE_NORMS.SENIORITY_FACTORS.MIDDLE;
-  if (levelUpper.includes('JUNIOR')) seniorityFactor = ENTERPRISE_NORMS.SENIORITY_FACTORS.JUNIOR;
-  else if (levelUpper.includes('SENIOR')) seniorityFactor = ENTERPRISE_NORMS.SENIORITY_FACTORS.SENIOR;
-  else if (levelUpper.includes('LEAD') || levelUpper.includes('DIRECTOR') || levelUpper.includes('MANAGER'))
-    seniorityFactor = ENTERPRISE_NORMS.SENIORITY_FACTORS.TECH_LEAD_DIRECTOR;
-
-  // Giờ công quy đổi
-  const managementHours = Math.max(0, Math.round(params.managementHours * 10) / 10);
-  const projectHours = Math.max(0, Math.round(params.projectHours * 10) / 10);
-  const projectConvertedHours = Math.round(projectHours * ENTERPRISE_NORMS.PROJECT_CONVERSION_RATIO * 10) / 10;
-  const rdHours = Math.max(0, Math.round(params.rdHours * 10) / 10);
-
-  // Khống chế trần R&D: Tối đa 500 giờ tính thưởng
-  const rdCappedHours = Math.min(rdHours, ENTERPRISE_NORMS.RD_INNOVATION_MAX_HOURS);
-  const rdExceededHours = Math.max(0, rdHours - ENTERPRISE_NORMS.RD_INNOVATION_MAX_HOURS);
-  const rdMeritEligible = rdHours > ENTERPRISE_NORMS.RD_INNOVATION_MAX_HOURS;
-
-  // Tổng giờ chuẩn quy đổi
-  const totalConvertedHours = Math.round((managementHours + projectConvertedHours + rdCappedHours) * 10) / 10;
-
-  // % Hoàn thành theo định mức
-  const managementPercent = Math.round((managementHours / ENTERPRISE_NORMS.MANAGEMENT_INTERNAL_STANDARD_HOURS) * 100);
-  const projectPercent = Math.round((projectConvertedHours / ENTERPRISE_NORMS.PROJECT_CONVERTED_STANDARD_HOURS) * 100);
-  const rdPercent = Math.round((rdCappedHours / ENTERPRISE_NORMS.RD_INNOVATION_MAX_HOURS) * 100);
-  const totalPercent = Math.round((totalConvertedHours / ENTERPRISE_NORMS.TOTAL_ANNUAL_STANDARD_HOURS) * 100);
-
-  // Tính lương theo công thức
-  let managementSalary = 0;
-  let seniorityAllowance = 0;
-  let rdSalary = 0;
-  let projectSalary = 0;
-  let totalSalary = 0;
-  let formulaDescription = '';
-
-  if (isManager) {
-    // CÔNG THỨC 1: DÀNH CHO CẤP QUẢN LÝ (PM / Trưởng phòng / Giám đốc)
-    managementSalary = Math.round(managementHours * standardHourRate * projectScaleFactor);
-    seniorityAllowance = Math.round(managementSalary * seniorityFactor);
-    rdSalary = Math.round(rdCappedHours * standardHourRate);
-    projectSalary = Math.round(projectHours * projectHourRate);
-    totalSalary = managementSalary + seniorityAllowance + rdSalary + projectSalary;
-    formulaDescription = `Lương quản lý (${managementSalary.toLocaleString('vi-VN')} đ) + Phụ cấp thu hút (${seniorityAllowance.toLocaleString('vi-VN')} đ) + Lương R&D (${rdSalary.toLocaleString('vi-VN')} đ) + Lương dự án (${projectSalary.toLocaleString('vi-VN')} đ)`;
-  } else {
-    // CÔNG THỨC 2: DÀNH CHO NHÂN VIÊN CHÍNH THỨC (Chuyên viên / Developer)
-    managementSalary = Math.round(managementHours * standardHourRate);
-    seniorityAllowance = 0;
-    rdSalary = Math.round(rdCappedHours * standardHourRate);
-    projectSalary = Math.round(projectHours * projectHourRate);
-    totalSalary = projectSalary + rdSalary + managementSalary;
-    formulaDescription = `Lương thực thi dự án (${projectSalary.toLocaleString('vi-VN')} đ) + Lương R&D (${rdSalary.toLocaleString('vi-VN')} đ) + Lương hỗ trợ vận hành (${managementSalary.toLocaleString('vi-VN')} đ)`;
-  }
-
-  return {
-    role: params.role,
-    isManager,
-    managementHours,
-    projectHours,
-    projectConvertedHours,
-    rdHours,
-    rdCappedHours,
-    rdExceededHours,
-    rdMeritEligible,
-    totalConvertedHours,
-    managementTarget: ENTERPRISE_NORMS.MANAGEMENT_INTERNAL_STANDARD_HOURS,
-    projectTarget: ENTERPRISE_NORMS.PROJECT_CORE_HOURS,
-    projectConvertedTarget: ENTERPRISE_NORMS.PROJECT_CONVERTED_STANDARD_HOURS,
-    rdTarget: ENTERPRISE_NORMS.RD_INNOVATION_MAX_HOURS,
-    totalTarget: ENTERPRISE_NORMS.TOTAL_ANNUAL_STANDARD_HOURS,
-    managementPercent,
-    projectPercent,
-    rdPercent,
-    totalPercent,
-    standardHourRate,
-    projectHourRate,
-    projectScaleFactor,
-    seniorityLevel: levelUpper,
-    seniorityFactor,
-    managementSalary,
-    seniorityAllowance,
-    rdSalary,
-    projectSalary,
-    totalSalary,
-    monthlySalaryEstimate: totalSalary,
-    formulaDescription,
-  };
-}
 
 // Lưu trữ bản ghi chốt lương / tùy chỉnh theo kỳ (in-memory store đồng bộ song song Prisma)
 export const enterprisePayrollStoreByPeriod = new Map<string, Map<string, any>>();
