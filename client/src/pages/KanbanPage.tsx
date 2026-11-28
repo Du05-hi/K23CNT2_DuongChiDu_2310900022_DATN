@@ -160,6 +160,7 @@ export const KanbanPage: React.FC = () => {
   const [newTaskDescription, setNewTaskDescription] = useState('');
   const [newTaskPriority, setNewTaskPriority] = useState<Task['priority']>('MEDIUM');
   const [newTaskCategory, setNewTaskCategory] = useState<'CORE_PROJECT' | 'RD' | 'OPERATIONS'>('CORE_PROJECT');
+  const [newTaskStartDate, setNewTaskStartDate] = useState('');
   const [newTaskDueDate, setNewTaskDueDate] = useState('');
   const [newTaskAssigneeId, setNewTaskAssigneeId] = useState('');
   const [users, setUsers] = useState<Pick<User, 'id' | 'name' | 'email'>[]>([]);
@@ -393,6 +394,10 @@ export const KanbanPage: React.FC = () => {
 
   const handleCreateTask = async (status: KanbanTask['status']) => {
     if (!newTaskTitle.trim() || !projectId) return;
+    if (newTaskStartDate && newTaskDueDate && new Date(newTaskStartDate) > new Date(newTaskDueDate)) {
+      toast.error('Ngày bắt đầu phải nhỏ hơn hoặc bằng hạn hoàn thành.');
+      return;
+    }
 
     try {
       const task = await taskService.createTask({
@@ -402,6 +407,7 @@ export const KanbanPage: React.FC = () => {
         description: newTaskDescription.trim() || undefined,
         priority: newTaskPriority,
         category: newTaskCategory,
+        startDate: newTaskStartDate ? fromDatetimeLocalToIso(newTaskStartDate) || undefined : undefined,
         dueDate: newTaskDueDate ? fromDatetimeLocalToIso(newTaskDueDate) || undefined : undefined,
         assigneeId: newTaskAssigneeId || undefined,
       });
@@ -414,6 +420,7 @@ export const KanbanPage: React.FC = () => {
       setNewTaskDescription('');
       setNewTaskPriority('MEDIUM');
       setNewTaskCategory('CORE_PROJECT');
+      setNewTaskStartDate('');
       setNewTaskDueDate('');
       setNewTaskAssigneeId('');
       setActiveColumn(null);
@@ -1110,13 +1117,24 @@ export const KanbanPage: React.FC = () => {
                           <option value="OPERATIONS">Vận hành (660h)</option>
                         </select>
                       </div>
-                      <input
-                        type="datetime-local"
-                        value={newTaskDueDate}
-                        onChange={(e) => setNewTaskDueDate(e.target.value)}
-                        aria-label="Hạn hoàn thành"
-                        className="w-full rounded-lg border border-slate-200 bg-transparent px-2 py-1.5 text-xs dark:border-slate-700"
-                      />
+                      <div className="grid grid-cols-1 gap-1.5">
+                        <label className="text-[10px] font-medium text-slate-500">Ngày bắt đầu (tùy chọn)</label>
+                        <input
+                          type="datetime-local"
+                          value={newTaskStartDate}
+                          onChange={(e) => setNewTaskStartDate(e.target.value)}
+                          aria-label="Ngày bắt đầu"
+                          className="w-full rounded-lg border border-slate-200 bg-transparent px-2 py-1.5 text-xs dark:border-slate-700"
+                        />
+                        <label className="text-[10px] font-medium text-slate-500">Hạn hoàn thành</label>
+                        <input
+                          type="datetime-local"
+                          value={newTaskDueDate}
+                          onChange={(e) => setNewTaskDueDate(e.target.value)}
+                          aria-label="Hạn hoàn thành"
+                          className="w-full rounded-lg border border-slate-200 bg-transparent px-2 py-1.5 text-xs dark:border-slate-700"
+                        />
+                      </div>
                       <select
                         value={newTaskAssigneeId}
                         onChange={(e) => setNewTaskAssigneeId(e.target.value)}
@@ -1155,6 +1173,7 @@ export const KanbanPage: React.FC = () => {
                         setNewTaskTitle('');
                         setNewTaskDescription('');
                         setNewTaskPriority('MEDIUM');
+                        setNewTaskStartDate('');
                         setNewTaskDueDate('');
                       }}
                       className="w-full py-2 flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-indigo-600 hover:bg-white/60 dark:hover:bg-slate-800/60 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 transition cursor-pointer"

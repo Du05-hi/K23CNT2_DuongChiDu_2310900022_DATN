@@ -115,6 +115,7 @@ export const createTask = async (req: AuthenticatedRequest, res: Response): Prom
       status = 'TODO',
       category = 'CORE_PROJECT',
       priority = 'MEDIUM',
+      startDate,
       dueDate,
       projectId,
       assigneeId,
@@ -132,6 +133,13 @@ export const createTask = async (req: AuthenticatedRequest, res: Response): Prom
     }
     if (!req.user || !(await canManageProject(req.user, projectId))) {
       res.status(403).json({ success: false, message: 'Chỉ quản trị viên hoặc quản lý dự án mới được tạo công việc.' });
+      return;
+    }
+
+    const parsedStartDate = startDate ? new Date(startDate) : null;
+    const parsedDueDate = dueDate ? new Date(dueDate) : null;
+    if (parsedStartDate && parsedDueDate && parsedStartDate.getTime() > parsedDueDate.getTime()) {
+      res.status(400).json({ success: false, message: 'Ngày bắt đầu phải nhỏ hơn hoặc bằng hạn chót.' });
       return;
     }
 
@@ -161,7 +169,8 @@ export const createTask = async (req: AuthenticatedRequest, res: Response): Prom
         status,
         category: category || 'CORE_PROJECT',
         priority,
-        dueDate: dueDate ? new Date(dueDate) : null,
+        startDate: parsedStartDate,
+        dueDate: parsedDueDate,
         completedAt: status === 'DONE' ? new Date() : null,
         estimatedHours: estimatedHours ? parseFloat(estimatedHours) : null,
         actualHours: actualHours ? parseFloat(actualHours) : null,
@@ -881,6 +890,7 @@ export const updateTask = async (req: AuthenticatedRequest, res: Response): Prom
       status,
       category,
       priority,
+      startDate,
       dueDate,
       assigneeId,
       reviewerId,
@@ -941,6 +951,15 @@ export const updateTask = async (req: AuthenticatedRequest, res: Response): Prom
       }
     }
 
+    const effectiveStartDate =
+      startDate !== undefined ? (startDate ? new Date(startDate) : null) : currentTask.startDate;
+    const effectiveDueDate =
+      dueDate !== undefined ? (dueDate ? new Date(dueDate) : null) : currentTask.dueDate;
+    if (effectiveStartDate && effectiveDueDate && effectiveStartDate.getTime() > effectiveDueDate.getTime()) {
+      res.status(400).json({ success: false, message: 'Ngày bắt đầu phải nhỏ hơn hoặc bằng hạn chót.' });
+      return;
+    }
+
     const isStatusChangedToDone = status === 'DONE' && currentTask.status !== 'DONE';
     const isStatusChangedFromDone = status !== undefined && status !== 'DONE' && currentTask.status === 'DONE';
 
@@ -952,6 +971,7 @@ export const updateTask = async (req: AuthenticatedRequest, res: Response): Prom
         status: status !== undefined ? status : undefined,
         category: category !== undefined ? category : undefined,
         priority: priority !== undefined ? priority : undefined,
+        startDate: startDate !== undefined ? (startDate ? new Date(startDate) : null) : undefined,
         dueDate: dueDate !== undefined ? (dueDate ? new Date(dueDate) : null) : undefined,
         completedAt: isStatusChangedToDone ? new Date() : isStatusChangedFromDone ? null : undefined,
         assigneeId: assigneeId !== undefined ? (assigneeId || null) : undefined,

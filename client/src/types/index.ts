@@ -159,6 +159,7 @@ export interface Task {
   status: TaskStatus;
   category?: TaskCategory;
   priority: TaskPriority;
+  startDate?: string | null;
   dueDate?: string | null;
   completedAt?: string | null;
   position: number;

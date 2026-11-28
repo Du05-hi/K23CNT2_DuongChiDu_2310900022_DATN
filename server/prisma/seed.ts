@@ -53,6 +53,62 @@ async function main() {
   if (existingEmails.length > 0) {
     console.log(`Skipped existing accounts without changing them: ${existingEmails.join(', ')}`);
   }
+
+  // Tạo dự án & công việc mẫu có startDate nếu chưa có dự án nào
+  const projectCount = await prisma.project.count();
+  if (projectCount === 0) {
+    const adminUser = await prisma.user.findUnique({ where: { email: 'admin@taskflow.vn' } });
+    const empUser = await prisma.user.findUnique({ where: { email: 'user@taskflow.vn' } });
+    if (adminUser) {
+      const now = new Date();
+      const threeDaysAgo = new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000);
+      const inFourDays = new Date(now.getTime() + 4 * 24 * 60 * 60 * 1000);
+      const inTenDays = new Date(now.getTime() + 10 * 24 * 60 * 60 * 1000);
+
+      const sampleProject = await prisma.project.create({
+        data: {
+          name: 'Dự án Khởi tạo TaskFlow AI',
+          description: 'Dự án mẫu kiểm thử luồng công việc và lịch trình',
+          status: 'IN_PROGRESS',
+          startDate: threeDaysAgo,
+          endDate: inTenDays,
+          createdById: adminUser.id,
+        },
+      });
+
+      await prisma.task.createMany({
+        data: [
+          {
+            title: 'Thiết kế kiến trúc dữ liệu & API',
+            description: 'Xây dựng schema Prisma và tài liệu API',
+            status: 'IN_PROGRESS',
+            priority: 'HIGH',
+            projectId: sampleProject.id,
+            createdById: adminUser.id,
+            assigneeId: empUser?.id || adminUser.id,
+            startDate: threeDaysAgo,
+            dueDate: inFourDays,
+            estimatedHours: 8,
+            position: 0,
+          },
+          {
+            title: 'Kiểm thử tích hợp toàn hệ thống',
+            description: 'Chạy kiểm thử end-to-end các phân hệ chính',
+            status: 'TODO',
+            priority: 'MEDIUM',
+            projectId: sampleProject.id,
+            createdById: adminUser.id,
+            assigneeId: empUser?.id || adminUser.id,
+            startDate: now,
+            dueDate: inTenDays,
+            estimatedHours: 6,
+            position: 1,
+          },
+        ],
+      });
+      console.log('Created sample project and tasks with startDate.');
+    }
+  }
 }
 
 main()

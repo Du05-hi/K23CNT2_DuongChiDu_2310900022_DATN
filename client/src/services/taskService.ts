@@ -125,6 +125,7 @@ export interface Task {
   position?: number;
   createdById: string;
   creator?: UserSummary;
+  startDate?: string | null;
   dueDate?: string;
   completedAt?: string | null;
   estimatedHours?: number;
@@ -168,6 +169,7 @@ export interface CreateTaskDto {
   category?: TaskCategory;
   priority?: TaskPriority;
   status?: TaskStatus;
+  startDate?: string | null;
   dueDate?: string;
   estimatedHours?: number;
   actualHours?: number;
@@ -187,6 +189,7 @@ export interface UpdateTaskDto {
   category?: TaskCategory;
   priority?: TaskPriority;
   status?: TaskStatus;
+  startDate?: string | null;
   dueDate?: string;
   estimatedHours?: number;
   actualHours?: number;

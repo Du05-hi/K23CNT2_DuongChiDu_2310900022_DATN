@@ -67,6 +67,7 @@ enum NotificationType {
   PROJECT_INVITATION
   KPI_GENERATED
   SYSTEM
+  DEADLINE_REMINDER
 }
 
 model Department {
@@ -108,6 +109,7 @@ model User {
   requestedApprovals ApprovalRequest[] @relation("RequestedApprovals")
   reviewedApprovals  ApprovalRequest[] @relation("ReviewedApprovals")
   refreshTokens      RefreshToken[]
+  reminderLogs       ReminderLog[]
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 }
@@ -149,6 +151,7 @@ model Task {
   status          TaskStatus      @default(TODO)
   category        TaskCategory    @default(CORE_PROJECT)
   priority        TaskPriority    @default(MEDIUM)
+  startDate       DateTime?
   dueDate         DateTime?
   completedAt     DateTime?
   position        Int             @default(0)
@@ -175,6 +178,7 @@ model Task {
   dependedBy      TaskDependency[] @relation("TaskDependedBy")
   checklists      TaskChecklist[]
   approvalRequests ApprovalRequest[]
+  reminderLogs     ReminderLog[]
 
   // Tự liên kết (Self-relation) để tạo cấu trúc cây Công việc lớn - Công việc con (WBS)
   parentId        String?
@@ -188,6 +192,8 @@ model Task {
   @@index([parentId])
   @@index([reviewerId])
   @@index([milestoneId])
+  @@index([projectId, status])
+  @@index([assigneeId, dueDate])
 }
 
 model Milestone {
@@ -289,6 +295,7 @@ model KpiLog {
   updatedAt      DateTime @updatedAt
 
   @@unique([userId, period])
+  @@index([period])
 }
 
 model OneTimeCode {
@@ -342,6 +349,7 @@ model WorkLog {
 
   @@index([taskId])
   @@index([userId])
+  @@index([loggedDate])
 }
 
 model PayrollPeriod {
@@ -448,4 +456,19 @@ model RefreshToken {
 
   @@index([userId])
   @@index([expiresAt])
+}
+
+
+model ReminderLog {
+  id        String   @id @default(uuid())
+  taskId    String
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String
+  sentAt    DateTime @default(now())
+
+  @@unique([taskId, userId, type])
+  @@index([taskId])
+  @@index([userId])
 }

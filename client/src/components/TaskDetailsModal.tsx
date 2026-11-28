@@ -76,6 +76,7 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
   const [estimatedHours, setEstimatedHours] = useState<number | ''>('');
   const [kpiBonusScore, setKpiBonusScore] = useState<number>(0);
   const [kpiPenaltyScore, setKpiPenaltyScore] = useState<number>(0);
+  const [startDate, setStartDate] = useState<string>('');
   const [isSavingMeta, setIsSavingMeta] = useState(false);
 
   // Tab switch: 'comments' | 'audit' | 'worklogs'
@@ -161,6 +162,7 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
         setEstimatedHours(result.estimatedHours ?? '');
         setKpiBonusScore(result.kpiBonusScore ?? 0);
         setKpiPenaltyScore(result.kpiPenaltyScore ?? 0);
+        setStartDate(result.startDate ? new Date(result.startDate).toISOString().slice(0, 10) : '');
         setWorkLogsList(result.workLogs || []);
         setChecklists(result.checklists || []);
         setDependencies(result.dependencies || []);
@@ -306,6 +308,10 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
   // Cập nhật người thực hiện & thông tin hạch toán nghiệp vụ
   const handleSaveMetadata = async () => {
     if (!task) return;
+    if (startDate && task.dueDate && new Date(startDate) > new Date(task.dueDate)) {
+      toast.error('Ngày bắt đầu phải nhỏ hơn hoặc bằng hạn chót.');
+      return;
+    }
     setIsSavingMeta(true);
     try {
       const updatedTask = await taskService.updateTask(task.id, {
@@ -314,6 +320,7 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
         milestoneId: milestoneId || null,
         category,
         priority,
+        startDate: startDate ? new Date(startDate).toISOString() : null,
         estimatedHours: estimatedHours !== '' ? Number(estimatedHours) : undefined,
         kpiBonusScore: Number(kpiBonusScore) || 0,
         kpiPenaltyScore: Number(kpiPenaltyScore) || 0,
@@ -1411,6 +1418,20 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                       min="0"
                       value={estimatedHours}
                       onChange={(e) => setEstimatedHours(e.target.value ? Number(e.target.value) : '')}
+                      disabled={!canAssignTask}
+                      className="w-full text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2"
+                    />
+                  </div>
+
+                  {/* Start Date */}
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                      Ngày bắt đầu (tùy chọn)
+                    </label>
+                    <input
+                      type="date"
+                      value={startDate}
+                      onChange={(e) => setStartDate(e.target.value)}
                       disabled={!canAssignTask}
                       className="w-full text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2"
                     />
