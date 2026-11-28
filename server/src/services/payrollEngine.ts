@@ -24,14 +24,6 @@ export const ENTERPRISE_NORMS = {
   },
 };
 
-export const DEFAULT_P3_KPI_RATES: Record<KpiRank, number> = {
-  S: 0.15,
-  A: 0.1,
-  B: 0.05,
-  C: 0,
-  D: -0.05,
-};
-
 export interface CategorizableTask {
   title?: string | null;
   description?: string | null;
@@ -247,21 +239,25 @@ export function computeEnterprisePayroll(params: EnterprisePayrollParams): Enter
 export interface PayrollWhatIfParams extends EnterprisePayrollParams {
   kpiScore?: number;
   kpiRank?: KpiRank;
-  p3Rates?: Partial<Record<KpiRank, number>>;
 }
 
 export interface PayrollWhatIfResult extends EnterprisePayrollResult {
   kpiScore: number;
   kpiRank: KpiRank;
+  kpiAffectsSalary: boolean;
   p1Salary: number;
   p2Salary: number;
-  p3Rate: number;
   p3Salary: number;
   totalWithP3Salary: number;
 }
 
 /**
- * Mô phỏng lương 3P (P1 vị trí + P2 dự án/R&D + P3 thưởng KPI) không ghi DB.
+ * Mô phỏng lương 3P theo đúng công thức chính thức của computeEnterprisePayroll (không lưu DB).
+ * Quy ước ánh xạ:
+ * - P1 = managementSalary (Vận hành / Quản lý)
+ * - P2 = seniorityAllowance + rdSalary (Năng lực: Thâm niên + R&D)
+ * - P3 = projectSalary (Thưởng dự án)
+ * Lưu ý: Trong mô hình hiện tại, KPI không làm thay đổi số tiền lương.
  */
 export function computePayroll3PWhatIf(params: PayrollWhatIfParams): PayrollWhatIfResult {
   const base = computeEnterprisePayroll(params);
@@ -287,24 +283,18 @@ export function computePayroll3PWhatIf(params: PayrollWhatIfParams): PayrollWhat
     kpiRank = determineKpiRank(kpiScore);
   }
 
-  const rates: Record<KpiRank, number> = {
-    ...DEFAULT_P3_KPI_RATES,
-    ...(params.p3Rates || {}),
-  };
-
-  const p1Salary = base.managementSalary + base.seniorityAllowance;
-  const p2Salary = base.projectSalary + base.rdSalary;
-  const p3Rate = typeof rates[kpiRank] === 'number' ? rates[kpiRank] : 0;
-  const p3Salary = Math.round(p1Salary * p3Rate);
-  const totalWithP3Salary = base.totalSalary + p3Salary;
+  const p1Salary = base.managementSalary;
+  const p2Salary = base.seniorityAllowance + base.rdSalary;
+  const p3Salary = base.projectSalary;
+  const totalWithP3Salary = base.totalSalary;
 
   return {
     ...base,
     kpiScore,
     kpiRank,
+    kpiAffectsSalary: false,
     p1Salary,
     p2Salary,
-    p3Rate,
     p3Salary,
     totalWithP3Salary,
   };

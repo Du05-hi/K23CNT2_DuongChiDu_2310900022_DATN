@@ -3,6 +3,11 @@ import ExcelJS from 'exceljs';
 import { prisma } from '../config/prisma';
 import { AuthenticatedRequest } from '../middlewares/authMiddleware';
 import { numberToVietnameseWords } from '../utils/vietnameseCurrency';
+import {
+  ENTERPRISE_NORMS,
+  categorizeTaskHours,
+  computeEnterprisePayroll,
+} from '../services/payrollEngine';
 
 const COMPANY_INFO = {
   name: 'CÔNG TY CỔ PHẦN CÔNG NGHỆ TASKFLOW AI',
@@ -16,29 +21,47 @@ const COMPANY_INFO = {
   position: 'Tổng Giám Đốc',
 };
 
-/**
- * Lấy danh sách chuỗi các kỳ lương gần nhất (ví dụ: 6 tháng gần nhất)
- */
-function getRecentPeriodsList(): string[] {
-  const periods: string[] = [];
+function parsePayrollPeriodRange(periodStr?: string): { startDate: Date; endDate: Date; normalizedPeriod: string } {
   const now = new Date();
-  for (let i = 0; i < 6; i++) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const p = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-    periods.push(p);
+  let year = now.getFullYear();
+  let month = now.getMonth() + 1;
+
+  if (typeof periodStr === 'string' && /^\d{4}-\d{2}$/.test(periodStr.trim())) {
+    const [y, m] = periodStr.trim().split('-').map(Number);
+    if (y >= 2000 && y <= 2100 && m >= 1 && m <= 12) {
+      year = y;
+      month = m;
+    }
   }
-  return periods;
+
+  const startDate = new Date(year, month - 1, 1, 0, 0, 0, 0);
+  const endDate = new Date(year, month, 0, 23, 59, 59, 999);
+  const normalizedPeriod = `${year}-${String(month).padStart(2, '0')}`;
+  return { startDate, endDate, normalizedPeriod };
 }
 
 /**
- * Hàm tính toán dữ liệu phiếu lương 3P chuẩn xác từ dữ liệu sống Database
+ * Hàm tính toán dữ liệu phiếu lương 3P thống nhất từ PayrollRecord / payrollEngine
+ * Quy ước ánh xạ 3P:
+ * - P1 = managementSalary (Lương vị trí / vận hành)
+ * - P2 = seniorityAllowance + rdSalary (Lương năng lực: phụ cấp thâm niên + R&D)
+ * - P3 = projectSalary (Thưởng dự án)
  */
 export async function calculateUserPayrollData(userId: string, targetPeriod?: string) {
+  const allDbPeriods = await prisma.payrollPeriod.findMany({
+    select: { period: true, status: true, isLocked: true },
+    orderBy: { period: 'desc' },
+    take: 12,
+  });
+
   const now = new Date();
-  const currentPeriod =
+  const fallbackPeriod = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const requestedPeriod =
     typeof targetPeriod === 'string' && targetPeriod.trim()
       ? targetPeriod.trim()
-      : `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      : allDbPeriods[0]?.period || fallbackPeriod;
+
+  const { startDate, endDate, normalizedPeriod: currentPeriod } = parsePayrollPeriodRange(requestedPeriod);
 
   const user = await prisma.user.findUnique({
     where: { id: userId },
@@ -55,83 +78,52 @@ export async function calculateUserPayrollData(userId: string, targetPeriod?: st
 
   if (!user) return null;
 
-  // 1. P1 (Lương Vị Trí / Cứng): Theo bậc lương chức danh của user:
-  // ADMIN = 18.000.000 đ, MANAGER = 15.000.000 đ, EMPLOYEE = 12.000.000 đ. Tuyệt đối không để giá trị 0 hoặc null.
   const role = user.role || 'EMPLOYEE';
-  const defaultP1ByRole: Record<string, number> = {
-    ADMIN: 18000000,
-    MANAGER: 15000000,
-    EMPLOYEE: 12000000,
-  };
-  const p1 = defaultP1ByRole[role] || 12000000;
 
-  // 2. Query user tasks từ Database (assigneeId = user.id)
+  // Lấy bản ghi lương chính thức trong DB nếu đã có
+  const existingRecord = await prisma.payrollRecord.findUnique({
+    where: { userId_period: { userId: user.id, period: currentPeriod } },
+  });
+
+  const dbPeriod = allDbPeriods.find((p) => p.period === currentPeriod) ||
+    (await prisma.payrollPeriod.findUnique({
+      where: { period: currentPeriod },
+      select: { period: true, status: true, isLocked: true },
+    }));
+
+  // Query tasks trong kỳ để thống kê tiến độ và tính giờ công thực tế khi chưa có PayrollRecord
   const tasks = await prisma.task.findMany({
-    where: { assigneeId: user.id },
+    where: {
+      assigneeId: user.id,
+      OR: [
+        { completedAt: { gte: startDate, lte: endDate } },
+        { dueDate: { gte: startDate, lte: endDate } },
+        { updatedAt: { gte: startDate, lte: endDate } },
+      ],
+    },
     include: {
-      workLogs: { select: { hours: true } },
+      project: { select: { id: true, name: true } },
     },
   });
 
-  let coreActualHours = 0;
-  let rdActualHours = 0;
-  let opsActualHours = 0;
   let completedTasksCount = 0;
   let onTimeTasksCount = 0;
+  let rawMgmtHours = 0;
+  let rawProjHours = 0;
+  let rawRdHours = 0;
 
   tasks.forEach((t) => {
-    const workLogHours = t.workLogs?.reduce((acc, wl) => acc + (wl.hours || 0), 0) || 0;
-    const h =
-      t.actualHours && t.actualHours > 0
-        ? t.actualHours
-        : t.estimatedHours && t.estimatedHours > 0
-        ? t.estimatedHours
-        : workLogHours > 0
-        ? workLogHours
-        : t.status === 'DONE'
-        ? 4
-        : 0;
-
     if (t.status === 'DONE') {
       completedTasksCount++;
       const isOnTime =
         !t.dueDate || !t.completedAt || new Date(t.completedAt) <= new Date(t.dueDate);
       if (isOnTime) onTimeTasksCount++;
 
-      if (t.category === 'CORE_PROJECT') {
-        coreActualHours += h;
-      } else if (t.category === 'RD') {
-        rdActualHours += h;
-      } else if (t.category === 'OPERATIONS') {
-        opsActualHours += h;
-      }
+      const categorized = categorizeTaskHours(t);
+      if (categorized.type === 'MANAGEMENT') rawMgmtHours += categorized.hours;
+      else if (categorized.type === 'RD') rawRdHours += categorized.hours;
+      else rawProjHours += categorized.hours;
     }
-  });
-
-  // Quy đổi theo công thức TaskFlow AI:
-  // - Core Project: Tỷ lệ 1:3 (x3)
-  // - R&D: Trần tối đa 500h
-  // - Operations: Trần tối đa 660h
-  const coreConvertedHours = coreActualHours * 3;
-  const rdCappedHours = Math.min(rdActualHours, 500);
-  const opsCappedHours = Math.min(opsActualHours, 660);
-
-  const totalActualHours = coreActualHours + rdActualHours + opsActualHours;
-  const totalConvertedHours = coreConvertedHours + rdCappedHours + opsCappedHours;
-
-  // 3. Tính điểm KPI thực tế (từ bảng KpiLog hoặc đánh giá mặc định):
-  // Xếp loại KPI:
-  // - Hạng A: 4.800.000 đ (120%)
-  // - Hạng B: 4.000.000 đ (100%)
-  // - Hạng C: 3.200.000 đ (80%)
-  // - Hạng D: 2.000.000 đ (50%)
-  // (Nếu chưa có đánh giá chính thức thì mặc định áp dụng Hạng B = 4.000.000 đ).
-  const kpiLog = await prisma.kpiLog.findFirst({
-    where: {
-      userId: user.id,
-      ...(currentPeriod ? { period: currentPeriod } : {}),
-    },
-    orderBy: { createdAt: 'desc' },
   });
 
   const onTimeRate =
@@ -139,103 +131,106 @@ export async function calculateUserPayrollData(userId: string, targetPeriod?: st
       ? Math.round((onTimeTasksCount / completedTasksCount) * 100)
       : tasks.length > 0
       ? 80
-      : 95;
+      : 100;
 
-  const p2ByGrade: Record<string, number> = {
-    A: 4800000,
-    B: 4000000,
-    C: 3200000,
-    D: 2000000,
-  };
+  // Nguồn tính duy nhất: dùng PayrollRecord nếu đã có, hoặc gọi computeEnterprisePayroll với dữ liệu thật
+  const seniorityDefault =
+    role === 'ADMIN' ? 'TECH_LEAD_DIRECTOR' : role === 'MANAGER' ? 'SENIOR' : 'MIDDLE';
 
-  let kpiScore = 85;
-  let kpiGrade: 'A' | 'B' | 'C' | 'D' = 'B';
+  const payrollData = existingRecord
+    ? {
+        managementHours: existingRecord.managementHours,
+        projectHours: existingRecord.projectHours,
+        projectConvertedHours: existingRecord.projectConvertedHours,
+        rdHours: existingRecord.rdHours,
+        rdCappedHours: existingRecord.rdCappedHours,
+        totalConvertedHours: existingRecord.totalConvertedHours,
+        standardHourRate: existingRecord.standardHourRate,
+        projectHourRate: existingRecord.projectHourRate,
+        projectScaleFactor: existingRecord.projectScaleFactor,
+        seniorityLevel: existingRecord.seniorityLevel,
+        seniorityFactor: existingRecord.seniorityFactor,
+        managementSalary: existingRecord.managementSalary,
+        seniorityAllowance: existingRecord.seniorityAllowance,
+        rdSalary: existingRecord.rdSalary,
+        projectSalary: existingRecord.projectSalary,
+        totalSalary: existingRecord.totalSalary,
+      }
+    : computeEnterprisePayroll({
+        role,
+        managementHours: rawMgmtHours,
+        projectHours: rawProjHours,
+        rdHours: rawRdHours,
+        seniorityLevel: seniorityDefault,
+      });
 
+  // Quy ước ánh xạ 3P thống nhất từ payrollEngine / PayrollRecord
+  const p1 = payrollData.managementSalary;
+  const p2 = payrollData.seniorityAllowance + payrollData.rdSalary;
+  const p3 = payrollData.projectSalary;
+  const totalNet = payrollData.totalSalary;
+  const amountInWords = numberToVietnameseWords(totalNet);
+
+  // Lấy điểm/hạng KPI từ KpiLog (chỉ hiển thị thông tin đánh giá, không làm thay đổi tiền lương trong mô hình hiện tại)
+  const kpiLog = await prisma.kpiLog.findFirst({
+    where: {
+      userId: user.id,
+      period: currentPeriod,
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+
+  let kpiScore = 0;
+  let kpiGrade: 'S' | 'A' | 'B' | 'C' | 'D' = 'C';
   if (kpiLog && kpiLog.totalScore > 0) {
     kpiScore = Math.round(kpiLog.totalScore);
     const letter = (kpiLog.rank || '').trim().charAt(0).toUpperCase();
-    if (['A', 'B', 'C', 'D'].includes(letter)) {
-      kpiGrade = letter as 'A' | 'B' | 'C' | 'D';
+    if (['S', 'A', 'B', 'C', 'D'].includes(letter)) {
+      kpiGrade = letter as 'S' | 'A' | 'B' | 'C' | 'D';
     } else {
-      kpiGrade = kpiScore >= 90 ? 'A' : kpiScore >= 75 ? 'B' : kpiScore >= 60 ? 'C' : 'D';
+      kpiGrade = kpiScore >= 90 ? 'S' : kpiScore >= 80 ? 'A' : kpiScore >= 65 ? 'B' : kpiScore >= 50 ? 'C' : 'D';
     }
-  } else {
-    // Nếu chưa có đánh giá chính thức thì mặc định áp dụng Hạng B = 4.000.000 đ
-    kpiGrade = 'B';
-    kpiScore = 85;
   }
 
-  const p2 = p2ByGrade[kpiGrade] || 4000000;
-
-  // 4. P3 (Thưởng dự án & kết quả):
-  // Tính theo giờ công hoàn thành của các task status === 'DONE' do user này phụ trách (hoặc tối thiểu 1.500.000 đ - 2.500.000 đ)
-  // Tổng thực nhận Net: totalNet = P1 + P2 + P3 (ví dụ Admin là ~24.500.000 đ, Employee là ~17.500.000 đ).
-  let p3 = 1500000;
-  if (role === 'ADMIN') {
-    p3 = 2500000;
-  } else if (role === 'MANAGER') {
-    p3 = 2500000;
-  } else {
-    p3 = 1500000;
-  }
-
-  // 5. Tổng thực nhận (Net): P1 + P2 + P3
-  const totalNet = p1 + p2 + p3;
-  const amountInWords = numberToVietnameseWords(totalNet);
-
-  // 6. Chi tiết khoản mục (itemsDetail)
   const itemsDetail = [
     {
-      item: 'P1 - Lương Chức Danh & Vị Trí (Cứng)',
+      item: 'P1 - Lương Vị Trí & Vận Hành',
       code: 'P1',
       amount: p1,
-      basis: `Bậc lương chức danh ${user.role} (${user.department?.name || 'Ban Công Nghệ'})`,
+      basis: `${payrollData.managementHours}h vận hành × ${payrollData.standardHourRate.toLocaleString('vi-VN')} đ${role === 'ADMIN' || role === 'MANAGER' ? ` × ${payrollData.projectScaleFactor}` : ''}`,
     },
     {
-      item: 'P2 - Lương Hiệu Suất KPI & Năng Lực',
+      item: 'P2 - Lương Năng Lực (Thâm niên + R&D)',
       code: 'P2',
       amount: p2,
-      basis: `Đánh giá KPI Hạng ${kpiGrade} (${kpiScore} điểm - Chuẩn ${p2.toLocaleString('vi-VN')} đ)`,
+      basis: `Phụ cấp thâm niên (${payrollData.seniorityAllowance.toLocaleString('vi-VN')} đ) + R&D ${payrollData.rdCappedHours}h (${payrollData.rdSalary.toLocaleString('vi-VN')} đ)`,
     },
     {
-      item: 'P3 - Thưởng Dự Án & Hiệu Quả',
+      item: 'P3 - Thưởng Dự Án',
       code: 'P3',
       amount: p3,
-      basis: `Đã hoàn thành ${completedTasksCount} công việc (${totalConvertedHours}h công quy đổi - Tiến độ ${onTimeRate}%)`,
+      basis: `${payrollData.projectHours}h dự án (${payrollData.projectConvertedHours}h quy đổi 1:3) × ${payrollData.projectHourRate.toLocaleString('vi-VN')} đ`,
     },
     {
       item: 'TỔNG THỰC LĨNH (NET)',
       code: 'TOTAL',
       amount: totalNet,
-      basis: 'Tổng thu nhập thực lĩnh (P1 + P2 + P3) đã tính toán đầy đủ các khoản 3P',
+      basis: 'Tổng thu nhập thực lĩnh (P1 + P2 + P3) đồng bộ theo payrollEngine',
     },
   ];
 
-  // Danh sách các kỳ
-  const allDbPeriods = await prisma.payrollPeriod.findMany({
-    select: { period: true, status: true, isLocked: true },
-    orderBy: { period: 'desc' },
-    take: 12,
-  });
-
-  const recentPeriods = getRecentPeriodsList();
-  const periodMap = new Map<string, { status: string; isLocked: boolean }>();
-  // Đảm bảo luôn có kỳ 2026-11 và 2026-10 trong danh sách
-  periodMap.set('2026-11', { status: 'OPEN', isLocked: false });
-  periodMap.set('2026-10', { status: 'LOCKED', isLocked: true });
-  recentPeriods.forEach((p) => {
-    if (!periodMap.has(p)) periodMap.set(p, { status: 'OPEN', isLocked: false });
-  });
-  allDbPeriods.forEach((p) =>
-    periodMap.set(p.period, { status: p.status, isLocked: p.isLocked })
-  );
-
-  const availablePeriods = Array.from(periodMap.entries()).map(([p, val]) => ({
-    period: p,
-    label: `Kỳ Lương Tháng ${p.split('-')[1]}/${p.split('-')[0]} ${val.isLocked ? '(Đã Khóa)' : '(Đang Mở)'}`,
-    status: val.status,
-    isLocked: val.isLocked,
+  // Danh sách kỳ lương chỉ lấy từ bảng PayrollPeriod trong DB
+  const availablePeriods = allDbPeriods.map((p) => ({
+    period: p.period,
+    label: `Kỳ Lương Tháng ${p.period.split('-')[1]}/${p.period.split('-')[0]} ${p.isLocked ? '(Đã Khóa)' : '(Đang Mở)'}`,
+    status: p.status,
+    isLocked: p.isLocked,
   }));
+
+  const emptyPeriodMessage =
+    availablePeriods.length === 0
+      ? 'Chưa có kỳ lương nào được tạo trong hệ thống. Dữ liệu đang tạm tính theo công việc thực tế.'
+      : null;
 
   const roleLabel =
     user.role === 'ADMIN'
@@ -243,6 +238,8 @@ export async function calculateUserPayrollData(userId: string, targetPeriod?: st
       : user.role === 'MANAGER'
       ? 'Quản Lý Dự Án (Manager)'
       : 'Nhân Viên Kỹ Thuật (Employee)';
+
+  const approvalStatus = existingRecord?.status || (dbPeriod?.isLocked ? 'CONFIRMED' : 'PENDING');
 
   return {
     userInfo: {
@@ -259,12 +256,12 @@ export async function calculateUserPayrollData(userId: string, targetPeriod?: st
     },
     kpiScore,
     kpiGrade,
-    totalHours: totalActualHours,
-    totalConvertedHours,
+    totalHours: payrollData.managementHours + payrollData.projectHours + payrollData.rdHours,
+    totalConvertedHours: payrollData.totalConvertedHours,
     hoursBreakdown: {
-      coreProject: { actual: coreActualHours, converted: coreConvertedHours },
-      rd: { actual: rdActualHours, capped: rdCappedHours },
-      operations: { actual: opsActualHours, capped: opsCappedHours },
+      coreProject: { actual: payrollData.projectHours, converted: payrollData.projectConvertedHours },
+      rd: { actual: payrollData.rdHours, capped: payrollData.rdCappedHours },
+      operations: { actual: payrollData.managementHours, capped: payrollData.managementHours },
     },
     onTimeRate,
     tasksCount: tasks.length,
@@ -275,6 +272,7 @@ export async function calculateUserPayrollData(userId: string, targetPeriod?: st
     totalNet,
     amountInWords,
     itemsDetail,
+    emptyPeriodMessage,
 
     // Backward compatibility fields cho PDF Generator và UI hiện tại
     companyInfo: COMPANY_INFO,
@@ -291,51 +289,51 @@ export async function calculateUserPayrollData(userId: string, targetPeriod?: st
     period: {
       code: currentPeriod,
       name: `Tháng ${currentPeriod.split('-')[1]}/${currentPeriod.split('-')[0]}`,
-      status: 'OPEN',
-      isLocked: false,
+      status: dbPeriod?.status || 'DRAFT',
+      isLocked: dbPeriod?.isLocked || false,
     },
     kpiSummary: {
       score: kpiScore,
       rank: kpiGrade,
-      rankLabel: `Hạng ${kpiGrade}`,
+      rankLabel: kpiLog ? `Hạng ${kpiGrade}` : 'Chưa đánh giá',
       tasksCompleted: completedTasksCount,
       tasksOnTime: onTimeTasksCount,
       onTimeRate,
     },
     hoursSummary: {
-      managementHours: opsCappedHours,
-      managementTarget: 660,
-      projectHours: coreActualHours,
-      projectConvertedHours: coreConvertedHours,
-      projectTarget: 200,
-      rdHours: rdActualHours,
-      rdCappedHours: rdCappedHours,
-      rdTarget: 500,
-      totalConvertedHours,
-      totalTarget: 1760,
+      managementHours: payrollData.managementHours,
+      managementTarget: ENTERPRISE_NORMS.MANAGEMENT_INTERNAL_STANDARD_HOURS,
+      projectHours: payrollData.projectHours,
+      projectConvertedHours: payrollData.projectConvertedHours,
+      projectTarget: ENTERPRISE_NORMS.PROJECT_CORE_HOURS,
+      rdHours: payrollData.rdHours,
+      rdCappedHours: payrollData.rdCappedHours,
+      rdTarget: ENTERPRISE_NORMS.RD_INNOVATION_MAX_HOURS,
+      totalConvertedHours: payrollData.totalConvertedHours,
+      totalTarget: ENTERPRISE_NORMS.TOTAL_ANNUAL_STANDARD_HOURS,
     },
     salaryBreakdown: {
       p1_managementSalary: p1,
-      p1_title: 'Lương Chức Danh & Vị Trí (P1)',
-      p1_description: `Lương cơ bản theo vị trí ${user.role} (${p1.toLocaleString('vi-VN')} đ)`,
-      p2_seniorityAllowance: Math.round(p2 * 0.3),
-      p2_rdSalary: Math.round(p2 * 0.3),
-      p2_kpiBonus: Math.round(p2 * 0.4),
+      p1_title: 'Lương Vị Trí & Vận Hành (P1)',
+      p1_description: `${payrollData.managementHours}h vận hành × ${payrollData.standardHourRate.toLocaleString('vi-VN')} đ${role === 'ADMIN' || role === 'MANAGER' ? ` × ${payrollData.projectScaleFactor}` : ''}`,
+      p2_seniorityAllowance: payrollData.seniorityAllowance,
+      p2_rdSalary: payrollData.rdSalary,
+      p2_kpiBonus: 0,
       p2_total: p2,
-      p2_title: 'Lương Hiệu Suất KPI & Năng Lực (P2)',
-      p2_description: `Hiệu suất KPI xếp loại ${kpiGrade} (${kpiScore}đ) đạt ${p2.toLocaleString('vi-VN')} đ`,
+      p2_title: 'Lương Năng Lực (Thâm niên + R&D) (P2)',
+      p2_description: `Phụ cấp thâm niên (${payrollData.seniorityAllowance.toLocaleString('vi-VN')} đ) + Lương R&D (${payrollData.rdSalary.toLocaleString('vi-VN')} đ)`,
       p3_projectSalary: p3,
-      p3_title: 'Thưởng Dự Án & Kết Quả Công Việc (P3)',
-      p3_description: `Thưởng kết quả thực hiện dự án quy đổi theo hệ số 1:3 và tiến độ giao hàng`,
+      p3_title: 'Thưởng Dự Án (P3)',
+      p3_description: `${payrollData.projectHours}h dự án (${payrollData.projectConvertedHours}h quy đổi 1:3) × ${payrollData.projectHourRate.toLocaleString('vi-VN')} đ`,
       grossSalary: totalNet,
       deductions: 0,
       netSalary: totalNet,
       amountInWords,
     },
     approval: {
-      status: 'CONFIRMED',
-      confirmedBy: 'Tổng Giám Đốc Dương Chí Du',
-      confirmedAt: new Date().toISOString(),
+      status: approvalStatus,
+      confirmedBy: existingRecord?.confirmedBy || (approvalStatus === 'CONFIRMED' ? 'Tổng Giám Đốc Dương Chí Du' : ''),
+      confirmedAt: existingRecord?.confirmedAt ? existingRecord.confirmedAt.toISOString() : null,
       generatedAt: new Date().toISOString(),
     },
     availablePeriods,
@@ -833,9 +831,9 @@ export const exportCompanyPayrollExcel = async (
       const rdHours = uPayroll?.hoursBreakdown?.rd?.actual ?? 0;
       const totalHours = uPayroll?.totalConvertedHours ?? 0;
 
-      const p1 = uPayroll?.p1 ?? 15000000;
-      const p2 = uPayroll?.p2 ?? 4000000;
-      const p3 = uPayroll?.p3 ?? 2500000;
+      const p1 = uPayroll?.p1 ?? 0;
+      const p2 = uPayroll?.p2 ?? 0;
+      const p3 = uPayroll?.p3 ?? 0;
       const total = uPayroll?.totalNet ?? (p1 + p2 + p3);
 
       sumP1 += p1;

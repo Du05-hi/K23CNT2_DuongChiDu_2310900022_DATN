@@ -12,7 +12,6 @@ import {
 } from '../services/kpiEngine';
 import {
   ENTERPRISE_NORMS,
-  DEFAULT_P3_KPI_RATES,
   categorizeTaskHours,
   computeEnterprisePayroll,
   computePayroll3PWhatIf,
@@ -2517,22 +2516,6 @@ export const simulatePayrollWhatIf = async (
       }
     }
 
-    // Đọc cấu hình tỷ lệ P3 từ SystemSetting nếu có
-    let p3Rates = { ...DEFAULT_P3_KPI_RATES };
-    try {
-      const p3Setting = await prisma.systemSetting.findUnique({
-        where: { key: 'P3_KPI_RATES' },
-      });
-      if (p3Setting?.value) {
-        const parsed = JSON.parse(p3Setting.value);
-        if (parsed && typeof parsed === 'object') {
-          p3Rates = { ...p3Rates, ...parsed };
-        }
-      }
-    } catch {
-      // Bỏ qua nếu JSON cấu hình không hợp lệ, dùng mặc định
-    }
-
     const result = computePayroll3PWhatIf({
       role: targetUser.role,
       managementHours: Number(req.body.managementHours ?? 0),
@@ -2544,12 +2527,12 @@ export const simulatePayrollWhatIf = async (
       seniorityLevel: typeof req.body.seniorityLevel === 'string' ? req.body.seniorityLevel : undefined,
       kpiScore: req.body.kpiScore !== undefined ? Number(req.body.kpiScore) : undefined,
       kpiRank: req.body.kpiRank,
-      p3Rates,
     });
 
     res.status(200).json({
       success: true,
-      message: 'Mô phỏng What-if lương 3P thành công (không lưu DB).',
+      message: 'Mô phỏng lương 3P thành công (không lưu DB).',
+      note: 'Mô hình hiện tại: KPI không làm thay đổi số tiền lương.',
       data: result,
     });
   } catch (error: any) {

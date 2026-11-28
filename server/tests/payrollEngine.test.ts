@@ -85,7 +85,7 @@ describe('payrollEngine', () => {
     expect(Number.isFinite(res.totalPercent)).toBe(true);
   });
 
-  it('computePayroll3PWhatIf tính đúng P1, P2, P3 theo điểm/hạng KPI và cấu hình tỷ lệ', () => {
+  it('computePayroll3PWhatIf dùng đúng công thức computeEnterprisePayroll và KPI không đổi tiền lương', () => {
     const resS = computePayroll3PWhatIf({
       role: 'EMPLOYEE',
       managementHours: 100,
@@ -93,23 +93,24 @@ describe('payrollEngine', () => {
       rdHours: 550,
       kpiScore: 95,
     });
-    expect(resS.kpiRank).toBe('S');
-    expect(resS.p1Salary).toBe(10000000);
-    expect(resS.p2Salary).toBe(86000000); // 200*180k + 500*100k
-    expect(resS.p3Rate).toBe(0.15);
-    expect(resS.p3Salary).toBe(1500000);
-    expect(resS.totalWithP3Salary).toBe(97500000);
-
-    const resCustom = computePayroll3PWhatIf({
+    const resD = computePayroll3PWhatIf({
       role: 'EMPLOYEE',
       managementHours: 100,
-      projectHours: 0,
-      rdHours: 0,
+      projectHours: 200,
+      rdHours: 550,
       kpiRank: 'D',
-      p3Rates: { D: -0.1 },
     });
-    expect(resCustom.kpiRank).toBe('D');
-    expect(resCustom.p3Salary).toBe(-1000000);
-    expect(resCustom.totalWithP3Salary).toBe(9000000);
+
+    expect(resS.kpiRank).toBe('S');
+    expect(resS.kpiAffectsSalary).toBe(false);
+    expect(resS.p1Salary).toBe(10000000); // 100 * 100k
+    expect(resS.p2Salary).toBe(50000000); // 0 + 500 * 100k (capped)
+    expect(resS.p3Salary).toBe(36000000); // 200 * 180k
+    expect(resS.totalWithP3Salary).toBe(96000000);
+    expect(resS.totalWithP3Salary).toBe(resS.totalSalary);
+
+    // Thay đổi KPI không làm thay đổi tiền lương
+    expect(resD.kpiRank).toBe('D');
+    expect(resD.totalWithP3Salary).toBe(resS.totalWithP3Salary);
   });
 });

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import api from '@/services/apiClient';
 import type { EnterprisePayrollRecord } from '@/services/kpiService';
-import { Sliders, Sparkles, TrendingDown, TrendingUp } from 'lucide-react';
+import { Info, Sliders, Sparkles, TrendingDown, TrendingUp } from 'lucide-react';
 
 interface PayrollWhatIfPanelProps {
   records: EnterprisePayrollRecord[];
@@ -9,12 +9,11 @@ interface PayrollWhatIfPanelProps {
   currentUserId?: string;
 }
 
-const KPI_RANK_PRESETS: Array<{ rank: 'S' | 'A' | 'B' | 'C' | 'D'; defaultScore: number }> = [
-  { rank: 'S', defaultScore: 95 },
-  { rank: 'A', defaultScore: 85 },
-  { rank: 'B', defaultScore: 72 },
-  { rank: 'C', defaultScore: 58 },
-  { rank: 'D', defaultScore: 40 },
+const SENIORITY_OPTIONS: Array<{ value: string; label: string; factorLabel: string }> = [
+  { value: 'JUNIOR', label: 'Junior', factorLabel: '+10%' },
+  { value: 'MIDDLE', label: 'Middle', factorLabel: '+20%' },
+  { value: 'SENIOR', label: 'Senior', factorLabel: '+40%' },
+  { value: 'TECH_LEAD_DIRECTOR', label: 'Tech Lead / Director', factorLabel: '+60%' },
 ];
 
 function formatVnd(val: number): string {
@@ -45,30 +44,28 @@ export const PayrollWhatIfPanel: React.FC<PayrollWhatIfPanelProps> = ({
     [selectableRecords, selectedUserId]
   );
 
-  const [kpiScore, setKpiScore] = useState<number>(80);
+  const [managementHours, setManagementHours] = useState<number>(0);
   const [projectHours, setProjectHours] = useState<number>(200);
   const [rdHours, setRdHours] = useState<number>(500);
+  const [seniorityLevel, setSeniorityLevel] = useState<string>('MIDDLE');
   const [simResult, setSimResult] = useState<{
     p1Salary: number;
     p2Salary: number;
     p3Salary: number;
-    p3Rate: number;
-    kpiRank: 'S' | 'A' | 'B' | 'C' | 'D';
-    kpiScore: number;
     totalWithP3Salary: number;
   } | null>(null);
   const [calculating, setCalculating] = useState(false);
 
-  // Đồng bộ giá trị ban đầu khi đổi nhân viên
+  // Đồng bộ giá trị đầu vào thật khi đổi nhân viên
   useEffect(() => {
     if (!selectedRecord) return;
-    const rankObj = KPI_RANK_PRESETS.find((r) => r.rank === selectedRecord.kpiRank) || KPI_RANK_PRESETS[1];
-    setKpiScore(selectedRecord.kpiScore ? Math.round(selectedRecord.kpiScore) : rankObj.defaultScore);
+    setManagementHours(Math.round(selectedRecord.managementHours || 0));
     setProjectHours(Math.round(selectedRecord.projectHours || 0));
     setRdHours(Math.round(selectedRecord.rdHours || selectedRecord.rdCappedHours || 0));
+    setSeniorityLevel(selectedRecord.seniorityLevel || 'MIDDLE');
   }, [selectedRecord?.userId]);
 
-  // Debounce 300ms gọi API mô phỏng thật từ backend (KHÔNG lưu DB)
+  // Debounce 300ms gọi API mô phỏng thật từ payrollEngine (KHÔNG lưu DB)
   useEffect(() => {
     if (!selectedRecord) return;
     const timer = setTimeout(async () => {
@@ -80,21 +77,17 @@ export const PayrollWhatIfPanel: React.FC<PayrollWhatIfPanelProps> = ({
             p1Salary: number;
             p2Salary: number;
             p3Salary: number;
-            p3Rate: number;
-            kpiRank: 'S' | 'A' | 'B' | 'C' | 'D';
-            kpiScore: number;
             totalWithP3Salary: number;
           };
         }>('/kpi/payroll-what-if', {
           userId: selectedRecord.userId,
-          kpiScore,
-          managementHours: selectedRecord.managementHours,
+          managementHours,
           projectHours,
           rdHours,
           standardHourRate: selectedRecord.standardHourRate,
           projectHourRate: selectedRecord.projectHourRate,
           projectScaleFactor: selectedRecord.projectScaleFactor,
-          seniorityLevel: selectedRecord.seniorityLevel,
+          seniorityLevel,
         });
         if (res.data?.data) {
           setSimResult(res.data.data);
@@ -107,20 +100,22 @@ export const PayrollWhatIfPanel: React.FC<PayrollWhatIfPanelProps> = ({
     }, 300);
 
     return () => clearTimeout(timer);
-  }, [selectedRecord, kpiScore, projectHours, rdHours]);
+  }, [selectedRecord, managementHours, projectHours, rdHours, seniorityLevel]);
 
   if (!selectedRecord) {
     return null;
   }
 
-  const currentP1 = (selectedRecord.managementSalary || 0) + (selectedRecord.seniorityAllowance || 0);
-  const currentP2 = (selectedRecord.projectSalary || 0) + (selectedRecord.rdSalary || 0);
-  const currentTotal = selectedRecord.totalSalary || currentP1 + currentP2;
+  // Quy ước ánh xạ 3P thống nhất:
+  // P1 = managementSalary, P2 = seniorityAllowance + rdSalary, P3 = projectSalary
+  const currentP1 = selectedRecord.managementSalary || 0;
+  const currentP2 = (selectedRecord.seniorityAllowance || 0) + (selectedRecord.rdSalary || 0);
+  const currentP3 = selectedRecord.projectSalary || 0;
+  const currentTotal = selectedRecord.totalSalary || currentP1 + currentP2 + currentP3;
 
-  const simRank = simResult?.kpiRank || (selectedRecord.kpiRank as 'S' | 'A' | 'B' | 'C' | 'D') || 'B';
   const simP1 = simResult ? simResult.p1Salary : currentP1;
   const simP2 = simResult ? simResult.p2Salary : currentP2;
-  const simP3 = simResult ? simResult.p3Salary : 0;
+  const simP3 = simResult ? simResult.p3Salary : currentP3;
   const simTotal = simResult ? simResult.totalWithP3Salary : currentTotal;
   const deltaTotal = simTotal - currentTotal;
 
@@ -130,13 +125,13 @@ export const PayrollWhatIfPanel: React.FC<PayrollWhatIfPanelProps> = ({
         <div>
           <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <Sliders className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-            <span>Mô phỏng What-if Lương 3P</span>
+            <span>Mô phỏng Lương 3P</span>
             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
-              Không lưu DB
+              Mô phỏng • Không lưu DB
             </span>
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Kéo thanh trượt KPI và giờ công để xem trước mức thay đổi thu nhập P1 / P2 / P3.
+            Điều chỉnh giờ vận hành, giờ dự án, giờ R&D và mức thâm niên để mô phỏng thu nhập theo đúng payrollEngine.
           </p>
         </div>
 
@@ -159,38 +154,29 @@ export const PayrollWhatIfPanel: React.FC<PayrollWhatIfPanelProps> = ({
         )}
       </div>
 
+      <div className="flex items-center gap-2 rounded-2xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-300">
+        <Info className="w-4 h-4 shrink-0" />
+        <span>
+          <strong>Mô hình hiện tại: KPI không làm thay đổi số tiền lương.</strong> Kết quả mô phỏng chỉ phụ thuộc vào giờ công thực tế, đơn giá và mức thâm niên (cấp quản lý).
+        </span>
+      </div>
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Cột trái: Các thanh trượt điều chỉnh */}
+        {/* Cột trái: Các đầu vào thật của payrollEngine */}
         <div className="space-y-4 rounded-2xl bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 p-4">
-          {/* Điểm KPI + Chọn nhanh hạng */}
-          <div className="space-y-2">
+          {/* Giờ công vận hành / quản lý */}
+          <div className="space-y-1.5">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-slate-700 dark:text-slate-200">
-                Điểm KPI dự kiến: <strong className="text-indigo-600 dark:text-indigo-400">{kpiScore}đ (Hạng {simRank})</strong>
-              </span>
-              <div className="flex items-center gap-1">
-                {KPI_RANK_PRESETS.map((r) => (
-                  <button
-                    key={r.rank}
-                    type="button"
-                    onClick={() => setKpiScore(r.defaultScore)}
-                    className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition cursor-pointer ${
-                      simRank === r.rank
-                        ? 'bg-indigo-600 text-white'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
-                    }`}
-                  >
-                    {r.rank}
-                  </button>
-                ))}
-              </div>
+              <span className="font-semibold text-slate-700 dark:text-slate-200">Giờ công Vận hành / Quản lý</span>
+              <span className="font-bold text-indigo-600 dark:text-indigo-400">{managementHours} giờ</span>
             </div>
             <input
               type="range"
               min={0}
-              max={100}
-              value={kpiScore}
-              onChange={(e) => setKpiScore(Number(e.target.value))}
+              max={800}
+              step={10}
+              value={managementHours}
+              onChange={(e) => setManagementHours(Number(e.target.value))}
               className="w-full accent-indigo-600 cursor-pointer"
             />
           </div>
@@ -215,7 +201,7 @@ export const PayrollWhatIfPanel: React.FC<PayrollWhatIfPanelProps> = ({
           {/* Giờ công R&D */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-slate-700 dark:text-slate-200">Giờ công R&D / Sáng tạo</span>
+              <span className="font-semibold text-slate-700 dark:text-slate-200">Giờ công R&D / Sáng tạo (trần 500h)</span>
               <span className="font-bold text-indigo-600 dark:text-indigo-400">{rdHours} giờ</span>
             </div>
             <input
@@ -228,29 +214,50 @@ export const PayrollWhatIfPanel: React.FC<PayrollWhatIfPanelProps> = ({
               className="w-full accent-indigo-600 cursor-pointer"
             />
           </div>
+
+          {/* Mức thâm niên */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold text-slate-700 dark:text-slate-200">
+                Mức thâm niên {!selectedRecord.isManager ? '(chỉ cộng phụ cấp với Quản lý/Admin)' : ''}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+              {SENIORITY_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setSeniorityLevel(opt.value)}
+                  className={`px-2 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer border ${
+                    seniorityLevel === opt.value
+                      ? 'bg-indigo-600 text-white border-indigo-600'
+                      : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  {opt.label} ({opt.factorLabel})
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
 
-        {/* Cột phải: Kết quả P1 / P2 / P3 & Tổng lương */}
+        {/* Cột phải: Kết quả Mô phỏng P1 / P2 / P3 & Tổng lương */}
         <div className="space-y-3 rounded-2xl bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 p-4">
           <div className="grid grid-cols-3 gap-2.5 text-xs">
             <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3">
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">P1 (Vị trí & Quản lý)</p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">P1 (Vị trí / Vận hành)</p>
               <p className="text-sm font-bold text-slate-900 dark:text-white mt-1">{formatVnd(simP1)}</p>
               <p className="text-[10px] text-slate-400 mt-0.5">Hiện tại: {formatVnd(currentP1)}</p>
             </div>
             <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3">
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">P2 (Dự án & R&D)</p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">P2 (Thâm niên + R&D)</p>
               <p className="text-sm font-bold text-indigo-600 dark:text-indigo-400 mt-1">{formatVnd(simP2)}</p>
               <p className="text-[10px] text-slate-400 mt-0.5">Hiện tại: {formatVnd(currentP2)}</p>
             </div>
             <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3">
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">P3 (Thưởng KPI {simRank})</p>
-              <p className={`text-sm font-bold mt-1 ${simP3 >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600'}`}>
-                {formatVnd(simP3)}
-              </p>
-              <p className="text-[10px] text-slate-400 mt-0.5">
-                Hệ số: {simResult ? `${Math.round(simResult.p3Rate * 100)}%` : '0%'}
-              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">P3 (Thưởng dự án)</p>
+              <p className="text-sm font-bold text-emerald-600 dark:text-emerald-400 mt-1">{formatVnd(simP3)}</p>
+              <p className="text-[10px] text-slate-400 mt-0.5">Hiện tại: {formatVnd(currentP3)}</p>
             </div>
           </div>
 

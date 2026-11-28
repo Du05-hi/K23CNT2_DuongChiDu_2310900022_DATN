@@ -147,7 +147,10 @@ export function generatePayrollPdf(data: MyPayrollPdfResponse): void {
     },
     {
       item: '  • Thuong / Phat KPI Rank',
-      desc: `Xep loai Hang ${data.kpiSummary.rank} (${data.kpiSummary.score} diem)`,
+      desc:
+        data.salaryBreakdown.p2_kpiBonus === 0
+          ? `Hang ${data.kpiSummary.rank} (Mo hinh hien tai KPI khong doi tien luong)`
+          : `Xep loai Hang ${data.kpiSummary.rank} (${data.kpiSummary.score} diem)`,
       amount: data.salaryBreakdown.p2_kpiBonus,
     },
     {
