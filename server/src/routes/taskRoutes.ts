@@ -36,6 +36,8 @@ import {
 } from '../controllers/taskController';
 import { searchTasksNL, enterpriseTaskBreakdown } from '../controllers/aiController';
 import { authenticateToken, authorizeRoles } from '../middlewares/authMiddleware';
+import { validate } from '../middlewares/validate';
+import { createTaskSchema, logWorkSchema, updateTaskSchema } from '../validators/schemas';
 import { uploadTaskFiles } from '../config/upload';
 
 const router = express.Router();
@@ -44,14 +46,14 @@ const router = express.Router();
 router.use(authenticateToken);
 
 // 1. Quản lý công việc
-router.post('/', createTask);
+router.post('/', validate({ body: createTaskSchema }), createTask);
 router.get('/my-tasks', getMyTasks);
 router.get('/project/:projectId', getTasksByProject);
 router.post('/search-nl', searchTasksNL);
 
 // 2. Chi tiết và cập nhật công việc
 router.get('/:id', getTaskById);
-router.put('/:id', updateTask);
+router.put('/:id', validate({ body: updateTaskSchema }), updateTask);
 router.patch('/:id/deadline', updateTaskDeadline);
 router.put('/:id/deadline', updateTaskDeadline);
 router.put('/:id/status', updateTaskStatus);
@@ -102,7 +104,7 @@ router.put('/subtasks/:subTaskId', updateSubTask);
 router.delete('/subtasks/:subTaskId', deleteSubTask);
 
 // 11. Ghi nhận giờ làm (WorkLog) & Audit Trail (Lịch sử hoạt động)
-router.post('/:id/worklogs', logWorkTask);
+router.post('/:id/worklogs', validate({ body: logWorkSchema }), logWorkTask);
 router.get('/:id/worklogs', getTaskWorkLogs);
 router.get('/:id/activities', getTaskActivities);
 

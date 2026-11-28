@@ -1277,9 +1277,17 @@ export const getCompanyAnalytics = async (
         ? period.trim()
         : `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 
-    // 1. Truy vấn Nhân sự Thực tế trong hệ thống
-    const totalUsersCount = await prisma.user.count();
+    // 1. Truy vấn Nhân sự Thực tế trong hệ thống (MANAGER chỉ xem nhân sự thuộc phòng ban quản lý)
+    const userScopeWhere =
+      userRole === 'MANAGER'
+        ? req.user?.departmentId
+          ? { departmentId: req.user.departmentId }
+          : { id: req.user?.id || '' }
+        : undefined;
+
+    const totalUsersCount = await prisma.user.count({ where: userScopeWhere });
     let validUsers = await prisma.user.findMany({
+      where: userScopeWhere,
       select: {
         id: true,
         name: true,
@@ -1289,7 +1297,7 @@ export const getCompanyAnalytics = async (
       },
       orderBy: [{ role: 'asc' }, { name: 'asc' }],
     });
-    const totalUsers = validUsers.length > 0 ? validUsers.length : (totalUsersCount > 0 ? totalUsersCount : 5);
+    const totalUsers = validUsers.length > 0 ? validUsers.length : totalUsersCount;
 
     // 2. Truy vấn Giờ công & Danh mục với Fallback thông minh:
     // Lấy toàn bộ các Task có status === 'DONE' trong hệ thống
@@ -1628,8 +1636,20 @@ export const getProjectWbsVelocity = async (
       (typeof req.query.id === 'string' && req.query.id.trim()) ||
       '';
 
-    // Lấy toàn bộ danh sách dự án trong hệ thống để tìm kiếm & populate dropdown
+    // Lấy danh sách dự án theo phạm vi quyền hạn (ADMIN xem toàn bộ, MANAGER xem dự án thuộc phòng ban/quản lý/tham gia)
+    const projectWhere =
+      req.user?.role === 'MANAGER'
+        ? {
+            OR: [
+              { createdById: req.user.id },
+              { members: { some: { userId: req.user.id } } },
+              ...(req.user.departmentId ? [{ departmentId: req.user.departmentId }] : []),
+            ],
+          }
+        : undefined;
+
     const allProjects = await prisma.project.findMany({
+      where: projectWhere,
       include: {
         _count: {
           select: { tasks: true, members: true },
@@ -1920,25 +1940,19 @@ export const getReportProjects = async (
         orderBy: [{ createdAt: 'asc' }],
       });
     } else if (user.role === 'MANAGER') {
-      // MANAGER: Trả về dự án do user quản lý HOẶC tham gia
+      // MANAGER: Trả về dự án do user quản lý, tham gia hoặc thuộc phòng ban quản lý
       projects = await prisma.project.findMany({
         where: {
           OR: [
             { createdById: user.id },
             { members: { some: { userId: user.id } } },
+            ...(user.departmentId ? [{ departmentId: user.departmentId }] : []),
           ],
         },
         orderBy: [{ createdAt: 'asc' }],
       });
-
-      // Nếu rỗng, tự động lấy toàn bộ dự án hiện có trong hệ thống để tránh dropdown trống
-      if (projects.length === 0) {
-        projects = await prisma.project.findMany({
-          orderBy: [{ createdAt: 'asc' }],
-        });
-      }
     } else {
-      // EMPLOYEE hoặc vai trò khác: Trả về dự án tham gia hoặc toàn bộ
+      // EMPLOYEE: Chỉ trả về dự án tham gia hoặc tạo bởi user
       projects = await prisma.project.findMany({
         where: {
           OR: [
@@ -1948,11 +1962,6 @@ export const getReportProjects = async (
         },
         orderBy: [{ createdAt: 'asc' }],
       });
-      if (projects.length === 0) {
-        projects = await prisma.project.findMany({
-          orderBy: [{ createdAt: 'asc' }],
-        });
-      }
     }
 
     // Format theo mảng các đối tượng: [{ id, name, code, status, description, createdAt }]

@@ -1,3 +1,5 @@
+import { allowedOrigins, env } from './config/env';
+import { apiRateLimiter } from './middlewares/rateLimiter';
 import { syncAllProjectsStatus } from './utils/projectStatusSync';
 import express from 'express';
 import { createServer } from 'http';
@@ -13,11 +15,10 @@ import { errorHandler, notFoundHandler } from './middlewares/errorHandler';
 import { prisma } from './config/database';
 import { cleanupPersonalProjects } from './scripts/cleanupPersonalProjects';
 
-dotenv.config();
-
 const app = express();
 const httpServer = createServer(app);
 app.set('etag', false);
+app.set('trust proxy', 1);
 
 // Socket.io
 export const io = configureSocket(httpServer);
@@ -28,20 +29,13 @@ configureGoogleAuth();
 
 // Middlewares
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
-const allowedOrigins = [
-  process.env.CLIENT_URL || 'http://localhost:5173',
-  'http://localhost:5173',
-  'http://127.0.0.1:5173',
-  'http://localhost:3000',
-  'http://127.0.0.1:3000',
-];
 
 app.use(cors({
   origin: (origin, callback) => {
     if (!origin || allowedOrigins.includes(origin)) {
       callback(null, true);
     } else {
-      callback(null, true);
+      callback(new Error(`Origin không được phép bởi CORS: ${origin}`));
     }
   },
   credentials: true,
@@ -49,11 +43,12 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Authorization']
 }));
 app.use(morgan('combined'));
-app.use(express.json({ limit: '50mb' }));
-app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 app.use(passport.initialize());
 
 // Routes
+app.use('/api', apiRateLimiter);
 app.use('/api', (_req, res, next) => {
   res.set('Cache-Control', 'no-store');
   next();
@@ -68,7 +63,7 @@ app.get('/health', (req, res) => res.json({ status: 'OK', timestamp: new Date().
 app.use(notFoundHandler);
 app.use(errorHandler);
 
-const PORT = process.env.PORT || 5000;
+const PORT = env.PORT;
 
 httpServer.listen(PORT, async () => {
   console.log(`🚀 Server running on port ${PORT}`);

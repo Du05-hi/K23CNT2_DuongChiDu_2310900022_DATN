@@ -107,6 +107,7 @@ model User {
   completedChecklists TaskChecklist[] @relation("ChecklistCompletedBy")
   requestedApprovals ApprovalRequest[] @relation("RequestedApprovals")
   reviewedApprovals  ApprovalRequest[] @relation("ReviewedApprovals")
+  refreshTokens      RefreshToken[]
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 }
@@ -434,4 +435,17 @@ model SystemSetting {
   value       String   @db.Text
   description String?
   updatedAt   DateTime @updatedAt
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  tokenHash String    @unique
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
 }

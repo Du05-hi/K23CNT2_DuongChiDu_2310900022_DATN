@@ -21,6 +21,8 @@ import {
   updateEnterpriseWorkflowStep,
 } from '../controllers/kpiController';
 import { authenticateToken, authorizeRoles } from '../middlewares/authMiddleware';
+import { validate } from '../middlewares/validate';
+import { payrollPeriodSchema } from '../validators/schemas';
 
 const router = express.Router();
 
@@ -78,10 +80,10 @@ router.post('/enterprise-payroll/confirm', authorizeRoles('ADMIN', 'MANAGER'), c
 
 // Xác nhận và chốt lương hàng loạt / khóa kỳ toàn công ty (Chỉ ADMIN & MANAGER)
 router.post('/enterprise-payroll/confirm-all', authorizeRoles('ADMIN', 'MANAGER'), confirmAllEnterprisePayroll);
-router.post('/enterprise-payroll/lock-period', authorizeRoles('ADMIN', 'MANAGER'), lockPayrollPeriod);
-router.post('/payroll/lock-period', authorizeRoles('ADMIN', 'MANAGER'), lockPayrollPeriod);
-router.post('/enterprise-payroll/unlock-period', authorizeRoles('ADMIN', 'MANAGER'), unlockPayrollPeriod);
-router.post('/payroll/unlock-period', authorizeRoles('ADMIN', 'MANAGER'), unlockPayrollPeriod);
+router.post('/enterprise-payroll/lock-period', authorizeRoles('ADMIN', 'MANAGER'), validate({ body: payrollPeriodSchema }), lockPayrollPeriod);
+router.post('/payroll/lock-period', authorizeRoles('ADMIN', 'MANAGER'), validate({ body: payrollPeriodSchema }), lockPayrollPeriod);
+router.post('/enterprise-payroll/unlock-period', authorizeRoles('ADMIN', 'MANAGER'), validate({ body: payrollPeriodSchema }), unlockPayrollPeriod);
+router.post('/payroll/unlock-period', authorizeRoles('ADMIN', 'MANAGER'), validate({ body: payrollPeriodSchema }), unlockPayrollPeriod);
 
 // Lấy trạng thái quy trình phê duyệt 7 bước
 router.get('/enterprise-workflow', getEnterpriseWorkflow);

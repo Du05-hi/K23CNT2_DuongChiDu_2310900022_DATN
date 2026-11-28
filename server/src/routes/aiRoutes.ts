@@ -10,15 +10,19 @@ import {
   handleVoiceCommand,
 } from '../controllers/aiController';
 import { authenticateToken } from '../middlewares/authMiddleware';
+import { aiRateLimiter } from '../middlewares/rateLimiter';
+import { validate } from '../middlewares/validate';
+import { aiChatSchema, aiVoiceSchema } from '../validators/schemas';
 
 const router = express.Router();
 
 // Tất cả các tiện ích AI đều yêu cầu xác thực
 router.use(authenticateToken);
+router.use(aiRateLimiter);
 
 // 1. Live Data-Aware Chat Assistant
-router.post('/chat', chatWithLiveData);
-router.post('/query-data', chatWithLiveData);
+router.post('/chat', validate({ body: aiChatSchema }), chatWithLiveData);
+router.post('/query-data', validate({ body: aiChatSchema }), chatWithLiveData);
 
 // 2. Phân tách tự động công việc thành sub-tasks
 router.post('/breakdown', breakdownTask);
@@ -39,6 +43,6 @@ router.get('/department-risk', detectRisks);
 router.post('/search', searchTasksNL);
 
 // 6. Huấn luyện Gemini AI Voice đa ý định tiếng Việt tự nhiên
-router.post('/voice-command', handleVoiceCommand);
+router.post('/voice-command', validate({ body: aiVoiceSchema }), handleVoiceCommand);
 
 export default router;

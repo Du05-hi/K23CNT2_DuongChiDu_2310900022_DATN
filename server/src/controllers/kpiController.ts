@@ -289,9 +289,15 @@ export async function getScopedUsers(
 ) {
   let userWhere: any = { isActive: true };
 
-  // RBAC: Nếu là MANAGER, chỉ xem dữ liệu các nhân sự thuộc cùng phòng ban với Quản lý
-  if (currentUser.role === 'MANAGER' && currentUser.departmentId) {
-    userWhere.departmentId = currentUser.departmentId;
+  // RBAC: EMPLOYEE chỉ xem dữ liệu của chính mình; MANAGER chỉ xem nhân sự cùng phòng ban
+  if (currentUser.role === 'EMPLOYEE') {
+    userWhere.id = currentUser.id;
+  } else if (currentUser.role === 'MANAGER') {
+    if (currentUser.departmentId) {
+      userWhere.departmentId = currentUser.departmentId;
+    } else {
+      userWhere.id = currentUser.id;
+    }
   } else if (
     departmentFilter &&
     departmentFilter !== 'ALL' &&
@@ -986,9 +992,11 @@ export const getUserKpiHistory = async (req: AuthenticatedRequest, res: Response
       return;
     }
 
-    if (req.user?.role === 'MANAGER' && req.user.departmentId && user.departmentId !== req.user.departmentId) {
-      res.status(403).json({ success: false, message: 'Bạn chỉ có quyền xem lịch sử KPI nhân sự cùng phòng ban.' });
-      return;
+    if (req.user?.role === 'MANAGER' && req.user.id !== userId) {
+      if (!req.user.departmentId || user.departmentId !== req.user.departmentId) {
+        res.status(403).json({ success: false, message: 'Bạn chỉ có quyền xem lịch sử KPI nhân sự cùng phòng ban.' });
+        return;
+      }
     }
 
     const history = await prisma.kpiLog.findMany({
@@ -2007,9 +2015,11 @@ export const getEnterprisePayroll = async (req: AuthenticatedRequest, res: Respo
       // 1. EMPLOYEE: Bảo mật dữ liệu lương, chỉ xem bảng lương của chính mình!
       if (user.role === 'EMPLOYEE') {
         recordsList = recordsList.filter((r) => r.userId === user.id);
-      } else if (user.role === 'MANAGER' && user.departmentId) {
-        // 2. MANAGER: Chỉ xem bảng lương các nhân sự thuộc cùng phòng ban với Quản lý
-        recordsList = recordsList.filter((r) => r.departmentId === user.departmentId || r.departmentName === (user as any).department?.name);
+      } else if (user.role === 'MANAGER') {
+        // 2. MANAGER: Chỉ xem bảng lương các nhân sự thuộc cùng phòng ban với Quản lý (hoặc chính mình nếu chưa có phòng ban)
+        recordsList = user.departmentId
+          ? recordsList.filter((r) => r.departmentId === user.departmentId || r.departmentName === (user as any).department?.name)
+          : recordsList.filter((r) => r.userId === user.id);
       } else if (departmentId && departmentId !== 'ALL' && departmentId !== 'all') {
         // 3. ADMIN: Lọc theo phòng ban nếu có query filter
         recordsList = recordsList.filter((r) => r.departmentId === departmentId);
@@ -2041,14 +2051,7 @@ export const getEnterprisePayroll = async (req: AuthenticatedRequest, res: Respo
     }
 
     // 2. Kỳ đang ở trạng thái DRAFT: Tính toán và kết hợp các PayrollRecord đã lưu đơn lẻ
-    let users = await getScopedUsers(user, departmentId);
-    if (users.length === 0) {
-      users = await prisma.user.findMany({
-        where: { isActive: true },
-        include: { department: true },
-        orderBy: { name: 'asc' },
-      });
-    }
+    const users = await getScopedUsers(user, departmentId);
 
     const userIds = users.map((u) => u.id);
 

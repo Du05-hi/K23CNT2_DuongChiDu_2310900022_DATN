@@ -2,6 +2,7 @@ import { Server as HttpServer } from 'http';
 import { Server, Socket } from 'socket.io';
 import jwt from 'jsonwebtoken';
 import { prisma } from './prisma';
+import { allowedOrigins, env } from './env';
 import { canAccessProject, canManageProject } from '../utils/projectAccess';
 
 export interface SocketUserPayload {
@@ -43,23 +44,13 @@ export const userSocketMap = new Map<string, string>();
  * @returns Configured Socket.IO Server instance
  */
 export const configureSocket = (httpServer: HttpServer): Server => {
-  const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
-
-  const allowedOrigins = [
-    clientUrl,
-    'http://localhost:5173',
-    'http://127.0.0.1:5173',
-    'http://localhost:3000',
-    'http://127.0.0.1:3000',
-  ];
-
   const io = new Server(httpServer, {
     cors: {
       origin: (origin, callback) => {
         if (!origin || allowedOrigins.includes(origin)) {
           callback(null, true);
         } else {
-          callback(null, true);
+          callback(new Error(`Origin không được phép bởi Socket CORS: ${origin}`));
         }
       },
       methods: ['GET', 'POST'],
@@ -83,12 +74,9 @@ export const configureSocket = (httpServer: HttpServer): Server => {
       return;
     }
 
-    const accessSecret =
-      process.env.JWT_ACCESS_SECRET || 'your_super_secret_access_key_here_min_32_chars';
-
     void (async () => {
       try {
-        const decoded = jwt.verify(token, accessSecret) as SocketUserPayload;
+        const decoded = jwt.verify(token, env.JWT_ACCESS_SECRET) as SocketUserPayload;
         if (!decoded.id || typeof decoded.id !== 'string') {
           next(new Error('Authentication error: Invalid token payload'));
           return;

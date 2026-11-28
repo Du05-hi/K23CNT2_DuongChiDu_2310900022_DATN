@@ -10,6 +10,8 @@ import {
   getMyTasksForApproval,
 } from '../controllers/approvalController';
 import { authenticateToken, authorizeRoles } from '../middlewares/authMiddleware';
+import { validate } from '../middlewares/validate';
+import { createApprovalSchema } from '../validators/schemas';
 
 const router = express.Router();
 
@@ -23,7 +25,7 @@ router.get('/', getApprovals);
 router.get('/my-tasks', getMyTasksForApproval);
 
 // 3. Tạo đề xuất mới
-router.post('/', createApproval);
+router.post('/', validate({ body: createApprovalSchema }), createApproval);
 
 // 4. Phê duyệt / Từ chối hàng loạt (chỉ ADMIN hoặc MANAGER)
 router.post('/batch-review', authorizeRoles('ADMIN', 'MANAGER'), batchReviewApprovals);

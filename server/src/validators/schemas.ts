@@ -1,0 +1,206 @@
+import { z } from 'zod';
+import { APPROVAL_PRIORITIES, APPROVAL_TYPES } from '../constants/approval';
+
+const optionalDateString = z
+  .union([z.string(), z.date(), z.null(), z.undefined()])
+  .refine(
+    (val) => {
+      if (val === null || val === undefined || val === '') return true;
+      const d = val instanceof Date ? val : new Date(val);
+      return !Number.isNaN(d.getTime());
+    },
+    { message: 'Định dạng ngày giờ không hợp lệ.' }
+  );
+
+export const loginSchema = z.object({
+  email: z
+    .string('Vui lòng nhập email.')
+    .trim()
+    .min(1, 'Vui lòng nhập email.')
+    .email('Email không đúng định dạng.'),
+  password: z
+    .string('Vui lòng nhập mật khẩu.')
+    .min(1, 'Vui lòng nhập mật khẩu.'),
+});
+
+export const registerSchema = z.object({
+  name: z
+    .string('Vui lòng nhập họ tên.')
+    .trim()
+    .min(1, 'Vui lòng nhập họ tên.')
+    .max(100, 'Họ tên không được vượt quá 100 ký tự.'),
+  email: z
+    .string('Vui lòng nhập email.')
+    .trim()
+    .min(1, 'Vui lòng nhập email.')
+    .email('Email không đúng định dạng.'),
+  password: z
+    .string('Vui lòng nhập mật khẩu.')
+    .min(6, 'Mật khẩu phải chứa ít nhất 6 ký tự.')
+    .max(128, 'Mật khẩu không được vượt quá 128 ký tự.'),
+});
+
+export const changePasswordSchema = z.object({
+  oldPassword: z.string().optional(),
+  newPassword: z
+    .string('Vui lòng nhập mật khẩu mới.')
+    .min(6, 'Mật khẩu mới phải có tối thiểu 6 ký tự.')
+    .max(128, 'Mật khẩu mới không được vượt quá 128 ký tự.'),
+});
+
+export const createTaskSchema = z
+  .object({
+    title: z
+      .string('Tiêu đề công việc là bắt buộc.')
+      .trim()
+      .min(1, 'Tiêu đề công việc không được để trống.')
+      .max(255, 'Tiêu đề công việc tối đa 255 ký tự.'),
+    description: z.string().max(5000, 'Mô tả công việc tối đa 5000 ký tự.').optional().nullable(),
+    projectId: z.string().min(1, 'Mã dự án không hợp lệ.').optional(),
+    status: z.enum(['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE']).optional(),
+    priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']).optional(),
+    category: z.enum(['CORE_PROJECT', 'RD', 'OPERATIONS']).optional(),
+    startDate: optionalDateString,
+    dueDate: optionalDateString,
+    estimatedHours: z.coerce
+      .number()
+      .min(0, 'Giờ ước tính không được âm.')
+      .max(10000, 'Giờ ước tính quá lớn.')
+      .optional()
+      .nullable(),
+  })
+  .passthrough()
+  .refine(
+    (data) => {
+      if (data.startDate && data.dueDate) {
+        const s = new Date(data.startDate);
+        const e = new Date(data.dueDate);
+        if (!Number.isNaN(s.getTime()) && !Number.isNaN(e.getTime())) {
+          return s.getTime() <= e.getTime();
+        }
+      }
+      return true;
+    },
+    { message: 'Ngày bắt đầu phải nhỏ hơn hoặc bằng hạn chót.', path: ['startDate'] }
+  );
+
+export const updateTaskSchema = z
+  .object({
+    title: z
+      .string()
+      .trim()
+      .min(1, 'Tiêu đề công việc không được để trống.')
+      .max(255, 'Tiêu đề công việc tối đa 255 ký tự.')
+      .optional(),
+    description: z.string().max(5000, 'Mô tả công việc tối đa 5000 ký tự.').optional().nullable(),
+    status: z.enum(['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE']).optional(),
+    priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']).optional(),
+    category: z.enum(['CORE_PROJECT', 'RD', 'OPERATIONS']).optional(),
+    startDate: optionalDateString,
+    dueDate: optionalDateString,
+    estimatedHours: z.coerce
+      .number()
+      .min(0, 'Giờ ước tính không được âm.')
+      .max(10000, 'Giờ ước tính quá lớn.')
+      .optional()
+      .nullable(),
+  })
+  .passthrough()
+  .refine(
+    (data) => {
+      if (data.startDate && data.dueDate) {
+        const s = new Date(data.startDate);
+        const e = new Date(data.dueDate);
+        if (!Number.isNaN(s.getTime()) && !Number.isNaN(e.getTime())) {
+          return s.getTime() <= e.getTime();
+        }
+      }
+      return true;
+    },
+    { message: 'Ngày bắt đầu phải nhỏ hơn hoặc bằng hạn chót.', path: ['startDate'] }
+  );
+
+export const logWorkSchema = z
+  .object({
+    hours: z.coerce
+      .number('Vui lòng nhập số giờ làm việc.')
+      .positive('Số giờ làm việc phải lớn hơn 0.')
+      .max(24, 'Số giờ ghi nhận mỗi lần không được vượt quá 24 giờ.'),
+    description: z.string().max(1000, 'Mô tả công việc tối đa 1000 ký tự.').optional().nullable(),
+    loggedDate: optionalDateString,
+  })
+  .passthrough();
+
+export const createApprovalSchema = z
+  .object({
+    title: z
+      .string('Vui lòng nhập tiêu đề đơn phê duyệt.')
+      .trim()
+      .min(1, 'Tiêu đề đơn phê duyệt không được để trống.')
+      .max(200, 'Tiêu đề tối đa 200 ký tự.'),
+    type: z.enum(APPROVAL_TYPES, {
+      message: 'Loại đơn phê duyệt không hợp lệ.',
+    }),
+    description: z
+      .string('Vui lòng nhập lý do / mô tả chi tiết.')
+      .trim()
+      .min(1, 'Mô tả chi tiết không được để trống.')
+      .max(3000, 'Mô tả tối đa 3000 ký tự.'),
+    priority: z.enum(APPROVAL_PRIORITIES).optional().default('MEDIUM'),
+    taskId: z.string().optional().nullable(),
+    startDate: optionalDateString,
+    endDate: optionalDateString,
+  })
+  .passthrough();
+
+export const createProjectSchema = z
+  .object({
+    name: z
+      .string('Vui lòng nhập tên dự án.')
+      .trim()
+      .min(1, 'Tên dự án không được để trống.')
+      .max(200, 'Tên dự án tối đa 200 ký tự.'),
+    description: z.string().max(3000, 'Mô tả dự án tối đa 3000 ký tự.').optional().nullable(),
+    status: z.enum(['PLANNING', 'IN_PROGRESS', 'COMPLETED', 'ARCHIVED']).optional(),
+    startDate: optionalDateString,
+    endDate: optionalDateString,
+    departmentId: z.string().optional().nullable(),
+    memberIds: z.array(z.string()).optional(),
+  })
+  .passthrough();
+
+export const payrollPeriodSchema = z
+  .object({
+    period: z
+      .string()
+      .trim()
+      .regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Kỳ lương phải có định dạng YYYY-MM (vd: 2026-11).')
+      .optional(),
+    confirmedBy: z.string().max(150).optional(),
+  })
+  .passthrough();
+
+export const aiChatSchema = z
+  .object({
+    message: z.string().trim().max(2000, 'Tin nhắn AI tối đa 2000 ký tự.').optional(),
+    query: z.string().trim().max(2000, 'Câu hỏi AI tối đa 2000 ký tự.').optional(),
+    history: z.array(z.any()).optional(),
+  })
+  .passthrough()
+  .refine(
+    (data) => Boolean((data.message && data.message.length > 0) || (data.query && data.query.length > 0)),
+    { message: 'Vui lòng nhập nội dung câu hỏi cho trợ lý AI.', path: ['message'] }
+  );
+
+export const aiVoiceSchema = z
+  .object({
+    transcript: z.string().trim().max(2000, 'Nội dung giọng nói tối đa 2000 ký tự.').optional(),
+    text: z.string().trim().max(2000, 'Nội dung lệnh tối đa 2000 ký tự.').optional(),
+    currentDate: z.string().optional(),
+    tasks: z.array(z.any()).optional(),
+  })
+  .passthrough()
+  .refine(
+    (data) => Boolean((data.transcript && data.transcript.length > 0) || (data.text && data.text.length > 0)),
+    { message: 'Vui lòng cung cấp nội dung giọng nói hoặc văn bản lệnh.', path: ['transcript'] }
+  );

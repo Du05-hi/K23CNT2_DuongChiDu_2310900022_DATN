@@ -15,18 +15,21 @@ import {
   changePassword,
 } from '../controllers/authController';
 import authenticateToken from '../middlewares/authMiddleware';
+import { authRateLimiter } from '../middlewares/rateLimiter';
+import { validate } from '../middlewares/validate';
+import { changePasswordSchema, loginSchema, registerSchema } from '../validators/schemas';
 import { isGoogleAuthConfigured } from '../config/googleAuth';
 import { getClientRedirectUrl } from '../utils/clientRedirect';
 
 const router = express.Router();
 
 // 1. Đăng ký & Đăng nhập truyền thống
-router.post('/register', register);
-router.post('/verify-email', verifyEmail);
-router.post('/resend-verification', resendEmailVerification);
-router.post('/login', login);
-router.post('/forgot-password', forgotPassword);
-router.post('/reset-password', resetPassword);
+router.post('/register', authRateLimiter, validate({ body: registerSchema }), register);
+router.post('/verify-email', authRateLimiter, verifyEmail);
+router.post('/resend-verification', authRateLimiter, resendEmailVerification);
+router.post('/login', authRateLimiter, validate({ body: loginSchema }), login);
+router.post('/forgot-password', authRateLimiter, forgotPassword);
+router.post('/reset-password', authRateLimiter, resetPassword);
 
 // 2. Google OAuth 2.0 Authentication
 router.get('/google', (_req, res, next) => {
@@ -72,6 +75,6 @@ router.post('/logout', logout);
 // 4. Quản lý thông tin tài khoản người dùng hiện tại (Yêu cầu xác thực)
 router.get('/me', authenticateToken, getMe);
 router.put('/profile', authenticateToken, updateProfile);
-router.put('/change-password', authenticateToken, changePassword);
+router.put('/change-password', authenticateToken, validate({ body: changePasswordSchema }), changePassword);
 
 export default router;

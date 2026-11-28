@@ -16,6 +16,8 @@ import {
   applyWorkloadRebalance,
 } from '../controllers/workloadController';
 import { authenticateToken, authorizeRoles } from '../middlewares/authMiddleware';
+import { validate } from '../middlewares/validate';
+import { createProjectSchema } from '../validators/schemas';
 
 const router = express.Router();
 
@@ -23,7 +25,7 @@ const router = express.Router();
 router.use(authenticateToken);
 
 // 1. Quản lý danh sách & khởi tạo dự án
-router.post('/', authorizeRoles('ADMIN', 'MANAGER'), createProject);
+router.post('/', authorizeRoles('ADMIN', 'MANAGER'), validate({ body: createProjectSchema }), createProject);
 router.get('/', getAllProjects);
 
 // 2. Thống kê dự án

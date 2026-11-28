@@ -18,6 +18,15 @@ export const getAllUsers = async (req: AuthenticatedRequest, res: Response): Pro
 
     const whereClause: any = {};
 
+    // RBAC: MANAGER chỉ xem danh sách nhân sự thuộc phòng ban của mình (hoặc chính mình nếu chưa gán phòng ban)
+    if (req.user?.role === 'MANAGER') {
+      if (req.user.departmentId) {
+        whereClause.departmentId = req.user.departmentId;
+      } else {
+        whereClause.id = req.user.id;
+      }
+    }
+
     if (role) {
       whereClause.role = role as any;
     }
@@ -26,7 +35,7 @@ export const getAllUsers = async (req: AuthenticatedRequest, res: Response): Pro
       whereClause.isActive = isActive === 'true';
     }
 
-    if (departmentId) {
+    if (departmentId && req.user?.role === 'ADMIN') {
       whereClause.departmentId = String(departmentId);
     }
 
@@ -85,6 +94,17 @@ export const getAllUsers = async (req: AuthenticatedRequest, res: Response): Pro
 export const getUserById = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
+    const viewer = req.user;
+
+    if (!viewer) {
+      res.status(401).json({ success: false, message: 'Chưa xác thực người dùng.' });
+      return;
+    }
+
+    if (viewer.role === 'EMPLOYEE' && viewer.id !== id) {
+      res.status(403).json({ success: false, message: 'Bạn chỉ có quyền xem thông tin cá nhân của chính mình.' });
+      return;
+    }
 
     const user = await prisma.user.findUnique({
       where: { id },
@@ -129,6 +149,13 @@ export const getUserById = async (req: AuthenticatedRequest, res: Response): Pro
     if (!user) {
       res.status(404).json({ success: false, message: 'Người dùng không tồn tại.' });
       return;
+    }
+
+    if (viewer.role === 'MANAGER' && viewer.id !== id) {
+      if (!viewer.departmentId || user.departmentId !== viewer.departmentId) {
+        res.status(403).json({ success: false, message: 'Bạn chỉ có quyền xem nhân sự thuộc phòng ban mình quản lý.' });
+        return;
+      }
     }
 
     res.status(200).json({

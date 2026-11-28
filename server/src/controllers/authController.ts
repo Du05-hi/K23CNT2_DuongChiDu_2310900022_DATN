@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
-import { randomInt } from 'crypto';
+import { createHash, randomInt } from 'crypto';
 import { prisma } from '../config/prisma';
 import { AuthenticatedRequest } from '../middlewares/authMiddleware';
 import { generateAccessToken, generateRefreshToken, verifyRefreshToken } from '../utils/jwtUtils';
@@ -9,6 +9,10 @@ import { getClientRedirectUrl } from '../utils/clientRedirect';
 
 const OTP_TTL_MS = 5 * 60 * 1000;
 const OTP_RESEND_INTERVAL_MS = 60 * 1000;
+const REFRESH_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+const hashRefreshToken = (token: string): string =>
+  createHash('sha256').update(token).digest('hex');
 type OtpPurpose = 'REGISTER' | 'RESET_PASSWORD';
 
 interface TokenPayload {
@@ -24,6 +28,18 @@ const generateTokens = (user: TokenPayload) => {
     accessToken: generateAccessToken(user),
     refreshToken: generateRefreshToken(user),
   };
+};
+
+const issueAndPersistTokens = async (user: TokenPayload) => {
+  const tokens = generateTokens(user);
+  await prisma.refreshToken.create({
+    data: {
+      tokenHash: hashRefreshToken(tokens.refreshToken),
+      userId: user.id,
+      expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL_MS),
+    },
+  });
+  return tokens;
 };
 
 /**
@@ -360,7 +376,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    const tokens = generateTokens({
+    const tokens = await issueAndPersistTokens({
       id: user.id,
       email: user.email,
       role: user.role,
@@ -399,7 +415,7 @@ export const googleCallback = async (req: Request, res: Response): Promise<void>
       return;
     }
 
-    const tokens = generateTokens({
+    const tokens = await issueAndPersistTokens({
       id: user.id,
       email: user.email,
       role: user.role,
@@ -427,7 +443,7 @@ export const refreshToken = async (req: Request, res: Response): Promise<void> =
   try {
     const { refreshToken: token } = req.body;
 
-    if (!token) {
+    if (!token || typeof token !== 'string') {
       res.status(400).json({
         success: false,
         message: 'Vui lòng cung cấp refresh token.',
@@ -436,6 +452,24 @@ export const refreshToken = async (req: Request, res: Response): Promise<void> =
     }
 
     const decoded = verifyRefreshToken(token);
+    const tokenHash = hashRefreshToken(token);
+
+    const storedToken = await prisma.refreshToken.findUnique({
+      where: { tokenHash },
+    });
+
+    if (
+      !storedToken ||
+      storedToken.revokedAt !== null ||
+      storedToken.expiresAt <= new Date() ||
+      storedToken.userId !== decoded.id
+    ) {
+      res.status(401).json({
+        success: false,
+        message: 'Refresh token đã bị thu hồi hoặc hết hạn. Vui lòng đăng nhập lại.',
+      });
+      return;
+    }
 
     const user = await prisma.user.findUnique({
       where: { id: decoded.id },
@@ -457,7 +491,12 @@ export const refreshToken = async (req: Request, res: Response): Promise<void> =
       return;
     }
 
-    const tokens = generateTokens({
+    await prisma.refreshToken.update({
+      where: { id: storedToken.id },
+      data: { revokedAt: new Date() },
+    });
+
+    const tokens = await issueAndPersistTokens({
       id: user.id,
       email: user.email,
       role: user.role,
@@ -482,6 +521,17 @@ export const refreshToken = async (req: Request, res: Response): Promise<void> =
  * 5. Đăng xuất
  */
 export const logout = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const token = req.body?.refreshToken;
+    if (typeof token === 'string' && token.trim()) {
+      await prisma.refreshToken.updateMany({
+        where: { tokenHash: hashRefreshToken(token), revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    }
+  } catch {
+    // Không chặn đăng xuất nếu thu hồi token gặp lỗi
+  }
   res.status(200).json({
     success: true,
     message: 'Đăng xuất thành công!',
@@ -555,7 +605,7 @@ export const updateProfile = async (req: AuthenticatedRequest, res: Response): P
     const { name, avatar, phone, jobTitle } = req.body;
 
     if (!userId) {
-      res.status(401).json({ success: false, message: 'Chua x�c th?c.' });
+      res.status(401).json({ success: false, message: 'Chua x�c th?c.' });
       return;
     }
 
