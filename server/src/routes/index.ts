@@ -12,6 +12,7 @@ import calendarRoutes from './calendarRoutes';
 import approvalRoutes from './approvalRoutes';
 import settingRoutes from './settingRoutes';
 import reportRoutes from './reportRoutes';
+import adminJobRoutes from './adminJobRoutes';
 
 const router = express.Router();
 
@@ -28,5 +29,6 @@ router.use('/calendar', calendarRoutes);
 router.use('/approvals', approvalRoutes);
 router.use('/settings', settingRoutes);
 router.use('/reports', reportRoutes);
+router.use('/admin/jobs', adminJobRoutes);
 
 export default router;

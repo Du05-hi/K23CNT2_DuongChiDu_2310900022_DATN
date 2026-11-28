@@ -14,6 +14,7 @@ import routes from './routes';
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler';
 import { prisma } from './config/database';
 import { cleanupPersonalProjects } from './scripts/cleanupPersonalProjects';
+import { startDeadlineReminderJob } from './jobs/deadlineReminderJob';
 
 const app = express();
 const httpServer = createServer(app);
@@ -72,6 +73,7 @@ httpServer.listen(PORT, async () => {
     console.log('✅ Database connected successfully');
     await cleanupPersonalProjects().catch((err) => console.warn('Lỗi cleanup projects rác:', err));
     await syncAllProjectsStatus().catch((err) => console.warn('Lỗi auto-sync project status:', err));
+    startDeadlineReminderJob(io);
     const address = httpServer.address();
     const port = typeof address === 'object' && address ? address.port : PORT;
     console.log(`Server running at http://localhost:${port}`);
