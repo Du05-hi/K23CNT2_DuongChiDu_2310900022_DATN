@@ -204,3 +204,18 @@ export const aiVoiceSchema = z
     (data) => Boolean((data.transcript && data.transcript.length > 0) || (data.text && data.text.length > 0)),
     { message: 'Vui lòng cung cấp nội dung giọng nói hoặc văn bản lệnh.', path: ['transcript'] }
   );
+
+export const payrollWhatIfSchema = z
+  .object({
+    userId: z.string().trim().min(1).optional(),
+    kpiScore: z.coerce.number().min(0, 'Điểm KPI tối thiểu 0.').max(100, 'Điểm KPI tối đa 100.').optional(),
+    kpiRank: z.enum(['S', 'A', 'B', 'C', 'D']).optional(),
+    managementHours: z.coerce.number().min(0).max(10000).optional(),
+    projectHours: z.coerce.number().min(0).max(10000).optional(),
+    rdHours: z.coerce.number().min(0).max(10000).optional(),
+    standardHourRate: z.coerce.number().min(0).optional(),
+    projectHourRate: z.coerce.number().min(0).optional(),
+    projectScaleFactor: z.coerce.number().min(0.1).max(5).optional(),
+    seniorityLevel: z.string().trim().optional(),
+  })
+  .passthrough();

@@ -12,8 +12,10 @@ import {
 } from '../services/kpiEngine';
 import {
   ENTERPRISE_NORMS,
+  DEFAULT_P3_KPI_RATES,
   categorizeTaskHours,
   computeEnterprisePayroll,
+  computePayroll3PWhatIf,
 } from '../services/payrollEngine';
 
 export { parseKpiDetails, determineKpiRank, ENTERPRISE_NORMS, categorizeTaskHours, computeEnterprisePayroll };
@@ -2461,6 +2463,100 @@ export const calculateEnterprisePayrollSimulation = async (
     res.status(500).json({
       success: false,
       message: 'Lỗi khi mô phỏng tính lương doanh nghiệp.',
+      error: error.message,
+    });
+  }
+};
+
+/**
+ * Mô phỏng What-if lương 3P theo điểm/hạng KPI và giờ công thực tế, KHÔNG ghi DB.
+ * POST /api/kpi/payroll-what-if
+ */
+export const simulatePayrollWhatIf = async (
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> => {
+  try {
+    const actor = req.user;
+    if (!actor) {
+      res.status(401).json({ success: false, message: 'Chưa xác thực người dùng.' });
+      return;
+    }
+
+    const targetUserId = typeof req.body.userId === 'string' && req.body.userId.trim()
+      ? req.body.userId.trim()
+      : actor.id;
+
+    if (actor.role === 'EMPLOYEE' && targetUserId !== actor.id) {
+      res.status(403).json({
+        success: false,
+        message: 'Nhân viên chỉ được mô phỏng lương cho chính mình.',
+      });
+      return;
+    }
+
+    const targetUser = await prisma.user.findUnique({
+      where: { id: targetUserId },
+      select: { id: true, role: true, departmentId: true, isActive: true },
+    });
+
+    if (!targetUser) {
+      res.status(404).json({ success: false, message: 'Không tìm thấy nhân sự.' });
+      return;
+    }
+
+    if (actor.role === 'MANAGER') {
+      const sameDept = actor.departmentId && targetUser.departmentId === actor.departmentId;
+      const isSelf = targetUser.id === actor.id;
+      if (!sameDept && !isSelf) {
+        res.status(403).json({
+          success: false,
+          message: 'Quản lý chỉ được mô phỏng lương cho nhân sự trong phòng ban của mình.',
+        });
+        return;
+      }
+    }
+
+    // Đọc cấu hình tỷ lệ P3 từ SystemSetting nếu có
+    let p3Rates = { ...DEFAULT_P3_KPI_RATES };
+    try {
+      const p3Setting = await prisma.systemSetting.findUnique({
+        where: { key: 'P3_KPI_RATES' },
+      });
+      if (p3Setting?.value) {
+        const parsed = JSON.parse(p3Setting.value);
+        if (parsed && typeof parsed === 'object') {
+          p3Rates = { ...p3Rates, ...parsed };
+        }
+      }
+    } catch {
+      // Bỏ qua nếu JSON cấu hình không hợp lệ, dùng mặc định
+    }
+
+    const result = computePayroll3PWhatIf({
+      role: targetUser.role,
+      managementHours: Number(req.body.managementHours ?? 0),
+      projectHours: Number(req.body.projectHours ?? 0),
+      rdHours: Number(req.body.rdHours ?? 0),
+      standardHourRate: req.body.standardHourRate !== undefined ? Number(req.body.standardHourRate) : undefined,
+      projectHourRate: req.body.projectHourRate !== undefined ? Number(req.body.projectHourRate) : undefined,
+      projectScaleFactor: req.body.projectScaleFactor !== undefined ? Number(req.body.projectScaleFactor) : undefined,
+      seniorityLevel: typeof req.body.seniorityLevel === 'string' ? req.body.seniorityLevel : undefined,
+      kpiScore: req.body.kpiScore !== undefined ? Number(req.body.kpiScore) : undefined,
+      kpiRank: req.body.kpiRank,
+      p3Rates,
+    });
+
+    res.status(200).json({
+      success: true,
+      message: 'Mô phỏng What-if lương 3P thành công (không lưu DB).',
+      data: result,
+    });
+  } catch (error: any) {
+    console.error('Lỗi simulatePayrollWhatIf:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Lỗi khi mô phỏng lương What-if.',
       error: error.message,
     });
   }

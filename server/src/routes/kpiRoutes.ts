@@ -13,6 +13,7 @@ import {
   saveAiKpiFeedback,
   getEnterprisePayroll,
   calculateEnterprisePayrollSimulation,
+  simulatePayrollWhatIf,
   confirmEnterprisePayroll,
   confirmAllEnterprisePayroll,
   lockPayrollPeriod,
@@ -22,7 +23,7 @@ import {
 } from '../controllers/kpiController';
 import { authenticateToken, authorizeRoles } from '../middlewares/authMiddleware';
 import { validate } from '../middlewares/validate';
-import { payrollPeriodSchema } from '../validators/schemas';
+import { payrollPeriodSchema, payrollWhatIfSchema } from '../validators/schemas';
 
 const router = express.Router();
 
@@ -74,6 +75,9 @@ router.get('/enterprise-payroll', getEnterprisePayroll);
 
 // Mô phỏng tính lương thực tế với tham số tùy chỉnh
 router.post('/enterprise-payroll/calculate', calculateEnterprisePayrollSimulation);
+
+// Mô phỏng What-if lương 3P theo điểm/hạng KPI và giờ công (không ghi DB)
+router.post('/payroll-what-if', validate({ body: payrollWhatIfSchema }), simulatePayrollWhatIf);
 
 // Xác nhận và chốt lương cho từng nhân sự (Chỉ ADMIN & MANAGER)
 router.post('/enterprise-payroll/confirm', authorizeRoles('ADMIN', 'MANAGER'), confirmEnterprisePayroll);

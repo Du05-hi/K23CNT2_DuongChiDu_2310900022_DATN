@@ -9,17 +9,13 @@ interface PayrollWhatIfPanelProps {
   currentUserId?: string;
 }
 
-const KPI_RANKS: Array<{ rank: 'S' | 'A' | 'B' | 'C' | 'D'; minScore: number; defaultScore: number; p3Rate: number }> = [
-  { rank: 'S', minScore: 90, defaultScore: 95, p3Rate: 0.15 },
-  { rank: 'A', minScore: 80, defaultScore: 85, p3Rate: 0.10 },
-  { rank: 'B', minScore: 70, defaultScore: 75, p3Rate: 0.05 },
-  { rank: 'C', minScore: 55, defaultScore: 60, p3Rate: 0 },
-  { rank: 'D', minScore: 0, defaultScore: 45, p3Rate: -0.05 },
+const KPI_RANK_PRESETS: Array<{ rank: 'S' | 'A' | 'B' | 'C' | 'D'; defaultScore: number }> = [
+  { rank: 'S', defaultScore: 95 },
+  { rank: 'A', defaultScore: 85 },
+  { rank: 'B', defaultScore: 72 },
+  { rank: 'C', defaultScore: 58 },
+  { rank: 'D', defaultScore: 40 },
 ];
-
-function getRankByScore(score: number) {
-  return KPI_RANKS.find((r) => score >= r.minScore) || KPI_RANKS[KPI_RANKS.length - 1];
-}
 
 function formatVnd(val: number): string {
   return `${Math.round(val).toLocaleString('vi-VN')} đ`;
@@ -53,24 +49,26 @@ export const PayrollWhatIfPanel: React.FC<PayrollWhatIfPanelProps> = ({
   const [projectHours, setProjectHours] = useState<number>(200);
   const [rdHours, setRdHours] = useState<number>(500);
   const [simResult, setSimResult] = useState<{
-    managementSalary: number;
-    seniorityAllowance: number;
-    projectSalary: number;
-    rdSalary: number;
-    totalSalary: number;
+    p1Salary: number;
+    p2Salary: number;
+    p3Salary: number;
+    p3Rate: number;
+    kpiRank: 'S' | 'A' | 'B' | 'C' | 'D';
+    kpiScore: number;
+    totalWithP3Salary: number;
   } | null>(null);
   const [calculating, setCalculating] = useState(false);
 
   // Đồng bộ giá trị ban đầu khi đổi nhân viên
   useEffect(() => {
     if (!selectedRecord) return;
-    const rankObj = KPI_RANKS.find((r) => r.rank === selectedRecord.kpiRank) || KPI_RANKS[1];
-    setKpiScore(rankObj.defaultScore);
+    const rankObj = KPI_RANK_PRESETS.find((r) => r.rank === selectedRecord.kpiRank) || KPI_RANK_PRESETS[1];
+    setKpiScore(selectedRecord.kpiScore ? Math.round(selectedRecord.kpiScore) : rankObj.defaultScore);
     setProjectHours(Math.round(selectedRecord.projectHours || 0));
     setRdHours(Math.round(selectedRecord.rdHours || selectedRecord.rdCappedHours || 0));
   }, [selectedRecord?.userId]);
 
-  // Debounce 300ms gọi API mô phỏng (KHÔNG lưu DB)
+  // Debounce 300ms gọi API mô phỏng thật từ backend (KHÔNG lưu DB)
   useEffect(() => {
     if (!selectedRecord) return;
     const timer = setTimeout(async () => {
@@ -79,14 +77,17 @@ export const PayrollWhatIfPanel: React.FC<PayrollWhatIfPanelProps> = ({
         const res = await api.post<{
           success: boolean;
           data: {
-            managementSalary: number;
-            seniorityAllowance: number;
-            projectSalary: number;
-            rdSalary: number;
-            totalSalary: number;
+            p1Salary: number;
+            p2Salary: number;
+            p3Salary: number;
+            p3Rate: number;
+            kpiRank: 'S' | 'A' | 'B' | 'C' | 'D';
+            kpiScore: number;
+            totalWithP3Salary: number;
           };
-        }>('/kpi/enterprise-payroll/calculate', {
-          role: selectedRecord.role,
+        }>('/kpi/payroll-what-if', {
+          userId: selectedRecord.userId,
+          kpiScore,
           managementHours: selectedRecord.managementHours,
           projectHours,
           rdHours,
@@ -106,24 +107,21 @@ export const PayrollWhatIfPanel: React.FC<PayrollWhatIfPanelProps> = ({
     }, 300);
 
     return () => clearTimeout(timer);
-  }, [selectedRecord, projectHours, rdHours]);
+  }, [selectedRecord, kpiScore, projectHours, rdHours]);
 
   if (!selectedRecord) {
     return null;
   }
 
-  const currentRankInfo = KPI_RANKS.find((r) => r.rank === selectedRecord.kpiRank) || KPI_RANKS[2];
-  const simRankInfo = getRankByScore(kpiScore);
-
   const currentP1 = (selectedRecord.managementSalary || 0) + (selectedRecord.seniorityAllowance || 0);
   const currentP2 = (selectedRecord.projectSalary || 0) + (selectedRecord.rdSalary || 0);
-  const currentP3 = Math.round(currentP1 * currentRankInfo.p3Rate);
-  const currentTotal = (selectedRecord.totalSalary || currentP1 + currentP2) + currentP3;
+  const currentTotal = selectedRecord.totalSalary || currentP1 + currentP2;
 
-  const simP1 = simResult ? simResult.managementSalary + simResult.seniorityAllowance : currentP1;
-  const simP2 = simResult ? simResult.projectSalary + simResult.rdSalary : currentP2;
-  const simP3 = Math.round(simP1 * simRankInfo.p3Rate);
-  const simTotal = (simResult ? simResult.totalSalary : currentP1 + currentP2) + simP3;
+  const simRank = simResult?.kpiRank || (selectedRecord.kpiRank as 'S' | 'A' | 'B' | 'C' | 'D') || 'B';
+  const simP1 = simResult ? simResult.p1Salary : currentP1;
+  const simP2 = simResult ? simResult.p2Salary : currentP2;
+  const simP3 = simResult ? simResult.p3Salary : 0;
+  const simTotal = simResult ? simResult.totalWithP3Salary : currentTotal;
   const deltaTotal = simTotal - currentTotal;
 
   return (
@@ -168,16 +166,16 @@ export const PayrollWhatIfPanel: React.FC<PayrollWhatIfPanelProps> = ({
           <div className="space-y-2">
             <div className="flex items-center justify-between text-xs">
               <span className="font-semibold text-slate-700 dark:text-slate-200">
-                Điểm KPI dự kiến: <strong className="text-indigo-600 dark:text-indigo-400">{kpiScore}đ (Hạng {simRankInfo.rank})</strong>
+                Điểm KPI dự kiến: <strong className="text-indigo-600 dark:text-indigo-400">{kpiScore}đ (Hạng {simRank})</strong>
               </span>
               <div className="flex items-center gap-1">
-                {KPI_RANKS.map((r) => (
+                {KPI_RANK_PRESETS.map((r) => (
                   <button
                     key={r.rank}
                     type="button"
                     onClick={() => setKpiScore(r.defaultScore)}
                     className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition cursor-pointer ${
-                      simRankInfo.rank === r.rank
+                      simRank === r.rank
                         ? 'bg-indigo-600 text-white'
                         : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
                     }`}
@@ -246,11 +244,13 @@ export const PayrollWhatIfPanel: React.FC<PayrollWhatIfPanelProps> = ({
               <p className="text-[10px] text-slate-400 mt-0.5">Hiện tại: {formatVnd(currentP2)}</p>
             </div>
             <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3">
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">P3 (Thưởng KPI {simRankInfo.rank})</p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">P3 (Thưởng KPI {simRank})</p>
               <p className={`text-sm font-bold mt-1 ${simP3 >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600'}`}>
                 {formatVnd(simP3)}
               </p>
-              <p className="text-[10px] text-slate-400 mt-0.5">Hiện tại: {formatVnd(currentP3)}</p>
+              <p className="text-[10px] text-slate-400 mt-0.5">
+                Hệ số: {simResult ? `${Math.round(simResult.p3Rate * 100)}%` : '0%'}
+              </p>
             </div>
           </div>
 
