@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { PayrollWhatIfPanel } from '@/components/kpi/PayrollWhatIfPanel';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -2978,6 +2979,13 @@ export const KpiPage: React.FC = () => {
           </div>
         </>
       )}
+
+      {/* Khung Mô phỏng What-if Lương 3P (Không lưu DB) */}
+      <PayrollWhatIfPanel
+        records={rbacPayrolls}
+        isEmployee={isEmployee}
+        currentUserId={user?.id}
+      />
     </section>
   )}
 
