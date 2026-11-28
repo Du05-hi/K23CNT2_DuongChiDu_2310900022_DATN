@@ -2,6 +2,10 @@ import { Response } from 'express';
 import { prisma } from '../config/prisma';
 import { AuthenticatedRequest } from '../middlewares/authMiddleware';
 import { logActivity } from '../services/activityLogService';
+import {
+  DEFAULT_KPI_PERFORMANCE_MULTIPLIERS,
+  validateKpiPerformanceMultipliers,
+} from '../services/payrollEngine';
 
 const DEFAULT_SETTINGS = [
   {
@@ -54,10 +58,15 @@ const DEFAULT_SETTINGS = [
     value: 'true',
     description: 'Kích hoạt tính năng trợ lý giọng nói AI NLU Tiếng Việt',
   },
+  {
+    key: 'KPI_PERFORMANCE_MULTIPLIERS',
+    value: JSON.stringify(DEFAULT_KPI_PERFORMANCE_MULTIPLIERS),
+    description: 'Hệ số thưởng/phạt hiệu suất KPI theo hạng S/A/B/C/D (giá trị trong [0.5, 1.5])',
+  },
 ];
 
 /**
- * Tự động tạo dữ liệu mẫu cấu hình nếu bảng SystemSetting rỗng
+ * Tự động tạo dữ liệu mẫu cấu hình nếu bảng SystemSetting rỗng hoặc thiếu key mặc định
  */
 async function autoSeedSettingsIfEmpty(): Promise<void> {
   try {
@@ -68,6 +77,19 @@ async function autoSeedSettingsIfEmpty(): Promise<void> {
           data: s,
         });
       }
+      return;
+    }
+    const kpiMult = await prisma.systemSetting.findUnique({
+      where: { key: 'KPI_PERFORMANCE_MULTIPLIERS' },
+    });
+    if (!kpiMult) {
+      await prisma.systemSetting.create({
+        data: {
+          key: 'KPI_PERFORMANCE_MULTIPLIERS',
+          value: JSON.stringify(DEFAULT_KPI_PERFORMANCE_MULTIPLIERS),
+          description: 'Hệ số thưởng/phạt hiệu suất KPI theo hạng S/A/B/C/D (giá trị trong [0.5, 1.5])',
+        },
+      });
     }
   } catch (error) {
     console.warn('Lỗi autoSeedSettingsIfEmpty:', error);
@@ -150,6 +172,23 @@ export const updateSetting = async (req: AuthenticatedRequest, res: Response): P
     }
 
     const uppercaseKey = String(key).toUpperCase();
+    let normalizedValue = String(value);
+
+    if (uppercaseKey === 'KPI_PERFORMANCE_MULTIPLIERS') {
+      try {
+        const validated = validateKpiPerformanceMultipliers(
+          typeof value === 'string' ? value : (value as Record<string, unknown>)
+        );
+        normalizedValue = JSON.stringify(validated);
+      } catch (err: any) {
+        res.status(400).json({
+          success: false,
+          message: 'KPI_PERFORMANCE_MULTIPLIERS không hợp lệ. Cần JSON gồm S, A, B, C, D với giá trị trong [0.5, 1.5].',
+          error: err.message,
+        });
+        return;
+      }
+    }
 
     const existing = await prisma.systemSetting.findUnique({
       where: { key: uppercaseKey },
@@ -159,11 +198,11 @@ export const updateSetting = async (req: AuthenticatedRequest, res: Response): P
       where: { key: uppercaseKey },
       create: {
         key: uppercaseKey,
-        value: String(value),
+        value: normalizedValue,
         description: description || null,
       },
       update: {
-        value: String(value),
+        value: normalizedValue,
         ...(description !== undefined ? { description } : {}),
       },
     });
@@ -243,6 +282,22 @@ export const batchUpdateSettings = async (req: AuthenticatedRequest, res: Respon
         message: 'Không tìm thấy cấu hình hợp lệ để cập nhật.',
       });
       return;
+    }
+
+    for (const item of items) {
+      if (item.key === 'KPI_PERFORMANCE_MULTIPLIERS') {
+        try {
+          const validated = validateKpiPerformanceMultipliers(item.value);
+          item.value = JSON.stringify(validated);
+        } catch (err: any) {
+          res.status(400).json({
+            success: false,
+            message: 'KPI_PERFORMANCE_MULTIPLIERS không hợp lệ. Cần JSON gồm S, A, B, C, D với giá trị trong [0.5, 1.5].',
+            error: err.message,
+          });
+          return;
+        }
+      }
     }
 
     await prisma.$transaction(

@@ -4,6 +4,7 @@ import {
   computeEnterprisePayroll,
   computePayroll3PWhatIf,
   ENTERPRISE_NORMS,
+  validateKpiPerformanceMultipliers,
 } from '../src/services/payrollEngine';
 
 describe('payrollEngine', () => {
@@ -85,7 +86,7 @@ describe('payrollEngine', () => {
     expect(Number.isFinite(res.totalPercent)).toBe(true);
   });
 
-  it('computePayroll3PWhatIf dùng đúng công thức computeEnterprisePayroll và KPI không đổi tiền lương', () => {
+  it('computePayroll3PWhatIf dùng đúng công thức computeEnterprisePayroll và KPI điều chỉnh P3', () => {
     const resS = computePayroll3PWhatIf({
       role: 'EMPLOYEE',
       managementHours: 100,
@@ -102,15 +103,79 @@ describe('payrollEngine', () => {
     });
 
     expect(resS.kpiRank).toBe('S');
-    expect(resS.kpiAffectsSalary).toBe(false);
+    expect(resS.kpiAffectsSalary).toBe(true);
     expect(resS.p1Salary).toBe(10000000); // 100 * 100k
     expect(resS.p2Salary).toBe(50000000); // 0 + 500 * 100k (capped)
-    expect(resS.p3Salary).toBe(36000000); // 200 * 180k
-    expect(resS.totalWithP3Salary).toBe(96000000);
+    // projectSalary = 36,000,000; S multiplier = 1.2 => performanceBonus = +7,200,000; P3 = 43,200,000
+    expect(resS.performanceBonus).toBe(7200000);
+    expect(resS.p3Salary).toBe(43200000);
+    expect(resS.totalWithP3Salary).toBe(103200000);
     expect(resS.totalWithP3Salary).toBe(resS.totalSalary);
 
-    // Thay đổi KPI không làm thay đổi tiền lương
+    // Hạng D multiplier = 0.8 => performanceBonus = -7,200,000; P3 = 28,800,000
     expect(resD.kpiRank).toBe('D');
-    expect(resD.totalWithP3Salary).toBe(resS.totalWithP3Salary);
+    expect(resD.performanceBonus).toBe(-7200000);
+    expect(resD.p3Salary).toBe(28800000);
+    expect(resD.totalWithP3Salary).toBe(88800000);
+  });
+
+  it('tính thưởng/phạt hiệu suất KPI đúng cho từng hạng S/A/B/C/D và hạng thiếu -> hệ số 1', () => {
+    const baseInput = {
+      role: 'EMPLOYEE',
+      managementHours: 100,
+      projectHours: 100, // projectSalary = 18,000,000
+      rdHours: 100,
+    };
+
+    const rS = computeEnterprisePayroll({ ...baseInput, kpiRank: 'S' });
+    const rA = computeEnterprisePayroll({ ...baseInput, kpiRank: 'A' });
+    const rB = computeEnterprisePayroll({ ...baseInput, kpiRank: 'B' });
+    const rC = computeEnterprisePayroll({ ...baseInput, kpiRank: 'C' });
+    const rD = computeEnterprisePayroll({ ...baseInput, kpiRank: 'D' });
+    const rNull = computeEnterprisePayroll({ ...baseInput, kpiRank: null });
+
+    expect(rS.kpiMultiplier).toBe(1.2);
+    expect(rS.performanceBonus).toBe(3600000);
+    expect(rA.kpiMultiplier).toBe(1.1);
+    expect(rA.performanceBonus).toBe(1800000);
+    expect(rB.kpiMultiplier).toBe(1.0);
+    expect(rB.performanceBonus).toBe(0);
+    expect(rC.kpiMultiplier).toBe(0.9);
+    expect(rC.performanceBonus).toBe(-1800000);
+    expect(rD.kpiMultiplier).toBe(0.8);
+    expect(rD.performanceBonus).toBe(-3600000);
+
+    expect(rNull.kpiRank).toBeNull();
+    expect(rNull.kpiMultiplier).toBe(1);
+    expect(rNull.performanceBonus).toBe(0);
+    expect(rNull.totalSalary).toBe(rB.totalSalary);
+  });
+
+  it('hỗ trợ hệ số KPI tùy chỉnh và chặn giá trị ngoài khoảng [0.5, 1.5]', () => {
+    const custom = computeEnterprisePayroll({
+      role: 'EMPLOYEE',
+      managementHours: 100,
+      projectHours: 100, // 18,000,000
+      rdHours: 100,
+      kpiRank: 'S',
+      kpiMultipliers: { S: 1.35 },
+    });
+    expect(custom.kpiMultiplier).toBe(1.35);
+    expect(custom.performanceBonus).toBe(6300000);
+
+    expect(() =>
+      computeEnterprisePayroll({
+        role: 'EMPLOYEE',
+        managementHours: 100,
+        projectHours: 100,
+        rdHours: 100,
+        kpiRank: 'S',
+        kpiMultipliers: { S: 1.8 },
+      })
+    ).toThrow();
+
+    expect(() =>
+      validateKpiPerformanceMultipliers({ S: 1.2, A: 1.1, B: 1.0, C: 0.9, D: 0.4 })
+    ).toThrow();
   });
 });

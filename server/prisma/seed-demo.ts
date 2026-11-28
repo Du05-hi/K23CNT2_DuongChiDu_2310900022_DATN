@@ -541,22 +541,41 @@ async function main() {
         },
       });
 
-      let mgmtH = u.role !== Role.EMPLOYEE ? 480 + (uIdx % 4) * 30 : 120 + (uIdx % 3) * 20;
-      let projH = 160 + (uIdx % 5) * 15;
-      let rdH = 350 + (uIdx % 4) * 50;
+      // Điều chỉnh giờ công & đơn giá mẫu thực tế:
+      // Nhân viên: ~12-35 triệu; Quản lý / Admin: ~30-60 triệu (Admin có giờ quản lý hợp lý, P1 > 0)
+      let taskMgmt = 0;
+      let taskProj = 0;
+      let taskRd = 0;
       for (const ut of uTasks) {
         const cat = categorizeTaskHours({ title: ut.title, actualHours: ut.actualHours, estimatedHours: ut.estimatedHours });
-        if (cat.type === 'MANAGEMENT') mgmtH += cat.hours;
-        else if (cat.type === 'RD') rdH += cat.hours;
-        else projH += cat.hours;
+        if (cat.type === 'MANAGEMENT') taskMgmt += cat.hours;
+        else if (cat.type === 'RD') taskRd += cat.hours;
+        else taskProj += cat.hours;
       }
+
+      const isMgrOrAdmin = u.role !== Role.EMPLOYEE;
+      const mgmtH = isMgrOrAdmin
+        ? 180 + (uIdx % 4) * 20 + Math.min(40, Math.round(taskMgmt * 0.3))
+        : 60 + (uIdx % 3) * 15 + Math.min(30, Math.round(taskMgmt * 0.25));
+      const projH = isMgrOrAdmin
+        ? 90 + (uIdx % 3) * 15 + Math.min(30, Math.round(taskProj * 0.25))
+        : 80 + (uIdx % 4) * 20 + Math.min(40, Math.round(taskProj * 0.25));
+      const rdH = isMgrOrAdmin
+        ? 70 + (uIdx % 3) * 20 + Math.min(30, Math.round(taskRd * 0.25))
+        : 40 + (uIdx % 4) * 20 + Math.min(30, Math.round(taskRd * 0.25));
+
+      const demoStandardRate = 60000;
+      const demoProjectRate = 100000;
 
       const payroll = computeEnterprisePayroll({
         role: u.role,
         managementHours: mgmtH,
         projectHours: projH,
         rdHours: rdH,
+        standardHourRate: demoStandardRate,
+        projectHourRate: demoProjectRate,
         seniorityLevel: u.role === Role.ADMIN ? 'TECH_LEAD_DIRECTOR' : u.role === Role.MANAGER ? 'SENIOR' : 'MIDDLE',
+        kpiRank: kpiCalc.rank,
       });
 
       sumConverted += payroll.totalConvertedHours;
@@ -587,6 +606,9 @@ async function main() {
           seniorityAllowance: payroll.seniorityAllowance,
           rdSalary: payroll.rdSalary,
           projectSalary: payroll.projectSalary,
+          kpiRank: payroll.kpiRank,
+          kpiMultiplier: payroll.kpiMultiplier,
+          performanceBonus: payroll.performanceBonus,
           totalSalary: payroll.totalSalary,
           monthlySalaryEstimate: payroll.monthlySalaryEstimate,
           formulaDescription: payroll.formulaDescription,

@@ -109,6 +109,16 @@ async function main() {
       console.log('Created sample project and tasks with startDate.');
     }
   }
+
+  await prisma.systemSetting.upsert({
+    where: { key: 'KPI_PERFORMANCE_MULTIPLIERS' },
+    update: {},
+    create: {
+      key: 'KPI_PERFORMANCE_MULTIPLIERS',
+      value: JSON.stringify({ S: 1.2, A: 1.1, B: 1.0, C: 0.9, D: 0.8 }),
+      description: 'Hệ số thưởng/phạt hiệu suất KPI theo hạng S/A/B/C/D (giá trị trong [0.5, 1.5])',
+    },
+  });
 }
 
 main()

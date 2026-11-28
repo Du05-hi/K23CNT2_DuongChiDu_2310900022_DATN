@@ -7,6 +7,7 @@ import {
   ENTERPRISE_NORMS,
   categorizeTaskHours,
   computeEnterprisePayroll,
+  resolveKpiPerformanceMultipliers,
 } from '../services/payrollEngine';
 
 const COMPANY_INFO = {
@@ -133,11 +134,28 @@ export async function calculateUserPayrollData(userId: string, targetPeriod?: st
       ? 80
       : 100;
 
-  // Nguồn tính duy nhất: dùng PayrollRecord nếu đã có, hoặc gọi computeEnterprisePayroll với dữ liệu thật
+  // Lấy điểm/hạng KPI từ KpiLog (dùng cho thưởng/phạt hiệu suất P3 khi chưa chốt/khóa)
+  const kpiLog = await prisma.kpiLog.findFirst({
+    where: {
+      userId: user.id,
+      period: currentPeriod,
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+
+  const multSetting = prisma.systemSetting?.findUnique
+    ? await prisma.systemSetting.findUnique({ where: { key: 'KPI_PERFORMANCE_MULTIPLIERS' } })
+    : null;
+  const kpiMultipliers = resolveKpiPerformanceMultipliers(multSetting?.value ?? null);
+
+  // Nguồn tính duy nhất: dùng PayrollRecord nếu đã CONFIRMED/LOCKED, hoặc gọi computeEnterprisePayroll với dữ liệu thật
   const seniorityDefault =
     role === 'ADMIN' ? 'TECH_LEAD_DIRECTOR' : role === 'MANAGER' ? 'SENIOR' : 'MIDDLE';
 
-  const payrollData = existingRecord
+  const isRecordLockedOrConfirmed =
+    existingRecord && (existingRecord.status === 'CONFIRMED' || existingRecord.status === 'LOCKED');
+
+  const payrollData = isRecordLockedOrConfirmed
     ? {
         managementHours: existingRecord.managementHours,
         projectHours: existingRecord.projectHours,
@@ -154,31 +172,30 @@ export async function calculateUserPayrollData(userId: string, targetPeriod?: st
         seniorityAllowance: existingRecord.seniorityAllowance,
         rdSalary: existingRecord.rdSalary,
         projectSalary: existingRecord.projectSalary,
+        kpiRank: existingRecord.kpiRank ?? null,
+        kpiMultiplier: existingRecord.kpiMultiplier ?? 1,
+        performanceBonus: existingRecord.performanceBonus ?? 0,
         totalSalary: existingRecord.totalSalary,
       }
     : computeEnterprisePayroll({
         role,
-        managementHours: rawMgmtHours,
-        projectHours: rawProjHours,
-        rdHours: rawRdHours,
-        seniorityLevel: seniorityDefault,
+        managementHours: existingRecord?.managementHours ?? rawMgmtHours,
+        projectHours: existingRecord?.projectHours ?? rawProjHours,
+        rdHours: existingRecord?.rdHours ?? rawRdHours,
+        standardHourRate: existingRecord?.standardHourRate,
+        projectHourRate: existingRecord?.projectHourRate,
+        projectScaleFactor: existingRecord?.projectScaleFactor,
+        seniorityLevel: existingRecord?.seniorityLevel ?? seniorityDefault,
+        kpiRank: kpiLog?.rank ?? null,
+        kpiMultipliers,
       });
 
   // Quy ước ánh xạ 3P thống nhất từ payrollEngine / PayrollRecord
   const p1 = payrollData.managementSalary;
   const p2 = payrollData.seniorityAllowance + payrollData.rdSalary;
-  const p3 = payrollData.projectSalary;
+  const p3 = payrollData.projectSalary + (payrollData.performanceBonus || 0);
   const totalNet = payrollData.totalSalary;
   const amountInWords = numberToVietnameseWords(totalNet);
-
-  // Lấy điểm/hạng KPI từ KpiLog (chỉ hiển thị thông tin đánh giá, không làm thay đổi tiền lương trong mô hình hiện tại)
-  const kpiLog = await prisma.kpiLog.findFirst({
-    where: {
-      userId: user.id,
-      period: currentPeriod,
-    },
-    orderBy: { createdAt: 'desc' },
-  });
 
   let kpiScore = 0;
   let kpiGrade: 'S' | 'A' | 'B' | 'C' | 'D' = 'C';
@@ -191,6 +208,9 @@ export async function calculateUserPayrollData(userId: string, targetPeriod?: st
       kpiGrade = kpiScore >= 90 ? 'S' : kpiScore >= 80 ? 'A' : kpiScore >= 65 ? 'B' : kpiScore >= 50 ? 'C' : 'D';
     }
   }
+
+  const effectiveRankLabel = payrollData.kpiRank ? `Hạng ${payrollData.kpiRank}` : 'Chưa có KPI';
+  const perfBonusSign = (payrollData.performanceBonus || 0) >= 0 ? '+' : '';
 
   const itemsDetail = [
     {
@@ -206,10 +226,16 @@ export async function calculateUserPayrollData(userId: string, targetPeriod?: st
       basis: `Phụ cấp thâm niên (${payrollData.seniorityAllowance.toLocaleString('vi-VN')} đ) + R&D ${payrollData.rdCappedHours}h (${payrollData.rdSalary.toLocaleString('vi-VN')} đ)`,
     },
     {
-      item: 'P3 - Thưởng Dự Án',
+      item: 'P3 - Thưởng Dự Án & Kết Quả',
       code: 'P3',
       amount: p3,
-      basis: `${payrollData.projectHours}h dự án (${payrollData.projectConvertedHours}h quy đổi 1:3) × ${payrollData.projectHourRate.toLocaleString('vi-VN')} đ`,
+      basis: 'Thưởng dự án & kết quả (đã điều chỉnh theo hạng KPI)',
+    },
+    {
+      item: `  • Thưởng/Phạt hiệu suất KPI (${effectiveRankLabel}, ×${(payrollData.kpiMultiplier ?? 1).toFixed(2)})`,
+      code: 'P3_KPI',
+      amount: payrollData.performanceBonus || 0,
+      basis: `Dự án gốc ${payrollData.projectSalary.toLocaleString('vi-VN')} đ × (${(payrollData.kpiMultiplier ?? 1).toFixed(2)} - 1) = ${perfBonusSign}${(payrollData.performanceBonus || 0).toLocaleString('vi-VN')} đ`,
     },
     {
       item: 'TỔNG THỰC LĨNH (NET)',
@@ -323,8 +349,12 @@ export async function calculateUserPayrollData(userId: string, targetPeriod?: st
       p2_title: 'Lương Năng Lực (Thâm niên + R&D) (P2)',
       p2_description: `Phụ cấp thâm niên (${payrollData.seniorityAllowance.toLocaleString('vi-VN')} đ) + Lương R&D (${payrollData.rdSalary.toLocaleString('vi-VN')} đ)`,
       p3_projectSalary: p3,
-      p3_title: 'Thưởng Dự Án (P3)',
-      p3_description: `${payrollData.projectHours}h dự án (${payrollData.projectConvertedHours}h quy đổi 1:3) × ${payrollData.projectHourRate.toLocaleString('vi-VN')} đ`,
+      p3_baseProjectSalary: payrollData.projectSalary,
+      p3_performanceBonus: payrollData.performanceBonus || 0,
+      p3_kpiRank: payrollData.kpiRank ?? null,
+      p3_kpiMultiplier: payrollData.kpiMultiplier ?? 1,
+      p3_title: 'Thưởng Dự Án & Kết Quả (P3)',
+      p3_description: 'Thưởng dự án & kết quả (đã điều chỉnh theo hạng KPI)',
       grossSalary: totalNet,
       deductions: 0,
       netSalary: totalNet,
@@ -769,6 +799,7 @@ export const exportCompanyPayrollExcel = async (
       { key: 'kpiRank', width: 11 },
       { key: 'p1', width: 18 },
       { key: 'p2', width: 18 },
+      { key: 'perfBonus', width: 18 },
       { key: 'p3', width: 18 },
       { key: 'totalSalary', width: 20 },
       { key: 'status', width: 14 },
@@ -791,7 +822,8 @@ export const exportCompanyPayrollExcel = async (
       'Xếp Loại',
       'P1 - Vị Trí (VNĐ)',
       'P2 - Năng Lực (VNĐ)',
-      'P3 - Thưởng DA (VNĐ)',
+      'Thưởng/Phạt KPI (VNĐ)',
+      'P3 - Thưởng DA & KPI (VNĐ)',
       'Tổng Thu Nhập (VNĐ)',
       'Trạng Thái',
     ];
@@ -815,6 +847,7 @@ export const exportCompanyPayrollExcel = async (
 
     let sumP1 = 0;
     let sumP2 = 0;
+    let sumPerfBonus = 0;
     let sumP3 = 0;
     let sumTotal = 0;
     let sumTotalHours = 0;
@@ -833,11 +866,13 @@ export const exportCompanyPayrollExcel = async (
 
       const p1 = uPayroll?.p1 ?? 0;
       const p2 = uPayroll?.p2 ?? 0;
+      const perfBonus = uPayroll?.salaryBreakdown?.p3_performanceBonus ?? 0;
       const p3 = uPayroll?.p3 ?? 0;
       const total = uPayroll?.totalNet ?? (p1 + p2 + p3);
 
       sumP1 += p1;
       sumP2 += p2;
+      sumPerfBonus += perfBonus;
       sumP3 += p3;
       sumTotal += total;
       sumTotalHours += totalHours;
@@ -854,10 +889,11 @@ export const exportCompanyPayrollExcel = async (
         projConv,
         rdHours,
         totalHours,
-        uPayroll?.kpiScore ?? 88,
-        uPayroll?.kpiGrade ?? 'B',
+        uPayroll?.kpiScore ?? 0,
+        uPayroll?.salaryBreakdown?.p3_kpiRank || 'Chưa có',
         p1,
         p2,
+        perfBonus,
         p3,
         total,
         'ĐÃ DUYỆT',
@@ -875,15 +911,15 @@ export const exportCompanyPayrollExcel = async (
         cell.font = { size: 9 };
         cell.alignment = { vertical: 'middle' };
 
-        if ([1, 2, 5, 7, 8, 9, 10, 11, 12, 13, 18].includes(colNumber)) {
+        if ([1, 2, 5, 7, 8, 9, 10, 11, 12, 13, 19].includes(colNumber)) {
           cell.alignment = { vertical: 'middle', horizontal: 'center' };
         }
 
         // Format currency numbers
-        if ([14, 15, 16, 17].includes(colNumber)) {
+        if ([14, 15, 16, 17, 18].includes(colNumber)) {
           cell.numFmt = '#,##0';
           cell.alignment = { vertical: 'middle', horizontal: 'right' };
-          if (colNumber === 17) {
+          if (colNumber === 18) {
             cell.font = { bold: true, color: { argb: 'FF1E1B4B' }, size: 9 };
           }
         }
@@ -909,6 +945,7 @@ export const exportCompanyPayrollExcel = async (
       '',
       sumP1,
       sumP2,
+      sumPerfBonus,
       sumP3,
       sumTotal,
       `${users.length} Nhân sự`,

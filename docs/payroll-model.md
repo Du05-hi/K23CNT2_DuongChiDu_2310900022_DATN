@@ -6,10 +6,23 @@
 
 ## 1. Kết luận quan trọng: KPI có ảnh hưởng đến số tiền lương trong mô hình (b) hay không?
 
-**KHÔNG.** Trong mô hình bảng lương doanh nghiệp chính thức **(b)** (`computeEnterprisePayroll` trong `server/src/services/payrollEngine.ts` và `PayrollRecord` trong Prisma):
+**CÓ.** Trong mô hình bảng lương doanh nghiệp chính thức **(b)** (`computeEnterprisePayroll` trong `server/src/services/payrollEngine.ts` và `PayrollRecord` trong Prisma):
 
-- Điểm KPI (`kpiScore`) và hạng KPI (`kpiRank`: S/A/B/C/D) **chỉ dùng để hiển thị đánh giá hiệu suất**, **KHÔNG tham gia vào công thức tính bất kỳ khoản tiền lương nào**.
-- Tiền lương trong mô hình (b) được tính hoàn toàn từ **3 nhóm giờ công** (`managementHours`, `projectHours`, `rdHours`), **đơn giá/hệ số** (`standardHourRate`, `projectHourRate`, `projectScaleFactor`) và **hệ số thâm niên/cấp bậc** (`seniorityFactor`, chỉ áp dụng cho `ADMIN` / `MANAGER`).
+- Điểm KPI (`kpiScore`) và hạng KPI (`kpiRank`: `S`/`A`/`B`/`C`/`D`) lấy từ `KpiLog` của cùng `(userId, period)` sẽ **điều chỉnh trực tiếp thành phần P3** thông qua `performanceBonus` (có thể âm ở hạng C/D).
+- Nếu nhân sự **chưa có `KpiLog`** trong kỳ đó thì `kpiRank = null`, `kpiMultiplier = 1.0` (`performanceBonus = 0`, không đổi lương).
+- **Không đổi giá trị** của các bản ghi đã `CONFIRMED` hoặc `LOCKED` (kỳ đã khóa giữ nguyên 100%). Chỉ áp dụng khi tính/tính lại cho bản ghi `DRAFT`/`PENDING` hoặc khi tạo mới.
+
+### Bảng hệ số hiệu suất KPI (`KPI_PERFORMANCE_MULTIPLIERS`)
+Cấu hình qua `SystemSetting` key `KPI_PERFORMANCE_MULTIPLIERS` (JSON, validate bằng Zod trong khoảng `[0.5, 1.5]`):
+
+| Hạng KPI | Hệ số mặc định (`kpiMultiplier`) | Mức điều chỉnh trên `projectSalary` |
+| --- | --- | --- |
+| **S** | `1.2` | `+20%` |
+| **A** | `1.1` | `+10%` |
+| **B** | `1.0` | `0%` |
+| **C** | `0.9` | `-10%` |
+| **D** | `0.8` | `-20%` |
+| *(Không có KpiLog)* | `1.0` | `0%` (`kpiRank = null`) |
 
 ---
 
@@ -41,18 +54,35 @@
    - `seniorityAllowance = Math.round(managementSalary * seniorityFactor)`
    - `rdSalary = Math.round(rdCappedHours * standardHourRate)`
    - `projectSalary = Math.round(projectHours * projectHourRate)`
-   - `totalSalary = managementSalary + seniorityAllowance + rdSalary + projectSalary`
+   - `performanceBonus = Math.round(projectSalary * (kpiMultiplier - 1))`
+   - `totalSalary = managementSalary + seniorityAllowance + rdSalary + projectSalary + performanceBonus`
 2. **Nhân viên (`role === 'EMPLOYEE'`)**:
    - `managementSalary = Math.round(managementHours * standardHourRate)`
    - `seniorityAllowance = 0`
    - `rdSalary = Math.round(rdCappedHours * standardHourRate)`
    - `projectSalary = Math.round(projectHours * projectHourRate)`
-   - `totalSalary = projectSalary + rdSalary + managementSalary`
+   - `performanceBonus = Math.round(projectSalary * (kpiMultiplier - 1))`
+   - `totalSalary = managementSalary + seniorityAllowance + rdSalary + projectSalary + performanceBonus`
 3. **Các trường lưu trên `PayrollRecord`**:
    - Giờ công: `managementHours`, `projectHours`, `projectConvertedHours`, `rdHours`, `rdCappedHours`, `rdExceededHours`, `totalConvertedHours`
-   - Tham số: `standardHourRate`, `projectHourRate`, `projectScaleFactor`, `seniorityLevel`, `seniorityFactor`
-   - Thành tiền: `managementSalary`, `seniorityAllowance`, `rdSalary`, `projectSalary`, `totalSalary`, `monthlySalaryEstimate`, `formulaDescription`
+   - Tham số: `standardHourRate`, `projectHourRate`, `projectScaleFactor`, `seniorityLevel`, `seniorityFactor`, `kpiRank`, `kpiMultiplier`
+   - Thành tiền: `managementSalary`, `seniorityAllowance`, `rdSalary`, `projectSalary`, `performanceBonus`, `totalSalary`, `monthlySalaryEstimate`, `formulaDescription`
    - Trạng thái: `status` (`PENDING` | `CONFIRMED` | `LOCKED`), `confirmedAt`, `confirmedBy`
+
+#### Ví dụ số thật (cùng giờ công & đơn giá: `managementHours = 80`, `projectHours = 120`, `rdHours = 60`, `standardHourRate = 60.000`, `projectHourRate = 100.000`)
+- **Nhân viên hạng A** (`kpiMultiplier = 1.1`):
+  - `managementSalary = 80 * 60.000 = 4.800.000 đ` (P1)
+  - `seniorityAllowance = 0 đ`, `rdSalary = 60 * 60.000 = 3.600.000 đ` (P2 = `3.600.000 đ`)
+  - `projectSalary = 120 * 100.000 = 12.000.000 đ`
+  - `performanceBonus = round(12.000.000 * (1.1 - 1)) = +1.200.000 đ`
+  - `P3 = 12.000.000 + 1.200.000 = 13.200.000 đ`
+  - `totalSalary = 4.800.000 + 3.600.000 + 13.200.000 = 21.600.000 đ`
+- **Nhân viên hạng D** (`kpiMultiplier = 0.8`):
+  - `managementSalary = 4.800.000 đ` (P1), `rdSalary = 3.600.000 đ` (P2)
+  - `projectSalary = 12.000.000 đ`
+  - `performanceBonus = round(12.000.000 * (0.8 - 1)) = -2.400.000 đ`
+  - `P3 = 12.000.000 - 2.400.000 = 9.600.000 đ`
+  - `totalSalary = 4.800.000 + 3.600.000 + 9.600.000 = 18.000.000 đ`
 
 #### Ví dụ số thật trên DB local (kỳ `2026-11`, trạng thái `DRAFT`)
 1. **MANAGER** (`Quản Lý Dự Án` - `manager@taskflow.vn`, `seniorityLevel = SENIOR`, `seniorityFactor = 0.4`, `projectScaleFactor = 1.2`):
@@ -84,6 +114,6 @@
 
 Khi ánh xạ từ `PayrollRecord` / `EnterprisePayrollResult` sang cấu trúc 3P của phiếu lương và mô phỏng:
 - **P1 (Lương vị trí / vận hành)**: `p1 = managementSalary`
-- **P2 (Lương năng lực)**: `p2 = seniorityAllowance + rdSalary` (hiển thị đúng `p2_seniorityAllowance = seniorityAllowance`, `p2_rdSalary = rdSalary`, `p2_kpiBonus = 0` vì mô hình hiện tại chưa tính thưởng KPI vào lương)
-- **P3 (Thưởng dự án)**: `p3 = projectSalary`
-- **Tổng thực nhận**: `totalNet = p1 + p2 + p3 = managementSalary + seniorityAllowance + rdSalary + projectSalary = totalSalary`
+- **P2 (Lương năng lực)**: `p2 = seniorityAllowance + rdSalary` (`p2_seniorityAllowance = seniorityAllowance`, `p2_rdSalary = rdSalary`, `p2_kpiBonus = 0` — không tái sử dụng `p2_kpiBonus`)
+- **P3 (Thưởng dự án & kết quả - đã điều chỉnh theo hạng KPI)**: `p3 = projectSalary + performanceBonus`
+- **Tổng thực nhận**: `totalNet = p1 + p2 + p3 = managementSalary + seniorityAllowance + rdSalary + projectSalary + performanceBonus = totalSalary`

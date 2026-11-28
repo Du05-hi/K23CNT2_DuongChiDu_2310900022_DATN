@@ -149,7 +149,7 @@ export function generatePayrollPdf(data: MyPayrollPdfResponse): void {
       item: '  • Thuong / Phat KPI Rank',
       desc:
         data.salaryBreakdown.p2_kpiBonus === 0
-          ? `Hang ${data.kpiSummary.rank} (Mo hinh hien tai KPI khong doi tien luong)`
+          ? 'Khong ap dung o P2 (da tinh tai P3)'
           : `Xep loai Hang ${data.kpiSummary.rank} (${data.kpiSummary.score} diem)`,
       amount: data.salaryBreakdown.p2_kpiBonus,
     },
@@ -165,8 +165,18 @@ export function generatePayrollPdf(data: MyPayrollPdfResponse): void {
     },
     {
       item: 'P3 - Thuong Du An & Ket Qua',
-      desc: removeVietnameseTones(data.salaryBreakdown.p3_description),
+      desc: 'Thuong du an & ket qua (da dieu chinh theo hang KPI)',
       amount: data.salaryBreakdown.p3_projectSalary,
+    },
+    {
+      item: '  • Luong Du An Co Ban',
+      desc: `${data.hoursSummary.projectHours}h du an (${data.hoursSummary.projectConvertedHours}h quy doi)`,
+      amount: (data.salaryBreakdown as any).p3_baseProjectSalary ?? data.salaryBreakdown.p3_projectSalary,
+    },
+    {
+      item: `  • Thuong/Phat hieu suat KPI (Hang ${(data.salaryBreakdown as any).p3_kpiRank || 'Chua co'}, x${Number((data.salaryBreakdown as any).p3_kpiMultiplier ?? 1).toFixed(2)})`,
+      desc: 'Dieu chinh theo he so hieu suat KPI trong P3',
+      amount: (data.salaryBreakdown as any).p3_performanceBonus ?? 0,
     },
   ];
 

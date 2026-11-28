@@ -142,7 +142,9 @@ export interface EnterprisePayrollRecord {
   departmentName: string;
   tasksCompleted: number;
   kpiScore: number;
-  kpiRank: string;
+  kpiRank: string | null;
+  kpiMultiplier?: number;
+  performanceBonus?: number;
   managementHours: number;
   projectHours: number;
   projectConvertedHours: number;

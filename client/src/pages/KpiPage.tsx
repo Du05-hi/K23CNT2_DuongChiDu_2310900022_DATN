@@ -67,7 +67,6 @@ import {
 import KpiCertificateModal, { type CertificateData } from '@/components/kpi/KpiCertificateModal';
 import EnterprisePayslipModal from '../components/kpi/EnterprisePayslipModal';
 import KpiAiFeedbackModal from '../components/kpi/KpiAiFeedbackModal';
-import WhatIfSalarySimulator from '../components/kpi/WhatIfSalarySimulator';
 
 export const KpiPage: React.FC = () => {
   const { user } = useAuth();
@@ -983,12 +982,12 @@ export const KpiPage: React.FC = () => {
   const handleExportCSV = () => {
     if (activeTab === 'payroll' || activeTab === 'analytics') {
       const headers = [
-        'Họ và tên,Email,Phòng ban,Vai trò,Cấp bậc,Giờ Quản trị (660h),Giờ Dự án cốt lõi (200h),Giờ Dự án quy đổi (600h),Giờ R&D (500h),Tổng giờ chuẩn (1760h),% Hoàn thành,Lương Quản lý,Phụ cấp thu hút,Lương Dự án,Lương R&D,Tổng Lương Tháng,Xếp loại KPI,Trạng thái chốt lương,Người phê duyệt',
+        'Họ và tên,Email,Phòng ban,Vai trò,Cấp bậc,Giờ Quản trị (660h),Giờ Dự án cốt lõi (200h),Giờ Dự án quy đổi (600h),Giờ R&D (500h),Tổng giờ chuẩn (1760h),% Hoàn thành,Lương Quản lý,Phụ cấp thu hút,Lương Dự án,Thưởng/Phạt KPI,Lương R&D,Tổng Lương Tháng,Xếp loại KPI,Trạng thái chốt lương,Người phê duyệt',
       ];
       const rows = payrollRecords.map((e) => {
         const statusLabel = e.status === 'CONFIRMED' ? 'Đã chốt lương' : 'Đang tạm tính';
         const approver = e.confirmedBy || (e.status === 'CONFIRMED' ? 'Tổng Giám Đốc Dương Chí Du' : '');
-        return `"${e.userName}","${e.userEmail}","${e.departmentName}","${e.role}","${e.seniorityLevel}",${e.managementHours},${e.projectHours},${e.projectConvertedHours},${e.rdCappedHours},${e.totalConvertedHours},${e.totalPercent}%,${e.managementSalary},${e.seniorityAllowance},${e.projectSalary},${e.rdSalary},${e.totalSalary},"${e.kpiRank}","${statusLabel}","${approver}"`;
+        return `"${e.userName}","${e.userEmail}","${e.departmentName}","${e.role}","${e.seniorityLevel}",${e.managementHours},${e.projectHours},${e.projectConvertedHours},${e.rdCappedHours},${e.totalConvertedHours},${e.totalPercent}%,${e.managementSalary},${e.seniorityAllowance},${e.projectSalary},${e.performanceBonus ?? 0},${e.rdSalary},${e.totalSalary},"${e.kpiRank || 'Chưa có'}","${statusLabel}","${approver}"`;
       });
       const csvContent = 'data:text/csv;charset=utf-8,\uFEFF' + [headers, ...rows].join('\n');
       const encodedUri = encodeURI(csvContent);
@@ -2249,13 +2248,10 @@ export const KpiPage: React.FC = () => {
               </div>
 
               {/* Công Cụ Mô Phỏng Lương 3P What-If Cá Nhân (EMPLOYEE) */}
-              <WhatIfSalarySimulator
-                canManage={canManage}
+              <PayrollWhatIfPanel
+                records={rbacPayrolls}
                 isEmployee={isEmployee}
-                currentUser={whatIfCurrentUser}
-                payrollRecords={rbacPayrolls}
-                kpiList={kpiList}
-                activePeriod={activePeriod}
+                currentUserId={user?.id}
               />
 
               {/* Bảng Cơ Cấu Thu Nhập 3P Cá Nhân */}
@@ -2429,14 +2425,10 @@ export const KpiPage: React.FC = () => {
           </div>
 
           {/* Công Cụ Mô Phỏng Lương 3P What-If (ADMIN & MANAGER) */}
-          <WhatIfSalarySimulator
-            canManage={canManage}
+          <PayrollWhatIfPanel
+            records={rbacPayrolls}
             isEmployee={isEmployee}
-            currentUser={whatIfCurrentUser}
-            payrollRecords={rbacPayrolls}
-            kpiList={kpiList}
-            activePeriod={activePeriod}
-            initialSelectedUserId={currentStaff?.userId}
+            currentUserId={user?.id}
           />
 
           {/* Interactive Live Payroll Calculator & Simulation Frame */}
@@ -2857,6 +2849,7 @@ export const KpiPage: React.FC = () => {
                     <th className="py-3 px-3 text-center">Giờ R&D (500h trần)</th>
                     <th className="py-3 px-3 text-center">Tổng Giờ Quy Đổi</th>
                     <th className="py-3 px-3 text-center">% Hoàn Thành</th>
+                    <th className="py-3 px-3 text-center">Thưởng/Phạt KPI</th>
                     <th className="py-3 px-3 text-right">Tổng Lương Tháng</th>
                     <th className="py-3 px-3 text-center">Trạng Thái</th>
                     <th className="py-3 px-4 text-center">Thao Tác</th>
@@ -2924,6 +2917,24 @@ export const KpiPage: React.FC = () => {
                           }`}
                         >
                           {emp.totalPercent}%
+                        </span>
+                      </td>
+
+                      <td className="py-3 px-3 text-center">
+                        <span className="block text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                          {emp.kpiRank ? `Hạng ${emp.kpiRank} (×${(emp.kpiMultiplier ?? 1).toFixed(2)})` : 'Chưa có KPI'}
+                        </span>
+                        <span
+                          className={`font-mono font-bold text-[11px] ${
+                            (emp.performanceBonus ?? 0) > 0
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : (emp.performanceBonus ?? 0) < 0
+                              ? 'text-rose-600 dark:text-rose-400'
+                              : 'text-slate-500 dark:text-slate-400'
+                          }`}
+                        >
+                          {(emp.performanceBonus ?? 0) > 0 ? '+' : ''}
+                          {(emp.performanceBonus ?? 0).toLocaleString('vi-VN')} đ
                         </span>
                       </td>
 
@@ -3203,10 +3214,10 @@ export const KpiPage: React.FC = () => {
                         <td className="py-3 px-3 text-center">
                           <span
                             className={`whitespace-nowrap inline-flex items-center justify-center min-w-[70px] px-2 py-0.5 rounded-full text-[11px] font-bold border ${getRankBadgeClass(
-                              item.kpiRank
+                              item.kpiRank || 'C'
                             )}`}
                           >
-                            Hạng {item.kpiRank}
+                            {item.kpiRank ? `Hạng ${item.kpiRank}` : 'Chưa có'}
                           </span>
                         </td>
 

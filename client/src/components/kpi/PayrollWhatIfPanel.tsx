@@ -16,6 +16,14 @@ const SENIORITY_OPTIONS: Array<{ value: string; label: string; factorLabel: stri
   { value: 'TECH_LEAD_DIRECTOR', label: 'Tech Lead / Director', factorLabel: '+60%' },
 ];
 
+const KPI_RANK_OPTIONS: Array<{ value: 'S' | 'A' | 'B' | 'C' | 'D'; label: string; multLabel: string }> = [
+  { value: 'S', label: 'Hạng S', multLabel: '×1.2' },
+  { value: 'A', label: 'Hạng A', multLabel: '×1.1' },
+  { value: 'B', label: 'Hạng B', multLabel: '×1.0' },
+  { value: 'C', label: 'Hạng C', multLabel: '×0.9' },
+  { value: 'D', label: 'Hạng D', multLabel: '×0.8' },
+];
+
 function formatVnd(val: number): string {
   return `${Math.round(val).toLocaleString('vi-VN')} đ`;
 }
@@ -48,10 +56,14 @@ export const PayrollWhatIfPanel: React.FC<PayrollWhatIfPanelProps> = ({
   const [projectHours, setProjectHours] = useState<number>(200);
   const [rdHours, setRdHours] = useState<number>(500);
   const [seniorityLevel, setSeniorityLevel] = useState<string>('MIDDLE');
+  const [kpiRank, setKpiRank] = useState<'S' | 'A' | 'B' | 'C' | 'D'>('B');
   const [simResult, setSimResult] = useState<{
     p1Salary: number;
     p2Salary: number;
     p3Salary: number;
+    performanceBonus: number;
+    kpiMultiplier: number;
+    kpiRank: string;
     totalWithP3Salary: number;
   } | null>(null);
   const [calculating, setCalculating] = useState(false);
@@ -63,6 +75,8 @@ export const PayrollWhatIfPanel: React.FC<PayrollWhatIfPanelProps> = ({
     setProjectHours(Math.round(selectedRecord.projectHours || 0));
     setRdHours(Math.round(selectedRecord.rdHours || selectedRecord.rdCappedHours || 0));
     setSeniorityLevel(selectedRecord.seniorityLevel || 'MIDDLE');
+    const r = (selectedRecord.kpiRank || 'B').toUpperCase();
+    setKpiRank((['S', 'A', 'B', 'C', 'D'].includes(r) ? r : 'B') as 'S' | 'A' | 'B' | 'C' | 'D');
   }, [selectedRecord?.userId]);
 
   // Debounce 300ms gọi API mô phỏng thật từ payrollEngine (KHÔNG lưu DB)
@@ -77,6 +91,9 @@ export const PayrollWhatIfPanel: React.FC<PayrollWhatIfPanelProps> = ({
             p1Salary: number;
             p2Salary: number;
             p3Salary: number;
+            performanceBonus: number;
+            kpiMultiplier: number;
+            kpiRank: string;
             totalWithP3Salary: number;
           };
         }>('/kpi/payroll-what-if', {
@@ -88,6 +105,7 @@ export const PayrollWhatIfPanel: React.FC<PayrollWhatIfPanelProps> = ({
           projectHourRate: selectedRecord.projectHourRate,
           projectScaleFactor: selectedRecord.projectScaleFactor,
           seniorityLevel,
+          kpiRank,
         });
         if (res.data?.data) {
           setSimResult(res.data.data);
@@ -100,22 +118,24 @@ export const PayrollWhatIfPanel: React.FC<PayrollWhatIfPanelProps> = ({
     }, 300);
 
     return () => clearTimeout(timer);
-  }, [selectedRecord, managementHours, projectHours, rdHours, seniorityLevel]);
+  }, [selectedRecord, managementHours, projectHours, rdHours, seniorityLevel, kpiRank]);
 
   if (!selectedRecord) {
     return null;
   }
 
   // Quy ước ánh xạ 3P thống nhất:
-  // P1 = managementSalary, P2 = seniorityAllowance + rdSalary, P3 = projectSalary
+  // P1 = managementSalary, P2 = seniorityAllowance + rdSalary, P3 = projectSalary + performanceBonus
   const currentP1 = selectedRecord.managementSalary || 0;
   const currentP2 = (selectedRecord.seniorityAllowance || 0) + (selectedRecord.rdSalary || 0);
-  const currentP3 = selectedRecord.projectSalary || 0;
+  const currentP3 = (selectedRecord.projectSalary || 0) + (selectedRecord.performanceBonus || 0);
   const currentTotal = selectedRecord.totalSalary || currentP1 + currentP2 + currentP3;
 
   const simP1 = simResult ? simResult.p1Salary : currentP1;
   const simP2 = simResult ? simResult.p2Salary : currentP2;
   const simP3 = simResult ? simResult.p3Salary : currentP3;
+  const simPerfBonus = simResult ? simResult.performanceBonus : (selectedRecord.performanceBonus || 0);
+  const simMultiplier = simResult ? simResult.kpiMultiplier : (selectedRecord.kpiMultiplier ?? 1);
   const simTotal = simResult ? simResult.totalWithP3Salary : currentTotal;
   const deltaTotal = simTotal - currentTotal;
 
@@ -154,10 +174,11 @@ export const PayrollWhatIfPanel: React.FC<PayrollWhatIfPanelProps> = ({
         )}
       </div>
 
-      <div className="flex items-center gap-2 rounded-2xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-300">
+      <div className="flex items-center gap-2 rounded-2xl bg-indigo-50/90 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 px-3.5 py-2.5 text-xs text-indigo-800 dark:text-indigo-300">
         <Info className="w-4 h-4 shrink-0" />
         <span>
-          <strong>Mô hình hiện tại: KPI không làm thay đổi số tiền lương.</strong> Kết quả mô phỏng chỉ phụ thuộc vào giờ công thực tế, đơn giá và mức thâm niên (cấp quản lý).
+          <strong>Thưởng/Phạt hiệu suất KPI tích hợp vào P3:</strong> Hệ số hạng S/A/B/C/D điều chỉnh trực tiếp lương dự án theo công thức{' '}
+          <code className="font-mono">performanceBonus = round(projectSalary × (kpiMultiplier − 1))</code>.
         </span>
       </div>
 
@@ -239,6 +260,32 @@ export const PayrollWhatIfPanel: React.FC<PayrollWhatIfPanelProps> = ({
               ))}
             </div>
           </div>
+
+          {/* Thanh chọn Hạng KPI (S/A/B/C/D) */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold text-slate-700 dark:text-slate-200">Hạng KPI (điều chỉnh P3)</span>
+              <span className="font-bold text-indigo-600 dark:text-indigo-400">
+                Hạng {kpiRank} (×{simMultiplier.toFixed(2)})
+              </span>
+            </div>
+            <div className="grid grid-cols-5 gap-1.5">
+              {KPI_RANK_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setKpiRank(opt.value)}
+                  className={`px-2 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer border ${
+                    kpiRank === opt.value
+                      ? 'bg-emerald-600 text-white border-emerald-600'
+                      : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  {opt.value} ({opt.multLabel})
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
 
         {/* Cột phải: Kết quả Mô phỏng P1 / P2 / P3 & Tổng lương */}
@@ -250,14 +297,17 @@ export const PayrollWhatIfPanel: React.FC<PayrollWhatIfPanelProps> = ({
               <p className="text-[10px] text-slate-400 mt-0.5">Hiện tại: {formatVnd(currentP1)}</p>
             </div>
             <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3">
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">P2 (Thâm niên + R&D)</p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">P2 (Thâm niên + R&amp;D)</p>
               <p className="text-sm font-bold text-indigo-600 dark:text-indigo-400 mt-1">{formatVnd(simP2)}</p>
               <p className="text-[10px] text-slate-400 mt-0.5">Hiện tại: {formatVnd(currentP2)}</p>
             </div>
             <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3">
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">P3 (Thưởng dự án)</p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">P3 (Dự án &amp; KPI)</p>
               <p className="text-sm font-bold text-emerald-600 dark:text-emerald-400 mt-1">{formatVnd(simP3)}</p>
-              <p className="text-[10px] text-slate-400 mt-0.5">Hiện tại: {formatVnd(currentP3)}</p>
+              <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                KPI {kpiRank}: {simPerfBonus >= 0 ? '+' : ''}
+                {formatVnd(simPerfBonus)}
+              </p>
             </div>
           </div>
 

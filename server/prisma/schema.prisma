@@ -395,6 +395,9 @@ model PayrollRecord {
   seniorityAllowance    Float          @default(0)
   rdSalary              Float          @default(0)
   projectSalary         Float          @default(0)
+  kpiRank               String?
+  kpiMultiplier         Float          @default(1)
+  performanceBonus      Float          @default(0)
   totalSalary           Float          @default(0)
   monthlySalaryEstimate Float          @default(0)
   formulaDescription    String?        @db.Text

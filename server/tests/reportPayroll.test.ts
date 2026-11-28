@@ -17,6 +17,9 @@ const mockPrisma = vi.hoisted(() => ({
   kpiLog: {
     findFirst: vi.fn(),
   },
+  systemSetting: {
+    findUnique: vi.fn(),
+  },
 }));
 
 vi.mock('../src/config/prisma', () => ({
@@ -39,6 +42,7 @@ describe('reportController.calculateUserPayrollData (thống nhất với payrol
     });
     mockPrisma.task.findMany.mockResolvedValue([]);
     mockPrisma.kpiLog.findFirst.mockResolvedValue({ totalScore: 92, rank: 'S' });
+    mockPrisma.systemSetting.findUnique.mockResolvedValue(null);
   });
 
   it('lấy số liệu trực tiếp từ PayrollRecord và ánh xạ đúng P1/P2/P3', async () => {
@@ -94,5 +98,36 @@ describe('reportController.calculateUserPayrollData (thống nhất với payrol
     expect(data!.availablePeriods).toEqual([]);
     expect(data!.emptyPeriodMessage).toBeTruthy();
     expect(data!.totalNet).toBe(0);
+  });
+
+  it('phiếu lương bản ghi DRAFT/chưa chốt tính performanceBonus theo KpiLog khớp payrollEngine', async () => {
+    mockPrisma.payrollPeriod.findMany.mockResolvedValue([
+      { period: '2026-11', status: 'DRAFT', isLocked: false },
+    ]);
+    mockPrisma.payrollPeriod.findUnique.mockResolvedValue({
+      period: '2026-11',
+      status: 'DRAFT',
+      isLocked: false,
+    });
+    mockPrisma.payrollRecord.findUnique.mockResolvedValue(null);
+    mockPrisma.task.findMany.mockResolvedValue([
+      {
+        status: 'DONE',
+        title: 'Xây dựng module thanh toán',
+        actualHours: 100,
+        dueDate: new Date('2026-11-20'),
+        completedAt: new Date('2026-11-18'),
+      },
+    ]);
+    mockPrisma.kpiLog.findFirst.mockResolvedValue({ totalScore: 92, rank: 'S' });
+
+    const data = await calculateUserPayrollData('mgr-1', '2026-11');
+    expect(data).not.toBeNull();
+    // projectSalary = 100 * 180,000 = 18,000,000; S multiplier = 1.2 => performanceBonus = +3,600,000; p3 = 21,600,000
+    expect(data!.salaryBreakdown.p2_kpiBonus).toBe(0);
+    expect(data!.salaryBreakdown.p3_baseProjectSalary).toBe(18000000);
+    expect(data!.salaryBreakdown.p3_performanceBonus).toBe(3600000);
+    expect(data!.p3).toBe(21600000);
+    expect(data!.totalNet).toBe(21600000);
   });
 });

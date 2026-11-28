@@ -1,4 +1,58 @@
+import { z } from 'zod';
 import { determineKpiRank, KpiRank } from './kpiEngine';
+
+export const DEFAULT_KPI_PERFORMANCE_MULTIPLIERS: Record<KpiRank, number> = {
+  S: 1.2,
+  A: 1.1,
+  B: 1.0,
+  C: 0.9,
+  D: 0.8,
+};
+
+export type KpiPerformanceMultipliers = Record<KpiRank, number>;
+
+export const kpiPerformanceMultipliersSchema = z.object({
+  S: z.coerce.number().finite().min(0.5, 'Hệ số hạng S phải >= 0.5').max(1.5, 'Hệ số hạng S phải <= 1.5'),
+  A: z.coerce.number().finite().min(0.5, 'Hệ số hạng A phải >= 0.5').max(1.5, 'Hệ số hạng A phải <= 1.5'),
+  B: z.coerce.number().finite().min(0.5, 'Hệ số hạng B phải >= 0.5').max(1.5, 'Hệ số hạng B phải <= 1.5'),
+  C: z.coerce.number().finite().min(0.5, 'Hệ số hạng C phải >= 0.5').max(1.5, 'Hệ số hạng C phải <= 1.5'),
+  D: z.coerce.number().finite().min(0.5, 'Hệ số hạng D phải >= 0.5').max(1.5, 'Hệ số hạng D phải <= 1.5'),
+});
+
+/**
+ * Parse và validate bảng hệ số KPI từ JSON/object; ném lỗi nếu giá trị ngoài khoảng [0.5, 1.5].
+ */
+export function validateKpiPerformanceMultipliers(
+  raw: string | Record<string, unknown>
+): KpiPerformanceMultipliers {
+  const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+  return kpiPerformanceMultipliersSchema.parse(parsed);
+}
+
+/**
+ * Lấy bảng hệ số KPI an toàn từ SystemSetting (nếu thiếu/rỗng thì dùng mặc định).
+ */
+export function resolveKpiPerformanceMultipliers(
+  raw?: string | Record<string, unknown> | null
+): KpiPerformanceMultipliers {
+  if (!raw || (typeof raw === 'string' && !raw.trim())) {
+    return { ...DEFAULT_KPI_PERFORMANCE_MULTIPLIERS };
+  }
+  try {
+    return validateKpiPerformanceMultipliers(raw);
+  } catch {
+    return { ...DEFAULT_KPI_PERFORMANCE_MULTIPLIERS };
+  }
+}
+
+export function normalizeKpiRank(rank?: string | null): KpiRank | null {
+  if (!rank || typeof rank !== 'string') return null;
+  const letter = rank.trim().charAt(0).toUpperCase();
+  if (letter === 'S' || letter === 'A' || letter === 'B' || letter === 'C' || letter === 'D') {
+    return letter;
+  }
+  return null;
+}
 
 export const ENTERPRISE_NORMS = {
   // Nhóm 1: Quản trị dự án & Vận hành nội bộ (Management & Internal Operations)
@@ -41,6 +95,8 @@ export interface EnterprisePayrollParams {
   projectHourRate?: number;
   projectScaleFactor?: number;
   seniorityLevel?: 'JUNIOR' | 'MIDDLE' | 'SENIOR' | 'TECH_LEAD_DIRECTOR' | string;
+  kpiRank?: KpiRank | string | null;
+  kpiMultipliers?: Partial<Record<KpiRank, number>>;
 }
 
 export interface EnterprisePayrollResult {
@@ -72,6 +128,9 @@ export interface EnterprisePayrollResult {
   seniorityAllowance: number;
   rdSalary: number;
   projectSalary: number;
+  kpiRank: KpiRank | null;
+  kpiMultiplier: number;
+  performanceBonus: number;
   totalSalary: number;
   monthlySalaryEstimate: number;
   formulaDescription: string;
@@ -178,10 +237,22 @@ export function computeEnterprisePayroll(params: EnterprisePayrollParams): Enter
   const rdPercent = safePercent(rdCappedHours, ENTERPRISE_NORMS.RD_INNOVATION_MAX_HOURS);
   const totalPercent = safePercent(totalConvertedHours, ENTERPRISE_NORMS.TOTAL_ANNUAL_STANDARD_HOURS);
 
+  const kpiRank = normalizeKpiRank(params.kpiRank);
+  let kpiMultiplier = 1;
+  if (kpiRank !== null) {
+    const rawMult = params.kpiMultipliers?.[kpiRank] ?? DEFAULT_KPI_PERFORMANCE_MULTIPLIERS[kpiRank];
+    const numMult = Number(rawMult);
+    if (!Number.isFinite(numMult) || numMult < 0.5 || numMult > 1.5) {
+      throw new Error(`Hệ số KPI cho hạng ${kpiRank} (${rawMult}) phải nằm trong khoảng [0.5, 1.5].`);
+    }
+    kpiMultiplier = numMult;
+  }
+
   let managementSalary = 0;
   let seniorityAllowance = 0;
   let rdSalary = 0;
   let projectSalary = 0;
+  let performanceBonus = 0;
   let totalSalary = 0;
   let formulaDescription = '';
 
@@ -190,15 +261,17 @@ export function computeEnterprisePayroll(params: EnterprisePayrollParams): Enter
     seniorityAllowance = Math.round(managementSalary * seniorityFactor);
     rdSalary = Math.round(rdCappedHours * standardHourRate);
     projectSalary = Math.round(projectHours * projectHourRate);
-    totalSalary = managementSalary + seniorityAllowance + rdSalary + projectSalary;
-    formulaDescription = `Lương quản lý (${managementSalary.toLocaleString('vi-VN')} đ) + Phụ cấp thu hút (${seniorityAllowance.toLocaleString('vi-VN')} đ) + Lương R&D (${rdSalary.toLocaleString('vi-VN')} đ) + Lương dự án (${projectSalary.toLocaleString('vi-VN')} đ)`;
+    performanceBonus = Math.round(projectSalary * (kpiMultiplier - 1)) || 0;
+    totalSalary = managementSalary + seniorityAllowance + rdSalary + projectSalary + performanceBonus;
+    formulaDescription = `Lương quản lý (${managementSalary.toLocaleString('vi-VN')} đ) + Phụ cấp thu hút (${seniorityAllowance.toLocaleString('vi-VN')} đ) + Lương R&D (${rdSalary.toLocaleString('vi-VN')} đ) + Lương dự án (${projectSalary.toLocaleString('vi-VN')} đ) + Thưởng/Phạt KPI (${performanceBonus >= 0 ? '+' : ''}${performanceBonus.toLocaleString('vi-VN')} đ)`;
   } else {
     managementSalary = Math.round(managementHours * standardHourRate);
     seniorityAllowance = 0;
     rdSalary = Math.round(rdCappedHours * standardHourRate);
     projectSalary = Math.round(projectHours * projectHourRate);
-    totalSalary = projectSalary + rdSalary + managementSalary;
-    formulaDescription = `Lương thực thi dự án (${projectSalary.toLocaleString('vi-VN')} đ) + Lương R&D (${rdSalary.toLocaleString('vi-VN')} đ) + Lương hỗ trợ vận hành (${managementSalary.toLocaleString('vi-VN')} đ)`;
+    performanceBonus = Math.round(projectSalary * (kpiMultiplier - 1)) || 0;
+    totalSalary = managementSalary + seniorityAllowance + rdSalary + projectSalary + performanceBonus;
+    formulaDescription = `Lương thực thi dự án (${projectSalary.toLocaleString('vi-VN')} đ) + Thưởng/Phạt KPI (${performanceBonus >= 0 ? '+' : ''}${performanceBonus.toLocaleString('vi-VN')} đ) + Lương R&D (${rdSalary.toLocaleString('vi-VN')} đ) + Lương hỗ trợ vận hành (${managementSalary.toLocaleString('vi-VN')} đ)`;
   }
 
   return {
@@ -230,6 +303,9 @@ export function computeEnterprisePayroll(params: EnterprisePayrollParams): Enter
     seniorityAllowance,
     rdSalary,
     projectSalary,
+    kpiRank,
+    kpiMultiplier,
+    performanceBonus,
     totalSalary,
     monthlySalaryEstimate: totalSalary,
     formulaDescription,
@@ -239,6 +315,7 @@ export function computeEnterprisePayroll(params: EnterprisePayrollParams): Enter
 export interface PayrollWhatIfParams extends EnterprisePayrollParams {
   kpiScore?: number;
   kpiRank?: KpiRank;
+  kpiMultipliers?: Partial<Record<KpiRank, number>>;
 }
 
 export interface PayrollWhatIfResult extends EnterprisePayrollResult {
@@ -256,11 +333,9 @@ export interface PayrollWhatIfResult extends EnterprisePayrollResult {
  * Quy ước ánh xạ:
  * - P1 = managementSalary (Vận hành / Quản lý)
  * - P2 = seniorityAllowance + rdSalary (Năng lực: Thâm niên + R&D)
- * - P3 = projectSalary (Thưởng dự án)
- * Lưu ý: Trong mô hình hiện tại, KPI không làm thay đổi số tiền lương.
+ * - P3 = projectSalary + performanceBonus (Thưởng dự án & điều chỉnh hiệu suất KPI)
  */
 export function computePayroll3PWhatIf(params: PayrollWhatIfParams): PayrollWhatIfResult {
-  const base = computeEnterprisePayroll(params);
   const rankDefaultScore: Record<KpiRank, number> = {
     S: 95,
     A: 85,
@@ -283,16 +358,22 @@ export function computePayroll3PWhatIf(params: PayrollWhatIfParams): PayrollWhat
     kpiRank = determineKpiRank(kpiScore);
   }
 
+  const base = computeEnterprisePayroll({
+    ...params,
+    kpiRank,
+    kpiMultipliers: params.kpiMultipliers,
+  });
+
   const p1Salary = base.managementSalary;
   const p2Salary = base.seniorityAllowance + base.rdSalary;
-  const p3Salary = base.projectSalary;
+  const p3Salary = base.projectSalary + base.performanceBonus;
   const totalWithP3Salary = base.totalSalary;
 
   return {
     ...base,
     kpiScore,
     kpiRank,
-    kpiAffectsSalary: false,
+    kpiAffectsSalary: true,
     p1Salary,
     p2Salary,
     p3Salary,

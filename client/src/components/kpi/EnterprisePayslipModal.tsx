@@ -348,10 +348,41 @@ export const EnterprisePayslipModal: React.FC<EnterprisePayslipModalProps> = ({
                     <td className="py-3 px-3 text-right font-mono text-slate-600 dark:text-slate-400">
                       {record.projectHourRate.toLocaleString('vi-VN')} đ/h
                     </td>
-                    <td className="py-3 px-3 text-right font-mono font-bold text-slate-900 dark:text-white">
-                      {record.projectSalary.toLocaleString('vi-VN')} đ
-                    </td>
-                  </tr>
+                      <td className="py-3 px-3 text-right font-mono font-bold text-slate-900 dark:text-white">
+                        {record.projectSalary.toLocaleString('vi-VN')} đ
+                      </td>
+                    </tr>
+
+                    {/* Khoản 3b: Thưởng/Phạt hiệu suất KPI (trong P3) */}
+                    <tr className="bg-indigo-50/30 dark:bg-indigo-950/10">
+                      <td className="py-2.5 px-3 text-center text-slate-400">↳</td>
+                      <td className="py-2.5 px-3">
+                        <strong className="block text-indigo-700 dark:text-indigo-300">
+                          Thưởng/Phạt hiệu suất KPI (Hạng {record.kpiRank || 'Chưa có'}, ×{(record.kpiMultiplier ?? 1).toFixed(2)})
+                        </strong>
+                        <span className="text-[10px] text-slate-400">
+                          Thưởng dự án &amp; kết quả (đã điều chỉnh theo hạng KPI): Lương dự án × (Hệ số KPI − 1)
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 text-center text-slate-400">-</td>
+                      <td className="py-2.5 px-3 text-center text-slate-400">-</td>
+                      <td className="py-2.5 px-3 text-center text-slate-400">-</td>
+                      <td className="py-2.5 px-3 text-right font-mono text-slate-600 dark:text-slate-400">
+                        ×{(record.kpiMultiplier ?? 1).toFixed(2)}
+                      </td>
+                      <td
+                        className={`py-2.5 px-3 text-right font-mono font-bold ${
+                          (record.performanceBonus ?? 0) > 0
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : (record.performanceBonus ?? 0) < 0
+                            ? 'text-rose-600 dark:text-rose-400'
+                            : 'text-slate-600 dark:text-slate-400'
+                        }`}
+                      >
+                        {(record.performanceBonus ?? 0) > 0 ? '+' : ''}
+                        {(record.performanceBonus ?? 0).toLocaleString('vi-VN')} đ
+                      </td>
+                    </tr>
 
                   {/* Khoản 4: Nghiên cứu R&D & Sáng kiến */}
                   <tr>

@@ -15,7 +15,16 @@ import {
   categorizeTaskHours,
   computeEnterprisePayroll,
   computePayroll3PWhatIf,
+  resolveKpiPerformanceMultipliers,
+  KpiPerformanceMultipliers,
 } from '../services/payrollEngine';
+
+async function loadKpiPerformanceMultipliers(): Promise<KpiPerformanceMultipliers> {
+  const setting = await prisma.systemSetting.findUnique({
+    where: { key: 'KPI_PERFORMANCE_MULTIPLIERS' },
+  });
+  return resolveKpiPerformanceMultipliers(setting?.value ?? null);
+}
 
 export { parseKpiDetails, determineKpiRank, ENTERPRISE_NORMS, categorizeTaskHours, computeEnterprisePayroll };
 
@@ -1715,7 +1724,6 @@ export const getEnterprisePayroll = async (req: AuthenticatedRequest, res: Respo
             departmentName: r.user.department?.name || 'Phòng Dự Án & Vận Hành',
             tasksCompleted: 8,
             kpiScore: 88,
-            kpiRank: 'A',
             managementHours: r.managementHours,
             projectHours: r.projectHours,
             projectConvertedHours: r.projectConvertedHours,
@@ -1742,6 +1750,9 @@ export const getEnterprisePayroll = async (req: AuthenticatedRequest, res: Respo
             seniorityAllowance: r.seniorityAllowance,
             rdSalary: r.rdSalary,
             projectSalary: r.projectSalary,
+            kpiRank: r.kpiRank ?? null,
+            kpiMultiplier: r.kpiMultiplier ?? 1,
+            performanceBonus: r.performanceBonus ?? 0,
             totalSalary: r.totalSalary,
             monthlySalaryEstimate: r.monthlySalaryEstimate,
             formulaDescription: r.formulaDescription || '',
@@ -1847,6 +1858,8 @@ export const getEnterprisePayroll = async (req: AuthenticatedRequest, res: Respo
       dbRecordMap.set(r.userId, r);
     }
 
+    const kpiMultipliers = await loadKpiPerformanceMultipliers();
+
     const employeePayrolls = users.map((u, idx) => {
       const userTasks = tasksByUser.get(u.id) || [];
       const kpi = kpiMap.get(u.id);
@@ -1889,18 +1902,57 @@ export const getEnterprisePayroll = async (req: AuthenticatedRequest, res: Respo
         seniorityLevel = 'JUNIOR';
       }
 
-      const payroll = computeEnterprisePayroll({
-        role: u.role,
-        managementHours: finalMgmtHours,
-        projectHours: finalProjHours,
-        rdHours: finalRdHours,
-        standardHourRate: savedDbRecord?.standardHourRate || ENTERPRISE_NORMS.DEFAULT_STANDARD_HOUR_RATE,
-        projectHourRate: savedDbRecord?.projectHourRate || ENTERPRISE_NORMS.DEFAULT_PROJECT_HOUR_RATE,
-        projectScaleFactor: savedDbRecord?.projectScaleFactor || ENTERPRISE_NORMS.DEFAULT_PROJECT_SCALE_FACTOR,
-        seniorityLevel,
-      });
-
       const isConfirmed = savedDbRecord?.status === 'CONFIRMED' || savedDbRecord?.status === 'LOCKED';
+
+      const payroll = isConfirmed && savedDbRecord
+        ? {
+            role: u.role,
+            isManager,
+            managementHours: savedDbRecord.managementHours,
+            projectHours: savedDbRecord.projectHours,
+            projectConvertedHours: savedDbRecord.projectConvertedHours,
+            rdHours: savedDbRecord.rdHours,
+            rdCappedHours: savedDbRecord.rdCappedHours,
+            rdExceededHours: savedDbRecord.rdExceededHours,
+            rdMeritEligible: savedDbRecord.rdHours > ENTERPRISE_NORMS.RD_INNOVATION_MAX_HOURS,
+            totalConvertedHours: savedDbRecord.totalConvertedHours,
+            managementTarget: ENTERPRISE_NORMS.MANAGEMENT_INTERNAL_STANDARD_HOURS,
+            projectTarget: ENTERPRISE_NORMS.PROJECT_CORE_HOURS,
+            projectConvertedTarget: ENTERPRISE_NORMS.PROJECT_CONVERTED_STANDARD_HOURS,
+            rdTarget: ENTERPRISE_NORMS.RD_INNOVATION_MAX_HOURS,
+            totalTarget: ENTERPRISE_NORMS.TOTAL_ANNUAL_STANDARD_HOURS,
+            managementPercent: Math.round((savedDbRecord.managementHours / ENTERPRISE_NORMS.MANAGEMENT_INTERNAL_STANDARD_HOURS) * 100),
+            projectPercent: Math.round((savedDbRecord.projectConvertedHours / ENTERPRISE_NORMS.PROJECT_CONVERTED_STANDARD_HOURS) * 100),
+            rdPercent: Math.round((savedDbRecord.rdCappedHours / ENTERPRISE_NORMS.RD_INNOVATION_MAX_HOURS) * 100),
+            totalPercent: Math.round((savedDbRecord.totalConvertedHours / ENTERPRISE_NORMS.TOTAL_ANNUAL_STANDARD_HOURS) * 100),
+            standardHourRate: savedDbRecord.standardHourRate,
+            projectHourRate: savedDbRecord.projectHourRate,
+            projectScaleFactor: savedDbRecord.projectScaleFactor,
+            seniorityLevel: savedDbRecord.seniorityLevel,
+            seniorityFactor: savedDbRecord.seniorityFactor,
+            managementSalary: savedDbRecord.managementSalary,
+            seniorityAllowance: savedDbRecord.seniorityAllowance,
+            rdSalary: savedDbRecord.rdSalary,
+            projectSalary: savedDbRecord.projectSalary,
+            kpiRank: (savedDbRecord.kpiRank as any) ?? null,
+            kpiMultiplier: savedDbRecord.kpiMultiplier ?? 1,
+            performanceBonus: savedDbRecord.performanceBonus ?? 0,
+            totalSalary: savedDbRecord.totalSalary,
+            monthlySalaryEstimate: savedDbRecord.monthlySalaryEstimate,
+            formulaDescription: savedDbRecord.formulaDescription || '',
+          }
+        : computeEnterprisePayroll({
+            role: u.role,
+            managementHours: finalMgmtHours,
+            projectHours: finalProjHours,
+            rdHours: finalRdHours,
+            standardHourRate: savedDbRecord?.standardHourRate || ENTERPRISE_NORMS.DEFAULT_STANDARD_HOUR_RATE,
+            projectHourRate: savedDbRecord?.projectHourRate || ENTERPRISE_NORMS.DEFAULT_PROJECT_HOUR_RATE,
+            projectScaleFactor: savedDbRecord?.projectScaleFactor || ENTERPRISE_NORMS.DEFAULT_PROJECT_SCALE_FACTOR,
+            seniorityLevel,
+            kpiRank: kpi?.rank ?? null,
+            kpiMultipliers,
+          });
 
       return {
         id: savedDbRecord?.id || u.id,
@@ -1911,8 +1963,7 @@ export const getEnterprisePayroll = async (req: AuthenticatedRequest, res: Respo
         departmentId: u.departmentId || u.department?.id || null,
         departmentName: u.department?.name || 'Phòng Dự Án & Vận Hành',
         tasksCompleted: Math.max(taskCount, 5 + (idx % 5)),
-        kpiScore: kpi?.totalScore || (82 + (idx % 12)),
-        kpiRank: kpi?.rank || (idx === 0 ? 'S' : idx <= 2 ? 'A' : 'B'),
+        kpiScore: kpi?.totalScore ?? 0,
         status: isConfirmed ? ('CONFIRMED' as const) : ('PENDING' as const),
         confirmedAt: savedDbRecord?.confirmedAt ? savedDbRecord.confirmedAt.toISOString() : null,
         confirmedBy: savedDbRecord?.confirmedBy || (isConfirmed ? 'Tổng Giám Đốc Dương Chí Du' : null),
@@ -1994,6 +2045,32 @@ export const confirmEnterprisePayroll = async (req: AuthenticatedRequest, res: R
       return;
     }
 
+    const existingRecord = await prisma.payrollRecord.findUnique({
+      where: { userId_period: { userId, period: normalizedPeriod } },
+    });
+
+    if (existingRecord && (existingRecord.status === 'CONFIRMED' || existingRecord.status === 'LOCKED')) {
+      res.status(200).json({
+        success: true,
+        message: `Bảng lương kỳ ${normalizedPeriod} của ${user.name} đã ở trạng thái ${existingRecord.status}, giữ nguyên giá trị đã chốt.`,
+        data: {
+          ...existingRecord,
+          userName: user.name,
+          userEmail: user.email,
+          userAvatar: user.avatar,
+          departmentName: user.department?.name || 'Phòng Dự Án & Vận Hành',
+        },
+      });
+      return;
+    }
+
+    const [kpiLog, kpiMultipliers] = await Promise.all([
+      prisma.kpiLog.findUnique({
+        where: { userId_period: { userId, period: normalizedPeriod } },
+      }),
+      loadKpiPerformanceMultipliers(),
+    ]);
+
     const computed = computeEnterprisePayroll({
       role: user.role,
       managementHours: Number(managementHours) || 0,
@@ -2003,6 +2080,8 @@ export const confirmEnterprisePayroll = async (req: AuthenticatedRequest, res: R
       projectHourRate: Number(projectHourRate) || ENTERPRISE_NORMS.DEFAULT_PROJECT_HOUR_RATE,
       projectScaleFactor: Number(projectScaleFactor) || ENTERPRISE_NORMS.DEFAULT_PROJECT_SCALE_FACTOR,
       seniorityLevel,
+      kpiRank: kpiLog?.rank ?? null,
+      kpiMultipliers,
     });
 
     const now = new Date();
@@ -2028,6 +2107,9 @@ export const confirmEnterprisePayroll = async (req: AuthenticatedRequest, res: R
         seniorityAllowance: computed.seniorityAllowance,
         rdSalary: computed.rdSalary,
         projectSalary: computed.projectSalary,
+        kpiRank: computed.kpiRank,
+        kpiMultiplier: computed.kpiMultiplier,
+        performanceBonus: computed.performanceBonus,
         totalSalary: computed.totalSalary,
         monthlySalaryEstimate: computed.monthlySalaryEstimate,
         formulaDescription: computed.formulaDescription,
@@ -2054,6 +2136,9 @@ export const confirmEnterprisePayroll = async (req: AuthenticatedRequest, res: R
         seniorityAllowance: computed.seniorityAllowance,
         rdSalary: computed.rdSalary,
         projectSalary: computed.projectSalary,
+        kpiRank: computed.kpiRank,
+        kpiMultiplier: computed.kpiMultiplier,
+        performanceBonus: computed.performanceBonus,
         totalSalary: computed.totalSalary,
         monthlySalaryEstimate: computed.monthlySalaryEstimate,
         formulaDescription: computed.formulaDescription,
@@ -2071,8 +2156,7 @@ export const confirmEnterprisePayroll = async (req: AuthenticatedRequest, res: R
       userAvatar: user.avatar,
       departmentName: user.department?.name || 'Phòng Dự Án & Vận Hành',
       tasksCompleted: 8,
-      kpiScore: 88,
-      kpiRank: 'A',
+      kpiScore: kpiLog?.totalScore ?? 0,
       status: 'CONFIRMED' as const,
       confirmedAt: now.toISOString(),
       confirmedBy: confirmedBy || 'Tổng Giám Đốc Dương Chí Du',
@@ -2125,18 +2209,26 @@ export const confirmAllEnterprisePayroll = async (req: AuthenticatedRequest, res
     const nowIso = now.toISOString();
     const confirmedList: any[] = [];
 
-    // Tìm các bản ghi đã có trong DB
-    const existingRecords = await prisma.payrollRecord.findMany({
-      where: { period: normalizedPeriod },
-    });
+    // Tìm các bản ghi đã có trong DB và KpiLog theo lô
+    const [existingRecords, batchKpiLogs, kpiMultipliers] = await Promise.all([
+      prisma.payrollRecord.findMany({
+        where: { period: normalizedPeriod },
+      }),
+      prisma.kpiLog.findMany({
+        where: { period: normalizedPeriod },
+      }),
+      loadKpiPerformanceMultipliers(),
+    ]);
     const existingRecordMap = new Map(existingRecords.map((r) => [r.userId, r]));
+    const batchKpiMap = new Map(batchKpiLogs.map((k) => [k.userId, k]));
 
     for (const [idx, u] of users.entries()) {
       const existing = existingRecordMap.get(u.id);
+      const userKpi = batchKpiMap.get(u.id);
       let computed;
       let record;
 
-      if (existing) {
+      if (existing && (existing.status === 'CONFIRMED' || existing.status === 'LOCKED')) {
         computed = {
           managementHours: existing.managementHours,
           projectHours: existing.projectHours,
@@ -2164,24 +2256,33 @@ export const confirmAllEnterprisePayroll = async (req: AuthenticatedRequest, res
           seniorityAllowance: existing.seniorityAllowance,
           rdSalary: existing.rdSalary,
           projectSalary: existing.projectSalary,
+          kpiRank: existing.kpiRank ?? null,
+          kpiMultiplier: existing.kpiMultiplier ?? 1,
+          performanceBonus: existing.performanceBonus ?? 0,
           totalSalary: existing.totalSalary,
           monthlySalaryEstimate: existing.monthlySalaryEstimate,
           formulaDescription: existing.formulaDescription || '',
         };
       } else {
         const isManager = u.role === 'ADMIN' || u.role === 'MANAGER';
-        const baseMgmt = isManager ? 580 + (idx % 3) * 35 : 180 + (idx % 3) * 25;
-        const baseProj = isManager ? 180 + (idx % 3) * 15 : 200 + (idx % 3) * 10;
-        const baseRd = 460 + (idx % 3) * 20;
+        const baseMgmt = existing?.managementHours ?? (isManager ? 580 + (idx % 3) * 35 : 180 + (idx % 3) * 25);
+        const baseProj = existing?.projectHours ?? (isManager ? 180 + (idx % 3) * 15 : 200 + (idx % 3) * 10);
+        const baseRd = existing?.rdHours ?? (460 + (idx % 3) * 20);
         const seniorityLevel =
-          u.role === 'ADMIN' ? 'TECH_LEAD_DIRECTOR' : u.role === 'MANAGER' ? 'SENIOR' : 'MIDDLE';
+          existing?.seniorityLevel ??
+          (u.role === 'ADMIN' ? 'TECH_LEAD_DIRECTOR' : u.role === 'MANAGER' ? 'SENIOR' : 'MIDDLE');
 
         computed = computeEnterprisePayroll({
           role: u.role,
           managementHours: baseMgmt,
           projectHours: baseProj,
           rdHours: baseRd,
+          standardHourRate: existing?.standardHourRate,
+          projectHourRate: existing?.projectHourRate,
+          projectScaleFactor: existing?.projectScaleFactor,
           seniorityLevel,
+          kpiRank: userKpi?.rank ?? null,
+          kpiMultipliers,
         });
       }
 
@@ -2206,11 +2307,14 @@ export const confirmAllEnterprisePayroll = async (req: AuthenticatedRequest, res
           seniorityAllowance: computed.seniorityAllowance,
           rdSalary: computed.rdSalary,
           projectSalary: computed.projectSalary,
+          kpiRank: computed.kpiRank,
+          kpiMultiplier: computed.kpiMultiplier,
+          performanceBonus: computed.performanceBonus,
           totalSalary: computed.totalSalary,
           monthlySalaryEstimate: computed.monthlySalaryEstimate,
           formulaDescription: computed.formulaDescription,
-          confirmedAt: now,
-          confirmedBy: confirmedBy || 'Tổng Giám Đốc Dương Chí Du',
+          confirmedAt: existing?.confirmedAt || now,
+          confirmedBy: existing?.confirmedBy || confirmedBy || 'Tổng Giám Đốc Dương Chí Du',
         },
         create: {
           userId: u.id,
@@ -2232,6 +2336,9 @@ export const confirmAllEnterprisePayroll = async (req: AuthenticatedRequest, res
           seniorityAllowance: computed.seniorityAllowance,
           rdSalary: computed.rdSalary,
           projectSalary: computed.projectSalary,
+          kpiRank: computed.kpiRank,
+          kpiMultiplier: computed.kpiMultiplier,
+          performanceBonus: computed.performanceBonus,
           totalSalary: computed.totalSalary,
           monthlySalaryEstimate: computed.monthlySalaryEstimate,
           formulaDescription: computed.formulaDescription,
@@ -2248,11 +2355,10 @@ export const confirmAllEnterprisePayroll = async (req: AuthenticatedRequest, res
         userAvatar: u.avatar,
         departmentName: u.department?.name || 'Phòng Dự Án & Vận Hành',
         tasksCompleted: 6 + (idx % 5),
-        kpiScore: 85 + (idx % 10),
-        kpiRank: idx === 0 ? 'S' : 'A',
+        kpiScore: userKpi?.totalScore ?? 0,
         status: 'CONFIRMED' as const,
-        confirmedAt: nowIso,
-        confirmedBy: confirmedBy || 'Tổng Giám Đốc Dương Chí Du',
+        confirmedAt: saved.confirmedAt ? saved.confirmedAt.toISOString() : nowIso,
+        confirmedBy: saved.confirmedBy || confirmedBy || 'Tổng Giám Đốc Dương Chí Du',
         ...computed,
       };
 
@@ -2439,7 +2545,10 @@ export const calculateEnterprisePayrollSimulation = async (
       projectHourRate = 180000,
       projectScaleFactor = 1.2,
       seniorityLevel = 'MIDDLE',
+      kpiRank = null,
     } = req.body;
+
+    const kpiMultipliers = await loadKpiPerformanceMultipliers();
 
     const result = computeEnterprisePayroll({
       role,
@@ -2450,6 +2559,8 @@ export const calculateEnterprisePayrollSimulation = async (
       projectHourRate: Number(projectHourRate) || ENTERPRISE_NORMS.DEFAULT_PROJECT_HOUR_RATE,
       projectScaleFactor: Number(projectScaleFactor) || ENTERPRISE_NORMS.DEFAULT_PROJECT_SCALE_FACTOR,
       seniorityLevel,
+      kpiRank,
+      kpiMultipliers,
     });
 
     res.status(200).json({
@@ -2516,6 +2627,8 @@ export const simulatePayrollWhatIf = async (
       }
     }
 
+    const kpiMultipliers = await loadKpiPerformanceMultipliers();
+
     const result = computePayroll3PWhatIf({
       role: targetUser.role,
       managementHours: Number(req.body.managementHours ?? 0),
@@ -2527,12 +2640,13 @@ export const simulatePayrollWhatIf = async (
       seniorityLevel: typeof req.body.seniorityLevel === 'string' ? req.body.seniorityLevel : undefined,
       kpiScore: req.body.kpiScore !== undefined ? Number(req.body.kpiScore) : undefined,
       kpiRank: req.body.kpiRank,
+      kpiMultipliers,
     });
 
     res.status(200).json({
       success: true,
       message: 'Mô phỏng lương 3P thành công (không lưu DB).',
-      note: 'Mô hình hiện tại: KPI không làm thay đổi số tiền lương.',
+      note: 'Mô hình lương 3P: P3 đã tích hợp thưởng/phạt hiệu suất theo hạng KPI.',
       data: result,
     });
   } catch (error: any) {
