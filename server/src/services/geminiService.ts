@@ -1,87 +1,207 @@
 import { GoogleGenerativeAI, GenerationConfig } from '@google/generative-ai';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { createHash } from 'crypto';
+import { env, geminiModels } from '../config/env';
 
-const AVAILABLE_MODELS = [
-  'gemini-2.5-flash',
-  'gemini-2.0-flash',
-  'gemini-flash-latest',
-] as const;
+export interface AiMeta {
+  source: 'gemini' | 'fallback';
+  model?: string;
+}
 
-const getGeminiApiKey = (): string => process.env.GEMINI_API_KEY?.trim() || '';
+const aiMetaStorage = new AsyncLocalStorage<{ meta: AiMeta }>();
 
-const getModelForRequest = (
-  preferredModel: string = 'gemini-2.5-flash',
-  generationConfig?: GenerationConfig
-) => {
-  const apiKey = getGeminiApiKey();
-  if (!apiKey) {
-    throw new Error('GEMINI_API_KEY chưa được cấu hình trong môi trường hệ thống.');
+export async function runWithAiMetaTracking<T>(
+  fn: () => Promise<T>
+): Promise<{ result: T; meta: AiMeta }> {
+  const store: { meta: AiMeta } = { meta: { source: 'fallback' } };
+  const result = await aiMetaStorage.run(store, fn);
+  return { result, meta: store.meta };
+}
+
+export function getCurrentAiMeta(): AiMeta {
+  return aiMetaStorage.getStore()?.meta || { source: 'fallback' };
+}
+
+export function markAiFallback(): void {
+  const store = aiMetaStorage.getStore();
+  if (store) {
+    store.meta = { source: 'fallback' };
   }
+}
 
-  let modelName = preferredModel;
-  // Tự động nâng cấp các model cũ đã ngừng hỗ trợ (1.5) hoặc không hợp lệ (3.x) sang gemini-2.5-flash
-  if (!modelName || modelName.includes('1.5') || modelName.includes('3.5') || modelName.includes('3.8')) {
-    modelName = 'gemini-2.5-flash';
+function markAiGemini(model: string): void {
+  const store = aiMetaStorage.getStore();
+  if (store) {
+    store.meta = { source: 'gemini', model };
   }
+}
 
-  return new GoogleGenerativeAI(apiKey).getGenerativeModel({
-    model: modelName,
-    ...(generationConfig ? { generationConfig } : {}),
-  });
+const getGeminiApiKey = (): string => {
+  const key = env.GEMINI_API_KEY?.trim() || '';
+  if (!key || key.includes('your_gemini_api_key')) return '';
+  return key;
+};
+
+// In-memory cache (TTL 5 phút)
+const CACHE_TTL_MS = 5 * 60 * 1000;
+const aiResponseCache = new Map<string, { text: string; modelUsed: string; expiresAt: number }>();
+
+const buildCacheKey = (prompt: unknown, generationConfig?: GenerationConfig): string => {
+  const payload = JSON.stringify({ prompt, generationConfig: generationConfig || null });
+  return createHash('sha256').update(payload).digest('hex');
+};
+
+// Circuit breaker: 5 lỗi liên tiếp trong 60s -> bỏ qua Gemini trong 60s
+const CIRCUIT_WINDOW_MS = 60 * 1000;
+const CIRCUIT_OPEN_MS = 60 * 1000;
+const CIRCUIT_FAILURE_THRESHOLD = 5;
+let failureTimestamps: number[] = [];
+let circuitOpenUntil = 0;
+
+const recordGeminiSuccess = (): void => {
+  failureTimestamps = [];
+  circuitOpenUntil = 0;
+};
+
+const recordGeminiFailure = (): void => {
+  const now = Date.now();
+  failureTimestamps = failureTimestamps.filter((ts) => now - ts <= CIRCUIT_WINDOW_MS);
+  failureTimestamps.push(now);
+  if (failureTimestamps.length >= CIRCUIT_FAILURE_THRESHOLD) {
+    circuitOpenUntil = now + CIRCUIT_OPEN_MS;
+    console.warn('[Gemini] Circuit breaker kích hoạt (5 lỗi liên tiếp/60s). Tạm chuyển sang Smart Fallback trong 60s.');
+  }
+};
+
+const isRetryableError = (err: any): boolean => {
+  const status = Number(err?.status || err?.statusCode || 0);
+  if ([429, 500, 502, 503, 504].includes(status)) return true;
+  const msg = String(err?.message || err || '').toLowerCase();
+  return (
+    msg.includes('fetch failed') ||
+    msg.includes('econnreset') ||
+    msg.includes('etimedout') ||
+    msg.includes('timeout') ||
+    msg.includes('high demand') ||
+    msg.includes('overloaded') ||
+    msg.includes('503') ||
+    msg.includes('429')
+  );
+};
+
+const isModelUnsupportedOrNotFound = (err: any): boolean => {
+  const status = Number(err?.status || err?.statusCode || 0);
+  if (status === 404) return true;
+  const msg = String(err?.message || err || '').toLowerCase();
+  return msg.includes('404') || msg.includes('not found') || msg.includes('not supported');
+};
+
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+const callWithTimeout = async <T>(promise: Promise<T>, timeoutMs: number): Promise<T> => {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`Gemini request timeout sau ${timeoutMs}ms`)), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 };
 
 /**
- * Gọi Gemini với cơ chế tự động chuyển đổi mô hình dự phòng (Failover / Retry)
- * Giúp hệ thống không bao giờ bị gián đoạn khi một model quá tải (503) hoặc thay đổi phiên bản (404)
+ * Gọi Gemini với retry exponential backoff + jitter, timeout 20s, circuit breaker và cache 5 phút.
  */
 export async function generateContentWithFallback(
   prompt: string | any,
   options?: {
     generationConfig?: GenerationConfig;
     preferredModel?: string;
+    useCache?: boolean;
   }
 ): Promise<{ text: string; modelUsed: string }> {
   const apiKey = getGeminiApiKey();
   if (!apiKey) {
+    markAiFallback();
     throw new Error('GEMINI_API_KEY chưa được cấu hình trong môi trường hệ thống.');
   }
 
+  if (options?.useCache) {
+    const cacheKey = buildCacheKey(prompt, options.generationConfig);
+    const cached = aiResponseCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      markAiGemini(cached.modelUsed);
+      return { text: cached.text, modelUsed: cached.modelUsed };
+    }
+    if (cached) aiResponseCache.delete(cacheKey);
+  }
+
+  if (Date.now() < circuitOpenUntil) {
+    markAiFallback();
+    throw new Error('Gemini circuit breaker đang mở, sử dụng Smart Fallback.');
+  }
+
   const genAI = new GoogleGenerativeAI(apiKey);
-  const preferred =
-    options?.preferredModel &&
-    !options.preferredModel.includes('1.5') &&
-    !options.preferredModel.includes('3.5') &&
-    !options.preferredModel.includes('3.8')
-      ? options.preferredModel
-      : 'gemini-2.5-flash';
+  const modelsToTry = Array.from(
+    new Set(
+      [
+        ...(options?.preferredModel && geminiModels.includes(options.preferredModel) ? [options.preferredModel] : []),
+        ...geminiModels,
+      ].filter(Boolean)
+    )
+  );
 
-  const modelsToTry = [
-    preferred,
-    'gemini-2.0-flash',
-    'gemini-flash-latest',
-  ];
-  const uniqueModels = Array.from(new Set(modelsToTry));
-
+  const MAX_ATTEMPTS = 3;
+  const REQUEST_TIMEOUT_MS = 20_000;
   let lastError: any = null;
-  for (const m of uniqueModels) {
-    try {
-      const model = genAI.getGenerativeModel({
-        model: m,
-        ...(options?.generationConfig ? { generationConfig: options.generationConfig } : {}),
-      });
-      const result = await model.generateContent(prompt);
-      const text = result.response.text();
-      if (text && text.trim()) {
-        return { text: text.trim(), modelUsed: m };
+
+  for (const m of modelsToTry) {
+    const model = genAI.getGenerativeModel({
+      model: m,
+      ...(options?.generationConfig ? { generationConfig: options.generationConfig } : {}),
+    });
+
+    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+      try {
+        const result = await callWithTimeout(model.generateContent(prompt), REQUEST_TIMEOUT_MS);
+        const text = result.response.text();
+        if (text && text.trim()) {
+          const trimmed = text.trim();
+          recordGeminiSuccess();
+          markAiGemini(m);
+          if (options?.useCache) {
+            aiResponseCache.set(buildCacheKey(prompt, options.generationConfig), {
+              text: trimmed,
+              modelUsed: m,
+              expiresAt: Date.now() + CACHE_TTL_MS,
+            });
+          }
+          return { text: trimmed, modelUsed: m };
+        }
+        throw new Error('Phản hồi Gemini rỗng.');
+      } catch (err: any) {
+        lastError = err;
+        const shortMsg = String(err?.message || err).split(/\r?\n/)[0].slice(0, 180);
+        console.warn(`[Gemini] Model ${m} lỗi (lần ${attempt}/${MAX_ATTEMPTS}): ${shortMsg}`);
+
+        if (isModelUnsupportedOrNotFound(err)) {
+          break; // Chuyển sang model kế tiếp ngay
+        }
+        if (!isRetryableError(err) || attempt === MAX_ATTEMPTS) {
+          break;
+        }
+        const baseDelay = 500 * Math.pow(2, attempt - 1);
+        const jitter = Math.floor(Math.random() * 300);
+        await sleep(baseDelay + jitter);
       }
-    } catch (err: any) {
-      lastError = err;
-      console.error(`[Gemini] Lỗi khi gọi model ${m}:`, {
-        status: err?.status,
-        message: err?.message || String(err),
-      });
     }
   }
 
+  recordGeminiFailure();
+  markAiFallback();
   throw lastError || new Error('Không thể kết nối đến các mô hình Gemini.');
 }
 
@@ -220,9 +340,7 @@ Yêu cầu trả về kết quả dạng JSON ARRAY thuần túy (không kèm te
       responseMimeType: 'application/json',
     };
 
-    const model = getModelForRequest('gemini-1.5-flash', generationConfig);
-    const result = await model.generateContent(prompt);
-    const responseText = result.response.text();
+    const { text: responseText } = await generateContentWithFallback(prompt, { generationConfig });
     const subTasks = cleanAndParseJSON<SubTaskSuggestion[]>(responseText);
 
     if (!Array.isArray(subTasks) || subTasks.length === 0) {
@@ -237,6 +355,7 @@ Yêu cầu trả về kết quả dạng JSON ARRAY thuần túy (không kèm te
 }
 
 function getFallbackSubtasks(taskTitle: string, taskDescription: string): SubTaskSuggestion[] {
+  markAiFallback();
   const safeTitle = normalizeString(taskTitle, 'Công việc');
   return [
     {
@@ -312,9 +431,7 @@ Yêu cầu trả về kết quả định dạng JSON ARRAY thuần túy (không
       responseMimeType: 'application/json',
     };
 
-    const model = getModelForRequest('gemini-1.5-flash', generationConfig);
-    const result = await model.generateContent(prompt);
-    const responseText = result.response.text();
+    const { text: responseText } = await generateContentWithFallback(prompt, { generationConfig });
     const subTasks = cleanAndParseJSON<EnterpriseSubtaskSuggestion[]>(responseText);
 
     if (!Array.isArray(subTasks) || subTasks.length === 0) {
@@ -338,6 +455,7 @@ Yêu cầu trả về kết quả định dạng JSON ARRAY thuần túy (không
 }
 
 function getFallbackEnterpriseSubtasks(taskTitle: string, taskDescription: string): EnterpriseSubtaskSuggestion[] {
+  markAiFallback();
   const safeTitle = normalizeString(taskTitle, 'Công việc');
   return [
     {
@@ -466,9 +584,8 @@ Hãy trình bày báo cáo bằng định dạng Markdown hoàn chỉnh với c�
 (Các hành động cụ thể cần ban quản lý và nhóm phát triển thực hiện ngay trong giai đoạn tới)
 `;
 
-    const model = getModelForRequest('gemini-1.5-flash', { temperature: 0.4 });
-    const result = await model.generateContent(prompt);
-    return result.response.text();
+    const { text } = await generateContentWithFallback(prompt, { generationConfig: { temperature: 0.4 }, useCache: true });
+    return text;
   } catch (error: any) {
     console.warn('[Gemini][generateProgressSummary] Lỗi hoặc không có API Key, sinh báo cáo nội bộ:', error?.message);
     const safeProjectName = normalizeString(projectName, 'Dự án');
@@ -536,9 +653,8 @@ Trả lời bằng tiếng Việt Markdown ngắn gọn, tối đa 4 gạch đ�
 Chỉ dùng thông tin có trong dữ liệu; không bịa deadline hoặc tiến độ.
 `;
 
-    const model = getModelForRequest('gemini-1.5-flash', { temperature: 0.3 });
-    const result = await model.generateContent(prompt);
-    return result.response.text();
+    const { text } = await generateContentWithFallback(prompt, { generationConfig: { temperature: 0.3 }, useCache: true });
+    return text;
   } catch (error: any) {
     console.warn('[Gemini][generatePersonalWorkInsights] Lỗi hoặc không có API Key, sinh nhận xét nội bộ:', error?.message);
     const total = tasks.length;
@@ -553,6 +669,7 @@ Chỉ dùng thông tin có trong dữ liệu; không bịa deadline hoặc tiế
 }
 
 export function calculateFallbackProjectRisks(projects: ProjectRiskInput[]): RiskWarning[] {
+  markAiFallback();
   return projects.map((p) => {
     const total = p.totalTasks || 0;
     const completed = p.completedTasks || 0;
@@ -661,13 +778,10 @@ Yêu cầu trả về kết quả dạng JSON ARRAY thuần túy (không kèm co
 ]
 `;
 
-    const model = getModelForRequest('gemini-1.5-flash', {
-      temperature: 0.2,
-      responseMimeType: 'application/json',
+    const { text: responseText } = await generateContentWithFallback(prompt, {
+      generationConfig: { temperature: 0.2, responseMimeType: 'application/json' },
+      useCache: true,
     });
-
-    const result = await model.generateContent(prompt);
-    const responseText = result.response.text();
     const risks = cleanAndParseJSON<RiskWarning[]>(responseText);
 
     if (!Array.isArray(risks)) {
@@ -712,13 +826,9 @@ Trích xuất thành đối tượng JSON có các trường sau (nếu câu nó
 }
 `;
 
-    const model = getModelForRequest('gemini-1.5-flash', {
-      temperature: 0.1,
-      responseMimeType: 'application/json',
+    const { text: responseText } = await generateContentWithFallback(prompt, {
+      generationConfig: { temperature: 0.1, responseMimeType: 'application/json' },
     });
-
-    const result = await model.generateContent(prompt);
-    const responseText = result.response.text();
     return cleanAndParseJSON<ParsedNLQuery>(responseText);
   } catch (error: any) {
     console.error('[Gemini][parseNaturalLanguageSearch] Lỗi:', error?.message || error);
@@ -784,6 +894,7 @@ export interface LiveDataContext {
  * Đảm bảo 100% trả lời chính xác từ DB ngay cả khi không có kết nối Gemini API
  */
 export function generateSmartFallbackResponse(query: string, context: LiveDataContext): string {
+  markAiFallback();
   const q = (query || '').toLowerCase().trim();
 
   const now = new Date();
@@ -1066,7 +1177,6 @@ ${JSON.stringify(context.tasks, null, 2)}
     const fullPrompt = `${systemInstruction}\n${historyPrompt}\nCÂU HỎI HIỆN TẠI CỦA NGƯỜI DÙNG: "${query}"\n\nHÃY TRẢ LỜI:`;
 
     const { text } = await generateContentWithFallback(fullPrompt, {
-      preferredModel: 'gemini-3.5-flash',
       generationConfig: {
         temperature: 0.3,
         maxOutputTokens: 2000,
@@ -1131,6 +1241,7 @@ export interface KpiAiFeedbackResult {
  * khi Gemini API bận hoặc chưa cấu hình GEMINI_API_KEY
  */
 export function generateKpiStructuredFallback(input: KpiPerformanceInput): KpiAiFeedbackResult {
+  markAiFallback();
   const compRate = input.completionRate ?? 0;
   const onTimeRate = input.onTimeRate ?? 0;
   const rawRank = (input.rank || '').toUpperCase().charAt(0);
@@ -1217,6 +1328,7 @@ export function generateKpiStructuredFallback(input: KpiPerformanceInput): KpiAi
  * Fallback tạo nhận xét tự động theo công thức và chỉ số KPI thực tế nếu AI bận hoặc thiếu API key
  */
 export function generateKpiFallbackReview(input: KpiPerformanceInput): string {
+  markAiFallback();
   const compRate = input.completionRate ?? 0;
   const onTimeRate = input.onTimeRate ?? 0;
   const rawRank = (input.rank || '').toUpperCase().charAt(0);
@@ -1324,6 +1436,7 @@ export interface VoiceParsedResult {
  * Helper dự phòng bóc tách bằng Regex tiếng Việt khi Gemini API bận hoặc offline
  */
 export function fallbackParseVoiceCommand(text: string): VoiceParsedResult {
+  markAiFallback();
   const lower = text.toLowerCase().trim();
   const rawText = text.trim();
 
@@ -1648,13 +1761,9 @@ TRẢ VỀ DUY NHẤT 1 ĐỐI TƯỢNG JSON THEO ĐỊNH DẠNG SAU:
 }
 `;
 
-    const model = getModelForRequest('gemini-1.5-flash', {
-      temperature: 0.1,
-      responseMimeType: 'application/json',
+    const { text: textRes } = await generateContentWithFallback(prompt, {
+      generationConfig: { temperature: 0.1, responseMimeType: 'application/json' },
     });
-
-    const result = await model.generateContent(prompt);
-    const textRes = result.response.text();
     const parsed = cleanAndParseJSON<VoiceParsedResult>(textRes);
 
     if (parsed && parsed.intent) {
@@ -1684,6 +1793,7 @@ export function fallbackProcessVoiceCommand(
   currentDateInput?: string | Date,
   userTasks: VoiceCommandUserTask[] = []
 ): MultiIntentVoiceResult {
+  markAiFallback();
   const rawText = text.trim();
   const lower = rawText.toLowerCase();
 
@@ -2032,13 +2142,9 @@ TRẢ VỀ DUY NHẤT 1 ĐỐI TƯỢNG JSON THUẦN TÚY THEO CẤU TRÚC:
 }
 `;
 
-    const model = getModelForRequest('gemini-1.5-flash', {
-      temperature: 0.1,
-      responseMimeType: 'application/json',
+    const { text: textRes } = await generateContentWithFallback(prompt, {
+      generationConfig: { temperature: 0.1, responseMimeType: 'application/json' },
     });
-
-    const result = await model.generateContent(prompt);
-    const textRes = result.response.text();
     const parsed = cleanAndParseJSON<MultiIntentVoiceResult>(textRes);
 
     if (parsed && parsed.intent) {
@@ -2162,7 +2268,7 @@ Lưu ý: Không bịa đặt số liệu hoặc tên task không có trong dữ 
 `;
 
     const { text, modelUsed } = await generateContentWithFallback(prompt, {
-      preferredModel: 'gemini-2.5-flash',
+      useCache: true,
       generationConfig: {
         temperature: 0.3,
         maxOutputTokens: 1000,
@@ -2183,11 +2289,7 @@ Lưu ý: Không bịa đặt số liệu hoặc tên task không có trong dữ 
       modelUsed,
     };
   } catch (error: any) {
-    console.error('[Gemini][generateKpiStructuredFeedback] Lỗi gọi Gemini API, dùng Smart Fallback:', {
-      status: error?.status,
-      message: error?.message || String(error),
-      stack: error?.stack,
-    });
+    console.warn(`[Gemini][generateKpiStructuredFeedback] Dùng Smart Fallback: ${String(error?.message || error).split(/\r?\n/)[0]}`);
     return generateKpiStructuredFallback(input);
   }
 }
@@ -2225,13 +2327,10 @@ Viết bản nhận xét ngắn gọn, đúng 3-4 dòng / đoạn súc tích g�
 Văn phong chuẩn mực HR, tích cực, mang tính khích lệ và định hướng hành động. Không chào hỏi dư thừa ngoài 3 phần trên.
 `;
 
-    const model = getModelForRequest('gemini-2.5-flash', {
-      temperature: 0.3,
-      maxOutputTokens: 600,
+    const { text } = await generateContentWithFallback(prompt, {
+      generationConfig: { temperature: 0.3, maxOutputTokens: 600 },
+      useCache: true,
     });
-
-    const result = await model.generateContent(prompt);
-    const text = result.response.text();
     if (!text || text.trim() === '') {
       return generateKpiFallbackReview(input);
     }
@@ -2302,6 +2401,7 @@ export function fallbackRebalanceWorkload(
   members: RebalanceMemberInput[],
   standardCapacity: number = 40
 ): RebalanceResult {
+  markAiFallback();
   const overloadedMembers = members.filter((m) => m.workloadPercent > 100);
   if (overloadedMembers.length === 0) {
     return {
@@ -2489,9 +2589,7 @@ YÊU CẦU ĐẦU RA BẮT BUỘC: Trả về đối tượng JSON thuần túy 
       responseMimeType: 'application/json',
     };
 
-    const model = getModelForRequest('gemini-1.5-flash', generationConfig);
-    const result = await model.generateContent(prompt);
-    const responseText = result.response.text();
+    const { text: responseText } = await generateContentWithFallback(prompt, { generationConfig });
     const parsed = cleanAndParseJSON<RebalanceResult>(responseText);
 
     if (parsed && Array.isArray(parsed.recommendations)) {

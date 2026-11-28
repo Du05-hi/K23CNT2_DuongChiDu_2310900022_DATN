@@ -32,7 +32,7 @@ import toast from 'react-hot-toast';
 import { apiClient } from '../api/apiClient';
 import { useAuth } from '../hooks/useAuth';
 import taskService, { type UserSummary } from '@/services/taskService';
-import aiService from '@/services/aiService';
+import aiService, { type AiMeta } from '@/services/aiService';
 import TaskDetailsModal from '@/components/TaskDetailsModal';
 import VoiceCommandModal, { type ParsedVoiceCommand } from '@/components/voice/VoiceCommandModal';
 
@@ -55,7 +55,25 @@ interface ChatMessage {
   sender: 'user' | 'assistant';
   text: string;
   timestamp: string;
+  meta?: AiMeta;
 }
+
+const renderAiSourceBadge = (meta?: AiMeta) => {
+  if (!meta) return null;
+  const isGemini = meta.source === 'gemini';
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium border ${
+        isGemini
+          ? 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800'
+          : 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
+      }`}
+      title={meta.model ? `Model: ${meta.model}` : undefined}
+    >
+      {isGemini ? 'Phân tích bởi AI' : 'Phân tích bởi bộ quy tắc nội bộ'}
+    </span>
+  );
+};
 
 // Helper render text with bold formatting
 const renderBoldText = (text: string) => {
@@ -148,6 +166,7 @@ export const AIAssistantPage: React.FC = () => {
   // ======================
   const [summaryProjectId, setSummaryProjectId] = useState('');
   const [summaryReport, setSummaryReport] = useState<string | null>(null);
+  const [summaryMeta, setSummaryMeta] = useState<AiMeta | undefined>(undefined);
   const [isSummarizing, setIsSummarizing] = useState(false);
   const [isCopiedSummary, setIsCopiedSummary] = useState(false);
 
@@ -328,6 +347,7 @@ export const AIAssistantPage: React.FC = () => {
       }
 
       setSummaryReport(text);
+      setSummaryMeta((response.data as any)?.meta);
       toast.success('Đã sinh báo cáo tiến độ điều hành thành công!');
     } catch (error) {
       console.error('Lỗi khi sinh báo cáo:', error);
@@ -393,6 +413,7 @@ export const AIAssistantPage: React.FC = () => {
         sender: 'assistant',
         text: result.answer,
         timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+        meta: result.meta,
       };
 
       setChatMessages((prev) => [...prev, botMsg]);
@@ -654,17 +675,20 @@ export const AIAssistantPage: React.FC = () => {
                         </div>
                       )}
 
-                      <div className="flex items-center justify-between mt-2 pt-1 border-t border-slate-200/40 dark:border-slate-700/40">
+                      <div className="flex items-center justify-between gap-2 mt-2 pt-1 border-t border-slate-200/40 dark:border-slate-700/40">
                         {!isUser && (
-                          <button
-                            type="button"
-                            onClick={() => handleCopyChatMsg(msg.text)}
-                            className="inline-flex items-center gap-1 text-[10px] text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-300 transition cursor-pointer"
-                            title="Sao chép câu trả lời"
-                          >
-                            <Copy className="w-3 h-3" />
-                            <span>Sao chép</span>
-                          </button>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleCopyChatMsg(msg.text)}
+                              className="inline-flex items-center gap-1 text-[10px] text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-300 transition cursor-pointer"
+                              title="Sao chép câu trả lời"
+                            >
+                              <Copy className="w-3 h-3" />
+                              <span>Sao chép</span>
+                            </button>
+                            {renderAiSourceBadge(msg.meta)}
+                          </div>
                         )}
                         <span
                           className={`text-[9px] font-mono ${
@@ -1045,9 +1069,12 @@ export const AIAssistantPage: React.FC = () => {
             <div className="lg:col-span-8 p-6 rounded-3xl border border-slate-200 bg-white/90 shadow-sm dark:border-slate-800 dark:bg-slate-900/80 backdrop-blur-xl flex flex-col justify-between min-h-[480px]">
               <div>
                 <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800 mb-4">
-                  <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
-                    Kết Quả Báo Cáo Phân Tích
-                  </h3>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+                      Kết Quả Báo Cáo Phân Tích
+                    </h3>
+                    {summaryReport && renderAiSourceBadge(summaryMeta)}
+                  </div>
                   {summaryReport && (
                     <button
                       type="button"

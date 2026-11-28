@@ -11,14 +11,16 @@ import {
 } from '../controllers/aiController';
 import { authenticateToken } from '../middlewares/authMiddleware';
 import { aiRateLimiter } from '../middlewares/rateLimiter';
+import { attachAiMeta } from '../middlewares/aiMeta';
 import { validate } from '../middlewares/validate';
 import { aiChatSchema, aiVoiceSchema } from '../validators/schemas';
 
 const router = express.Router();
 
-// Tất cả các tiện ích AI đều yêu cầu xác thực
+// Tất cả các tiện ích AI đều yêu cầu xác thực và giới hạn tần suất theo người dùng
 router.use(authenticateToken);
 router.use(aiRateLimiter);
+router.use(attachAiMeta);
 
 // 1. Live Data-Aware Chat Assistant
 router.post('/chat', validate({ body: aiChatSchema }), chatWithLiveData);

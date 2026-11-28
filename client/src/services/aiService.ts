@@ -3,6 +3,11 @@ import { Task } from './taskService';
 
 export type RiskLevel = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
 
+export interface AiMeta {
+  source: 'gemini' | 'fallback';
+  model?: string;
+}
+
 export interface SubTaskSuggestion {
   title: string;
   estimatedHours: number;
@@ -160,6 +165,7 @@ export const aiService = {
     answer: string;
     stats?: any;
     timestamp?: string;
+    meta?: AiMeta;
   }> {
     try {
       const response = await api.post<any>('/ai/chat', { query, history });
@@ -174,6 +180,7 @@ export const aiService = {
         answer,
         stats: raw?.stats || raw?.data?.stats,
         timestamp: raw?.timestamp,
+        meta: raw?.meta,
       };
     } catch (error) {
       console.error('Lỗi khi chat với dữ liệu live AI:', error);
