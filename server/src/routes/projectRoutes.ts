@@ -15,6 +15,8 @@ import {
   getAiRebalanceRecommendations,
   applyWorkloadRebalance,
 } from '../controllers/workloadController';
+import { getProjectGantt } from '../controllers/ganttController';
+import { getProjectRisks } from '../controllers/riskController';
 import { authenticateToken, authorizeRoles } from '../middlewares/authMiddleware';
 import { validate } from '../middlewares/validate';
 import { createProjectSchema } from '../validators/schemas';
@@ -30,6 +32,8 @@ router.get('/', getAllProjects);
 
 // 2. Thống kê dự án
 router.get('/:id/stats', getProjectStats);
+router.get('/:projectId/gantt', getProjectGantt);
+router.get('/:projectId/risks', getProjectRisks);
 
 // 3. Chi tiết, chỉnh sửa & lưu trữ (soft delete) dự án
 router.get('/:id', getProjectById);

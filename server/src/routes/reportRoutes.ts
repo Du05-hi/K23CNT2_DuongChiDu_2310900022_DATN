@@ -13,6 +13,7 @@ import {
   getReportProjects,
   getMyPerformance,
 } from '../controllers/reportController';
+import { getProjectBurndown, getProjectEvm } from '../controllers/evmController';
 import { authenticateToken, authorizeRoles } from '../middlewares/authMiddleware';
 
 const router = express.Router();
@@ -31,6 +32,12 @@ router.get('/my-payroll-pdf', getMyPayrollPdfData);
 
 // Thẻ tổng hợp hiệu suất cá nhân tháng và lịch sử phiếu lương
 router.get('/my-performance', getMyPerformance);
+
+// Biểu đồ Burndown dự án (thành viên dự án xem được)
+router.get('/projects/:projectId/burndown', getProjectBurndown);
+
+// Chỉ số Earned Value Management (EVM) dự án (ADMIN / MANAGER)
+router.get('/projects/:projectId/evm', authorizeRoles('ADMIN', 'MANAGER'), getProjectEvm);
 
 // =========================================================
 // 2. DÀNH CHO QUẢN LÝ DỰ ÁN (MANAGER) & ADMIN

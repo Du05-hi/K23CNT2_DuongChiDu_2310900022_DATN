@@ -47,3 +47,33 @@ export const sendOneTimeCodeEmail = async (
     `,
   });
 };
+
+export const sendDeadlineReminderEmail = async (
+  email: string,
+  recipientName: string,
+  taskTitle: string,
+  dueDate: Date,
+  isOverdue: boolean
+): Promise<boolean> => {
+  if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
+    return false;
+  }
+  try {
+    const { transporter, from } = getTransporter();
+    const formattedDue = dueDate.toLocaleString('vi-VN');
+    await transporter.sendMail({
+      from,
+      to: email,
+      subject: isOverdue
+        ? `[TaskFlow AI] Cảnh báo quá hạn: ${taskTitle}`
+        : `[TaskFlow AI] Nhắc hạn chót trong 24h: ${taskTitle}`,
+      text: `Xin chào ${recipientName},\nCông việc "${taskTitle}" ${
+        isOverdue ? 'đã quá hạn' : 'sắp đến hạn'
+      } vào lúc ${formattedDue}. Vui lòng kiểm tra và cập nhật tiến độ trên TaskFlow AI.`,
+    });
+    return true;
+  } catch (err: any) {
+    console.warn('[Email][DeadlineReminder] Không gửi được email:', err?.message || err);
+    return false;
+  }
+};

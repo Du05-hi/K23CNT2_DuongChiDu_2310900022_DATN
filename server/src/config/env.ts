@@ -31,6 +31,7 @@ const envSchema = z.object({
   SMTP_PASS: z.string().optional().default(''),
   SMTP_FROM: z.string().optional().default(''),
   DEBUG_PRISMA: z.string().optional().default('false'),
+  ENABLE_CRON: z.string().optional().default('true'),
 });
 
 const parsed = envSchema.safeParse(process.env);

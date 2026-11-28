@@ -8,6 +8,7 @@ export type NotificationType =
   | 'COMMENT_ADDED'
   | 'PROJECT_INVITATION'
   | 'KPI_GENERATED'
+  | 'DEADLINE_REMINDER'
   | 'SYSTEM';
 
 export interface Notification {

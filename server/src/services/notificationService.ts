@@ -9,6 +9,7 @@ export type NotificationTypeEnum =
   | 'COMMENT_ADDED'
   | 'PROJECT_INVITATION'
   | 'KPI_GENERATED'
+  | 'DEADLINE_REMINDER'
   | 'SYSTEM';
 
 export interface CreateNotificationParams {

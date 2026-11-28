@@ -61,6 +61,8 @@ const getNotificationIcon = (type: NotificationType) => {
       return <Award className="w-4 h-4 text-purple-600 dark:text-purple-400" />;
     case 'PROJECT_INVITATION':
       return <FolderKanban className="w-4 h-4 text-blue-600 dark:text-blue-400" />;
+    case 'DEADLINE_REMINDER':
+      return <Clock className="w-4 h-4 text-rose-600 dark:text-rose-400" />;
     case 'SYSTEM':
     default:
       return <Info className="w-4 h-4 text-amber-600 dark:text-amber-400" />;
@@ -214,6 +216,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
       notif.type === 'TASK_STATUS_CHANGED' ||
       notif.type === 'TASK_UPDATED' ||
       notif.type === 'TASK_COMPLETED' ||
+      notif.type === 'DEADLINE_REMINDER' ||
       notif.title.toLowerCase().includes('công việc')
     ) {
       let targetProjectId: string | null = null;
@@ -381,15 +384,22 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
 
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between gap-1.5">
-                        <p
-                          className={`text-xs truncate ${
-                            !item.isRead
-                              ? 'font-bold text-slate-900 dark:text-white'
-                              : 'font-semibold text-slate-700 dark:text-slate-300'
-                          }`}
-                        >
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          {item.type === 'DEADLINE_REMINDER' && (
+                            <span className="shrink-0 rounded bg-rose-100 px-1.5 py-0.5 text-[9px] font-bold text-rose-700 dark:bg-rose-950 dark:text-rose-300">
+                              Nhắc hạn chót
+                            </span>
+                          )}
+                          <p
+                            className={`text-xs truncate ${
+                              !item.isRead
+                                ? 'font-bold text-slate-900 dark:text-white'
+                                : 'font-semibold text-slate-700 dark:text-slate-300'
+                            }`}
+                          >
                           {item.title}
                         </p>
+                        </div>
                         <span className="text-[10px] text-slate-400 shrink-0 font-medium">
                           {formatRelativeTime(item.createdAt)}
                         </span>

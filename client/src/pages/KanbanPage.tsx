@@ -27,7 +27,12 @@ import {
   Lock,
   ShieldCheck,
   Flag,
+  LayoutGrid,
+  CalendarRange,
+  TrendingDown,
 } from 'lucide-react';
+import { GanttChart } from '@/components/GanttChart';
+import { BurndownEvmPanel } from '@/components/BurndownEvmPanel';
 import { useSocket } from '@/hooks/useSocket';
 import taskService, { type Task, type Milestone } from '@/services/taskService';
 import projectService from '@/services/projectService';
@@ -141,6 +146,17 @@ export const KanbanPage: React.FC = () => {
   const [projectDetails, setProjectDetails] = useState<any>(null);
   const [highlightedId, setHighlightedId] = useState<string | null>(highlightTaskId);
 
+  // View Tab State (Kanban | Gantt | Burndown & EVM)
+  const [activeView, setActiveView] = useState<'kanban' | 'gantt' | 'evm'>('kanban');
+
+  // Task Risk State (Feature 2: ẩn badge nếu API lỗi, không làm hỏng Kanban)
+  const [riskMap, setRiskMap] = useState<Record<string, {
+    score: number;
+    level: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+    factors: Array<{ key: string; label: string; points: number; detail: string }>;
+  }>>({});
+  const [highRiskOnly, setHighRiskOnly] = useState(false);
+
   // Filters State
   const [searchText, setSearchText] = useState('');
   const [priorityFilter, setPriorityFilter] = useState('ALL');
@@ -209,6 +225,37 @@ export const KanbanPage: React.FC = () => {
       })
       .catch((err) => {
         console.warn('Không thể tải mốc bàn giao dự án:', err);
+      });
+
+    apiClient.get<{
+      success: boolean;
+      data: {
+        tasks: Array<{
+          taskId: string;
+          score: number;
+          level: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+          factors: Array<{ key: string; label: string; points: number; detail: string }>;
+        }>;
+      };
+    }>(`/projects/${projectId}/risks`)
+      .then(({ data }) => {
+        if (!active) return;
+        const nextMap: Record<string, {
+          score: number;
+          level: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+          factors: Array<{ key: string; label: string; points: number; detail: string }>;
+        }> = {};
+        for (const item of data?.data?.tasks || []) {
+          nextMap[item.taskId] = {
+            score: item.score,
+            level: item.level,
+            factors: item.factors || [],
+          };
+        }
+        setRiskMap(nextMap);
+      })
+      .catch(() => {
+        if (active) setRiskMap({});
       });
 
     return () => {
@@ -636,6 +683,56 @@ export const KanbanPage: React.FC = () => {
         </div>
       </div>
 
+      {/* THANH CHUYỂN CHẾ ĐỘ XEM DỰ ÁN (Kanban | Gantt) */}
+      <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
+        <button
+          type="button"
+          onClick={() => setActiveView('kanban')}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
+            activeView === 'kanban'
+              ? 'bg-indigo-600 text-white shadow-sm'
+              : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
+          }`}
+        >
+          <LayoutGrid className="w-4 h-4" />
+          <span>Bảng Kanban</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveView('gantt')}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
+            activeView === 'gantt'
+              ? 'bg-indigo-600 text-white shadow-sm'
+              : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
+          }`}
+        >
+          <CalendarRange className="w-4 h-4" />
+          <span>Gantt</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveView('evm')}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
+            activeView === 'evm'
+              ? 'bg-indigo-600 text-white shadow-sm'
+              : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
+          }`}
+        >
+          <TrendingDown className="w-4 h-4" />
+          <span>Burndown & EVM</span>
+        </button>
+      </div>
+
+      {activeView === 'gantt' && projectId && (
+        <GanttChart projectId={projectId} />
+      )}
+
+      {activeView === 'evm' && projectId && (
+        <BurndownEvmPanel projectId={projectId} canViewEvm={canManageTasks} />
+      )}
+
+      {activeView === 'kanban' && (
+        <>
       {/* BỘ LỌC KANBAN THÔNG MINH (Phần 4: Kanban Quick Filters) */}
       <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-slate-900/90 lg:flex-row lg:items-center">
         {/* Ô tìm kiếm thời gian thực */}
@@ -760,6 +857,20 @@ export const KanbanPage: React.FC = () => {
             )}
           </button>
 
+          {/* Lọc: Chỉ hiện task rủi ro cao */}
+          <button
+            type="button"
+            onClick={() => setHighRiskOnly(!highRiskOnly)}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer border ${
+              highRiskOnly
+                ? 'bg-orange-600 text-white border-orange-600 shadow-sm shadow-orange-500/20'
+                : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-750'
+            }`}
+          >
+            <AlertTriangle className={`w-3.5 h-3.5 ${highRiskOnly ? 'text-white' : 'text-orange-500'}`} />
+            <span>Chỉ hiện task rủi ro cao</span>
+          </button>
+
           {/* Lọc theo Milestone / Giai đoạn */}
           <div className="flex items-center gap-1.5">
             <Flag className="h-3.5 w-3.5 text-violet-500" />
@@ -833,6 +944,10 @@ export const KanbanPage: React.FC = () => {
             if (dependencyFilter === 'READY' && task.isBlocked) return false;
             if (dependencyFilter === 'BLOCKED' && !task.isBlocked) return false;
             if (onlyMyTasks && task.assigneeId !== user?.id) return false;
+            if (highRiskOnly) {
+              const risk = riskMap[task.id];
+              if (!risk || (risk.level !== 'HIGH' && risk.level !== 'CRITICAL')) return false;
+            }
             if (urgentOrOverdue) {
               const isOverdue = task.dueDateValue && new Date(task.dueDateValue) < new Date() && task.status !== 'DONE';
               const isUrgent = task.priority === 'URGENT';
@@ -962,6 +1077,38 @@ export const KanbanPage: React.FC = () => {
                         <div className="inline-flex items-center gap-1 text-[9px] font-bold text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-950/60 px-1.5 py-0.5 rounded-md border border-violet-200 dark:border-violet-800 w-fit">
                           <Flag className="w-2.5 h-2.5 text-violet-500" />
                           <span>{task.milestoneTitle}</span>
+                        </div>
+                      )}
+
+                      {/* Badge điểm rủi ro trễ hạn */}
+                      {riskMap[task.id] && (
+                        <div className="relative group/risk w-fit">
+                          <span
+                            className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md border cursor-help ${
+                              riskMap[task.id].level === 'CRITICAL'
+                                ? 'bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800'
+                                : riskMap[task.id].level === 'HIGH'
+                                ? 'bg-orange-50 text-orange-700 border-orange-300 dark:bg-orange-950/60 dark:text-orange-300 dark:border-orange-800'
+                                : riskMap[task.id].level === 'MEDIUM'
+                                ? 'bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800'
+                                : 'bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800'
+                            }`}
+                          >
+                            <AlertTriangle className="w-2.5 h-2.5" />
+                            <span>Rủi ro: {riskMap[task.id].score} ({riskMap[task.id].level})</span>
+                          </span>
+                          {riskMap[task.id].factors.length > 0 && (
+                            <div className="hidden group-hover/risk:block absolute left-0 top-full mt-1 z-30 w-64 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-2.5 shadow-xl text-[11px] text-slate-700 dark:text-slate-200 space-y-1">
+                              <p className="font-bold text-slate-900 dark:text-white">Yếu tố rủi ro ({riskMap[task.id].score}/100):</p>
+                              {riskMap[task.id].factors.map((f) => (
+                                <div key={f.key} className="leading-snug">
+                                  <span className="font-semibold text-rose-600 dark:text-rose-400">+{f.points}đ</span>{' '}
+                                  <span className="font-medium">{f.label}:</span>{' '}
+                                  <span className="text-slate-500 dark:text-slate-400">{f.detail}</span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       )}
 
@@ -1188,6 +1335,8 @@ export const KanbanPage: React.FC = () => {
           );
         })}
       </div>
+        </>
+      )}
 
       {/* MODAL CHI TIẾT TASK (Render một lần duy nhất tại root) */}
       {selectedTaskId && (

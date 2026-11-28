@@ -184,6 +184,41 @@ const ManagerDashboardPage: React.FC = () => {
   const completedTasks = useMemo(() => data?.completedTasks ?? [], [data?.completedTasks]);
   const overdueTasks = useMemo(() => data?.overdueTasks ?? [], [data?.overdueTasks]);
 
+  const { data: topRiskTasks = [] } = useQuery({
+    queryKey: ['manager-top-risks', projectList.map((p) => p.id).slice(0, 5).join(',')],
+    enabled: projectList.length > 0,
+    queryFn: async () => {
+      const targetProjects = projectList.slice(0, 5);
+      const settled = await Promise.allSettled(
+        targetProjects.map((p) =>
+          apiClient.get<{
+            success: boolean;
+            data: {
+              tasks: Array<{
+                taskId: string;
+                title: string;
+                status: string;
+                score: number;
+                level: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+                projectId: string;
+                projectName: string;
+                assignee?: { id: string; name: string } | null;
+                factors?: Array<{ label: string; points: number; detail: string }>;
+              }>;
+            };
+          }>(`/projects/${p.id}/risks`)
+        )
+      );
+      const merged = settled
+        .filter((r): r is PromiseFulfilledResult<any> => r.status === 'fulfilled')
+        .flatMap((r) => r.value?.data?.data?.tasks ?? [])
+        .filter((t) => t.status !== 'DONE');
+      merged.sort((a, b) => b.score - a.score);
+      return merged.slice(0, 5);
+    },
+    staleTime: 60_000,
+  });
+
   const teamModalItems = useMemo(() => {
     const list = [...staffMembers];
     if (!modalSearch.trim()) return list;
@@ -553,6 +588,53 @@ const ManagerDashboardPage: React.FC = () => {
                   )}
                 </div>
               </article>
+            </section>
+
+            <section className="rounded-3xl border border-slate-200 bg-white/90 p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/80">
+              <div className="mb-4 flex items-center justify-between">
+                <div>
+                  <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Top 5 task rủi ro nhất</h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Tổng hợp điểm rủi ro trễ hạn từ các dự án đang quản lý</p>
+                </div>
+                <AlertTriangle className="h-5 w-5 text-orange-500" />
+              </div>
+              {topRiskTasks.length > 0 ? (
+                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
+                  {topRiskTasks.map((t) => (
+                    <button
+                      key={t.taskId}
+                      type="button"
+                      onClick={() => setSelectedTaskId(t.taskId)}
+                      className="text-left rounded-2xl border border-slate-200 bg-slate-50/80 p-3.5 transition hover:border-orange-300 hover:bg-orange-50/40 dark:border-slate-700 dark:bg-slate-800/60 dark:hover:border-orange-700"
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                            t.level === 'CRITICAL'
+                              ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
+                              : t.level === 'HIGH'
+                              ? 'bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-300'
+                              : t.level === 'MEDIUM'
+                              ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
+                              : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
+                          }`}
+                        >
+                          {t.score}đ ({t.level})
+                        </span>
+                      </div>
+                      <p className="text-sm font-semibold text-slate-900 dark:text-white line-clamp-2">{t.title}</p>
+                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 truncate">{t.projectName}</p>
+                      <p className="mt-0.5 text-[11px] text-slate-400 truncate">
+                        {t.assignee?.name || 'Chưa phân công'}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-800/50 dark:text-slate-400">
+                  Chưa phát hiện công việc rủi ro cao trong các dự án hiện tại.
+                </div>
+              )}
             </section>
 
             <section className="grid gap-6 xl:grid-cols-2">
