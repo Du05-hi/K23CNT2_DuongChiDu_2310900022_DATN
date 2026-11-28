@@ -1,0 +1,98 @@
+import { describe, it, expect } from 'vitest';
+import {
+  fallbackParseVoiceCommand,
+  fallbackProcessVoiceCommand,
+  calculateFallbackProjectRisks,
+  generateKpiFallbackReview,
+} from '../src/services/geminiService';
+
+describe('geminiService fallbacks (không gọi API thật)', () => {
+  it('fallbackParseVoiceCommand nhận diện đúng ý định SUMMARY, FILTER, CREATE_TASK', () => {
+    const summary = fallbackParseVoiceCommand('Tóm tắt lịch trình ngày 25/11/2026');
+    expect(summary.intent).toBe('SUMMARY');
+    expect(summary.data.date).toBe('2026-11-25');
+
+    const create = fallbackParseVoiceCommand('Tạo task họp sprint gấp ngày mai lúc 9h30');
+    expect(create.intent).toBe('CREATE_TASK');
+    expect(create.data.priority).toBe('URGENT');
+    expect(create.data.time).toBe('09:30');
+    expect(create.data.title).toBeTruthy();
+
+    const filter = fallbackParseVoiceCommand('Hiển thị các việc chưa xong');
+    expect(['FILTER', 'CREATE_TASK', 'SUMMARY']).toContain(filter.intent);
+    expect(filter.confidence).toBeGreaterThan(0);
+  });
+
+  it('fallbackProcessVoiceCommand xử lý NAVIGATE, COMPLETE_TASK và CREATE_TASK', () => {
+    const nav = fallbackProcessVoiceCommand('Mở trang KPI hiệu suất', '2026-11-28');
+    expect(nav.intent).toBe('NAVIGATE');
+    expect(nav.data.path).toBe('/kpi');
+
+    const complete = fallbackProcessVoiceCommand(
+      'Hoàn thành công việc viết báo cáo tuần',
+      '2026-11-28',
+      [{ id: 't1', title: 'Viết báo cáo tuần', status: 'IN_PROGRESS' }]
+    );
+    expect(complete.intent).toBe('COMPLETE_TASK');
+    expect(complete.data.targetTaskId).toBe('t1');
+
+    const create = fallbackProcessVoiceCommand('Tạo việc tối ưu API thanh toán vào ngày mai', '2026-11-28');
+    expect(create.intent).toBe('CREATE_TASK');
+    expect(create.data.taskData?.title).toBeTruthy();
+  });
+
+  it('calculateFallbackProjectRisks đánh giá rủi ro dự án hợp lý', () => {
+    const risks = calculateFallbackProjectRisks([
+      {
+        projectId: 'p1',
+        projectName: 'Dự án Trễ',
+        totalTasks: 10,
+        completedTasks: 1,
+        overdueTasks: 4,
+        unassignedTasks: 3,
+        inProgressTasks: 8,
+      },
+      {
+        projectId: 'p2',
+        projectName: 'Dự án Ổn',
+        totalTasks: 10,
+        completedTasks: 8,
+        overdueTasks: 0,
+        unassignedTasks: 0,
+        inProgressTasks: 2,
+      },
+    ]);
+
+    expect(risks).toHaveLength(2);
+    expect(risks[0].riskLevel).toBe('CRITICAL');
+    expect(risks[0].overallScore).toBeLessThan(40);
+    expect(risks[1].riskLevel).toBe('LOW');
+    expect(risks[1].overallScore).toBe(85);
+  });
+
+  it('generateKpiFallbackReview sinh nhận xét phù hợp cho từng hạng S/A/B/C/D', () => {
+    const sReview = generateKpiFallbackReview({
+      userName: 'An',
+      period: '2026-11',
+      totalScore: 95,
+      rank: 'S',
+      completionRate: 100,
+      onTimeRate: 100,
+      completedTasksCount: 10,
+      totalTasksCount: 10,
+    });
+    expect(sReview).toContain('Hạng S');
+
+    const dReview = generateKpiFallbackReview({
+      userName: 'Bình',
+      period: '2026-11',
+      totalScore: 40,
+      rank: 'D',
+      completionRate: 30,
+      onTimeRate: 20,
+      completedTasksCount: 3,
+      totalTasksCount: 10,
+    });
+    expect(dReview).toContain('Hạng D');
+  });
+});

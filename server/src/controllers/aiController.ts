@@ -537,6 +537,29 @@ export const chatWithLiveData = async (req: AuthenticatedRequest, res: Response)
       return;
     }
 
+    // Bảo mật RBAC cho EMPLOYEE: chặn hỏi dữ liệu, lương, KPI của nhân sự khác
+    if (user.role === 'EMPLOYEE') {
+      const qLower = userQuery.toLowerCase();
+      const asksSelfOnly = /\b(của tôi|của mình|tôi|bản thân)\b/.test(qLower);
+      const asksSalaryOrKpi = /\b(lương|thu nhập|bảng lương|payroll|kpi|thưởng p3|phụ cấp)\b/.test(qLower);
+      const asksOthers =
+        /\b(người khác|nhân viên khác|nhân sự khác|đồng nghiệp|toàn công ty|công ty|phòng ban|trưởng phòng|giám đốc|manager|admin)\b/.test(qLower) ||
+        (/\b(của|cho)\s+[a-zà-ỹ]{2,}/i.test(qLower) && !asksSelfOnly);
+
+      if ((asksSalaryOrKpi && !asksSelfOnly) || asksOthers) {
+        res.status(200).json({
+          success: true,
+          query: userQuery,
+          answer:
+            'Theo chính sách phân quyền bảo mật của TaskFlow AI, tài khoản Nhân viên (EMPLOYEE) chỉ được phép tra cứu thông tin công việc và dự án trong phạm vi của chính bạn, không thể truy cập dữ liệu, lương hoặc KPI của nhân sự khác.',
+          stats: null,
+          restricted: true,
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+    }
+
     // 1. Phân quyền và truy vấn toàn bộ dữ liệu dự án thời gian thực mà user có quyền truy cập
     let projectWhere: any = {};
     if (user.role !== 'ADMIN') {
@@ -557,12 +580,14 @@ export const chatWithLiveData = async (req: AuthenticatedRequest, res: Response)
       where: projectWhere,
       include: {
         tasks: {
+          ...(user.role === 'EMPLOYEE' ? { where: { assigneeId: user.id } } : {}),
           include: {
             assignee: { select: { id: true, name: true, email: true } },
           },
           orderBy: [{ dueDate: 'asc' }, { priority: 'desc' }],
         },
         members: {
+          ...(user.role === 'EMPLOYEE' ? { where: { userId: user.id } } : {}),
           include: {
             user: { select: { id: true, name: true, email: true, role: true } },
           },
