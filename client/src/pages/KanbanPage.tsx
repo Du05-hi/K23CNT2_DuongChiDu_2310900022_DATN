@@ -29,8 +29,10 @@ import {
   Flag,
   LayoutGrid,
   CalendarRange,
+  TrendingDown,
 } from 'lucide-react';
 import { GanttChart } from '@/components/GanttChart';
+import { BurndownEvmPanel } from '@/components/BurndownEvmPanel';
 import { useSocket } from '@/hooks/useSocket';
 import taskService, { type Task, type Milestone } from '@/services/taskService';
 import projectService from '@/services/projectService';
@@ -144,8 +146,8 @@ export const KanbanPage: React.FC = () => {
   const [projectDetails, setProjectDetails] = useState<any>(null);
   const [highlightedId, setHighlightedId] = useState<string | null>(highlightTaskId);
 
-  // View Tab State (Kanban | Gantt)
-  const [activeView, setActiveView] = useState<'kanban' | 'gantt'>('kanban');
+  // View Tab State (Kanban | Gantt | Burndown & EVM)
+  const [activeView, setActiveView] = useState<'kanban' | 'gantt' | 'evm'>('kanban');
 
   // Task Risk State (Feature 2: ẩn badge nếu API lỗi, không làm hỏng Kanban)
   const [riskMap, setRiskMap] = useState<Record<string, {
@@ -707,10 +709,26 @@ export const KanbanPage: React.FC = () => {
           <CalendarRange className="w-4 h-4" />
           <span>Gantt</span>
         </button>
+        <button
+          type="button"
+          onClick={() => setActiveView('evm')}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
+            activeView === 'evm'
+              ? 'bg-indigo-600 text-white shadow-sm'
+              : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
+          }`}
+        >
+          <TrendingDown className="w-4 h-4" />
+          <span>Burndown & EVM</span>
+        </button>
       </div>
 
       {activeView === 'gantt' && projectId && (
         <GanttChart projectId={projectId} />
+      )}
+
+      {activeView === 'evm' && projectId && (
+        <BurndownEvmPanel projectId={projectId} canViewEvm={canManageTasks} />
       )}
 
       {activeView === 'kanban' && (
