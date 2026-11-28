@@ -10,6 +10,7 @@ import {
   getMyKpi,
   updateKpiBonus,
   generateAiKpiReview,
+  saveAiKpiFeedback,
   getEnterprisePayroll,
   calculateEnterprisePayrollSimulation,
   confirmEnterprisePayroll,
@@ -27,14 +28,15 @@ const router = express.Router();
 router.use(authenticateToken);
 
 // Danh sách điểm KPI đầy đủ toàn bộ nhân sự (GET /api/kpi & GET /api/kpi/report)
-router.get('/', getKpiList);
-router.get('/report', getKpiList);
+// EMPLOYEE được phép gọi nhưng controller getKpiList bắt buộc lọc where.userId = req.user.id
+router.get('/', authorizeRoles('ADMIN', 'MANAGER', 'EMPLOYEE'), getKpiList);
+router.get('/report', authorizeRoles('ADMIN', 'MANAGER', 'EMPLOYEE'), getKpiList);
 
 // KPI cá nhân của user đang đăng nhập
 router.get('/my-kpi', getMyKpi);
 
-// 1. Xem bảng xếp hạng thi đua
-router.get('/leaderboard', getLeaderboard);
+// 1. Xem bảng xếp hạng thi đua (Mở cho cả ADMIN, MANAGER, EMPLOYEE)
+router.get('/leaderboard', authorizeRoles('ADMIN', 'MANAGER', 'EMPLOYEE'), getLeaderboard);
 
 // 2. Xem Dashboard KPI tổng quan
 router.get('/dashboard', getKpiDashboard);
@@ -43,7 +45,12 @@ router.get('/dashboard', getKpiDashboard);
 router.get('/user/:userId', getUserKpiHistory);
 
 // 3.1. AI Nhận Xét Hiệu Suất Cá Nhân
-router.post('/ai-review', generateAiKpiReview);
+// 3.1. AI Nhận Xét & Gợi Ý Cải Thiện KPI (Chỉ ADMIN & MANAGER)
+router.post('/ai-review', authorizeRoles('ADMIN', 'MANAGER'), generateAiKpiReview);
+router.put('/ai-feedback', authorizeRoles('ADMIN', 'MANAGER'), saveAiKpiFeedback);
+router.patch('/ai-feedback', authorizeRoles('ADMIN', 'MANAGER'), saveAiKpiFeedback);
+router.put('/:userId/ai-feedback', authorizeRoles('ADMIN', 'MANAGER'), saveAiKpiFeedback);
+router.patch('/:userId/ai-feedback', authorizeRoles('ADMIN', 'MANAGER'), saveAiKpiFeedback);
 
 // 4. Tính toán KPI chu kỳ (Chỉ dành cho ADMIN & MANAGER)
 router.post('/calculate', authorizeRoles('ADMIN', 'MANAGER'), calculateKPI);

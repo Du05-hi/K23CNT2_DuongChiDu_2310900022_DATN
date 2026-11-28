@@ -1,18 +1,15 @@
 import { GoogleGenerativeAI, GenerationConfig } from '@google/generative-ai';
 
 const AVAILABLE_MODELS = [
-  'gemini-3.5-flash',
-  'gemini-3.5-flash-lite',
-  'gemini-3.8-flash',
-  'gemini-flash-latest',
-  'gemini-1.5-flash',
+  'gemini-2.5-flash',
   'gemini-2.0-flash',
+  'gemini-flash-latest',
 ] as const;
 
 const getGeminiApiKey = (): string => process.env.GEMINI_API_KEY?.trim() || '';
 
 const getModelForRequest = (
-  preferredModel: string = 'gemini-3.5-flash',
+  preferredModel: string = 'gemini-2.5-flash',
   generationConfig?: GenerationConfig
 ) => {
   const apiKey = getGeminiApiKey();
@@ -21,9 +18,9 @@ const getModelForRequest = (
   }
 
   let modelName = preferredModel;
-  // Tự động nâng cấp các model đã bị Google deprecated (1.5, 2.0, 2.5) sang 3.5-flash
-  if (!modelName || modelName.includes('1.5') || modelName.includes('2.0') || modelName.includes('2.5')) {
-    modelName = 'gemini-3.5-flash';
+  // Tự động nâng cấp các model cũ đã ngừng hỗ trợ (1.5) hoặc không hợp lệ (3.x) sang gemini-2.5-flash
+  if (!modelName || modelName.includes('1.5') || modelName.includes('3.5') || modelName.includes('3.8')) {
+    modelName = 'gemini-2.5-flash';
   }
 
   return new GoogleGenerativeAI(apiKey).getGenerativeModel({
@@ -50,14 +47,16 @@ export async function generateContentWithFallback(
 
   const genAI = new GoogleGenerativeAI(apiKey);
   const preferred =
-    options?.preferredModel && !options.preferredModel.includes('1.5') && !options.preferredModel.includes('2.0')
+    options?.preferredModel &&
+    !options.preferredModel.includes('1.5') &&
+    !options.preferredModel.includes('3.5') &&
+    !options.preferredModel.includes('3.8')
       ? options.preferredModel
-      : 'gemini-3.5-flash';
+      : 'gemini-2.5-flash';
 
   const modelsToTry = [
     preferred,
-    'gemini-3.5-flash-lite',
-    'gemini-3.8-flash',
+    'gemini-2.0-flash',
     'gemini-flash-latest',
   ];
   const uniqueModels = Array.from(new Set(modelsToTry));
@@ -76,7 +75,10 @@ export async function generateContentWithFallback(
       }
     } catch (err: any) {
       lastError = err;
-      console.warn(`[Gemini] Model ${m} gặp sự cố (${err?.message?.slice(0, 80)}), đang thử model dự phòng...`);
+      console.error(`[Gemini] Lỗi khi gọi model ${m}:`, {
+        status: err?.status,
+        message: err?.message || String(err),
+      });
     }
   }
 
@@ -1081,6 +1083,18 @@ ${JSON.stringify(context.tasks, null, 2)}
   }
 }
 
+export interface KpiPerformanceTaskSample {
+  title: string;
+  status: string;
+  priority: string;
+  dueDate?: string | null;
+  completedAt?: string | null;
+  isOnTime?: boolean;
+  estimatedHours?: number | null;
+  actualHours?: number | null;
+  projectName?: string | null;
+}
+
 export interface KpiPerformanceInput {
   userName: string;
   userEmail?: string;
@@ -1097,6 +1111,106 @@ export interface KpiPerformanceInput {
   taskCompletionScore: number;
   onTimeScore: number;
   bonusScore: number;
+  hasTasks?: boolean;
+  overdueTasksCount?: number;
+  inProgressTasksCount?: number;
+  recentTasks?: KpiPerformanceTaskSample[];
+}
+
+export interface KpiAiFeedbackResult {
+  strengths: string;
+  weaknesses: string;
+  actionPlan: string;
+  source: 'gemini' | 'fallback';
+  isFallback?: boolean;
+  modelUsed?: string;
+}
+
+/**
+ * Sinh nhận xét KPI có cấu trúc 3 phần (Điểm mạnh, Hạn chế, Kế hoạch hành động)
+ * khi Gemini API bận hoặc chưa cấu hình GEMINI_API_KEY
+ */
+export function generateKpiStructuredFallback(input: KpiPerformanceInput): KpiAiFeedbackResult {
+  const compRate = input.completionRate ?? 0;
+  const onTimeRate = input.onTimeRate ?? 0;
+  const rawRank = (input.rank || '').toUpperCase().charAt(0);
+  const rank = ['S', 'A', 'B', 'C', 'D'].includes(rawRank)
+    ? rawRank
+    : input.totalScore >= 90
+    ? 'S'
+    : input.totalScore >= 80
+    ? 'A'
+    : input.totalScore >= 65
+    ? 'B'
+    : input.totalScore >= 50
+    ? 'C'
+    : 'D';
+  const totalTasks = input.totalTasksCount ?? 0;
+  const completedTasks = input.completedTasksCount ?? 0;
+  const onTimeTasks = input.onTimeTasksCount ?? 0;
+  const overdueCount = input.overdueTasksCount ?? 0;
+  const bonusScore = input.bonusScore ?? 0;
+  const hasTasks = input.hasTasks ?? totalTasks > 0;
+
+  if (!hasTasks || totalTasks === 0) {
+    return {
+      strengths: `${input.userName} đã hoàn thiện hồ sơ nhân sự trong kỳ ${input.period} và sẵn sàng tiếp nhận phân công công việc thuộc bộ phận ${input.departmentName || 'chuyên môn'}.`,
+      weaknesses: `Trong kỳ ${input.period} hiện chưa ghi nhận công việc (Task) nào được giao hoặc hoàn tất trên hệ thống, dẫn đến điểm KPI chưa phản ánh được năng lực thực thi thực tế (${input.totalScore}/100đ - Hạng ${rank}).`,
+      actionPlan: `1. Quản lý và ${input.userName} thống nhất danh sách đầu việc trọng tâm (OKR/Task) ngay đầu tuần.\n2. Cập nhật đầy đủ deadline, giờ ước tính và trạng thái tiến độ trên Kanban để hệ thống ghi nhận KPI chính xác.\n3. Đặt mục tiêu hoàn thành tối thiểu 85% công việc đúng hạn trong kỳ tiếp theo.`,
+      source: 'fallback',
+      isFallback: true,
+    };
+  }
+
+  if (rank === 'S') {
+    return {
+      strengths: `${input.userName} đạt hiệu suất xuất sắc Hạng ${rank} (${input.totalScore}/100đ) trong kỳ ${input.period}. Hoàn thành ${completedTasks}/${totalTasks} công việc (${compRate}%), đúng hạn ${onTimeTasks}/${completedTasks || 0} công việc (${onTimeRate}%), cùng điểm đánh giá cộng thêm +${bonusScore}/20đ từ Quản lý.`,
+      weaknesses: overdueCount > 0
+        ? `Dù tổng thể rất tốt, vẫn còn ${overdueCount} đầu việc có dấu hiệu quá hạn cần theo sát để giữ vững chuẩn mực 100% đúng tiến độ.`
+        : `Áp lực khối lượng công việc cao có thể tạo nguy cơ quá tải nếu không phân bổ đều; cần tăng cường chuẩn hóa tài liệu và chia sẻ kinh nghiệm cho các thành viên khác.`,
+      actionPlan: `1. Duy trì nhịp độ bàn giao đúng hạn (${onTimeRate}%+) và chủ động review chất lượng đầu ra.\n2. Tham gia kèm cặp (mentoring) hoặc chia sẻ best practices giúp nâng hiệu suất chung của bộ phận ${input.departmentName || 'team'}.\n3. Đảm nhận các đầu việc R&D / dự án trọng điểm có độ ưu tiên cao trong kỳ tới.`,
+      source: 'fallback',
+      isFallback: true,
+    };
+  }
+
+  if (rank === 'A') {
+    return {
+      strengths: `Hiệu suất làm việc ổn định và đáng tin cậy ở mức Tốt (Hạng ${rank} - ${input.totalScore}/100đ). Đã hoàn tất ${completedTasks}/${totalTasks} nhiệm vụ (${compRate}%), bàn giao đúng hạn ${onTimeTasks}/${completedTasks || 0} nhiệm vụ (${onTimeRate}%, đạt ${input.onTimeScore}/40đ).`,
+      weaknesses: `${onTimeRate < 90 ? `Tỷ lệ đúng hạn (${onTimeRate}%) vẫn còn dư địa cải thiện để đạt ngưỡng xuất sắc. ` : ''}${bonusScore < 15 ? `Điểm thưởng định tính (+${bonusScore}/20đ) có thể tối ưu hơn thông qua chủ động phối hợp liên nhóm.` : 'Cần rút ngắn thời gian xử lý các công việc tồn đọng ở khâu Review.'}`,
+      actionPlan: `1. Rà soát các đầu việc còn tồn (${Math.max(0, totalTasks - completedTasks)} task) và ưu tiên dứt điểm sớm trước hạn chót ít nhất 24h.\n2. Áp dụng nguyên tắc chia nhỏ (WBS) đối với các task có thời lượng ước tính lớn.\n3. Đặt mục tiêu nâng tổng điểm KPI kỳ tới lên ≥ 90đ (Hạng S).`,
+      source: 'fallback',
+      isFallback: true,
+    };
+  }
+
+  if (rank === 'B') {
+    return {
+      strengths: `Duy trì tinh thần trách nhiệm và hoàn thành ${completedTasks}/${totalTasks} công việc được giao (${compRate}%), đúng hạn ${onTimeTasks}/${completedTasks || 0} công việc (${onTimeRate}%), đạt Hạng ${rank} (${input.totalScore}/100đ) trong kỳ ${input.period}.`,
+      weaknesses: `Tỷ lệ hoàn thành (${compRate}%) hoặc tỷ lệ đúng hạn (${onTimeRate}%) chưa đồng đều.${overdueCount > 0 ? ` Hiện ghi nhận ${overdueCount} công việc bị trễ tiến độ.` : ''} Dễ phát sinh tình trạng dồn việc vào giai đoạn cuối kỳ.`,
+      actionPlan: `1. Lập kế hoạch xử lý công việc theo tuần (Time-blocking), ưu tiên giải quyết triệt để các task HIGH/URGENT trước.\n2. Báo cáo sớm vướng mắc kỹ thuật hoặc xung đột deadline với Quản lý trước 48h.\n3. Phấn đấu nâng tỷ lệ đúng hạn lên ≥ 85% để bứt phá lên Hạng A trong kỳ tới.`,
+      source: 'fallback',
+      isFallback: true,
+    };
+  }
+
+  if (rank === 'C') {
+    return {
+      strengths: `Đã tiếp nhận và nỗ lực hoàn thành ${completedTasks}/${totalTasks} công việc (${compRate}%), đúng hạn ${onTimeTasks}/${completedTasks || 0} công việc (${onTimeRate}%) trong kỳ ${input.period}, đạt Hạng ${rank} (${input.totalScore}/100đ).`,
+      weaknesses: `Hiệu suất tổng thể mới đạt mức Trung bình (Hạng ${rank} - ${input.totalScore}/100đ). Tỷ lệ hoàn thành (${compRate}%) và đúng hạn (${onTimeRate}%) còn thấp so với kỳ vọng của bộ phận.${overdueCount > 0 ? ` Có ${overdueCount} task quá hạn ảnh hưởng trực tiếp tới điểm đúng hạn.` : ''}`,
+      actionPlan: `1. Tham gia buổi kiểm điểm 1-1 với Quản lý để sắp xếp lại thứ tự ưu tiên công việc đang mở.\n2. Cập nhật tiến độ công việc hằng ngày trên Kanban và log giờ làm việc thực tế đầy đủ.\n3. Tập trung hoàn thành dứt điểm các đầu việc quá hạn trước khi nhận nhiệm vụ mới.`,
+      source: 'fallback',
+      isFallback: true,
+    };
+  }
+
+  return {
+    strengths: `Đã ghi nhận quá trình tham gia thực hiện công việc (${completedTasks}/${totalTasks} task hoàn tất, ${onTimeTasks} đúng hạn) trong kỳ ${input.period}.`,
+    weaknesses: `Kết quả KPI đạt Hạng ${rank} (${input.totalScore}/100đ) ở mức cần cải thiện khẩn trương. Tỷ lệ hoàn thành (${compRate}%) và tỷ lệ đúng hạn (${onTimeRate}%) thấp, gây rủi ro chậm tiến độ chung của dự án.`,
+    actionPlan: `1. Tổ chức họp 1-1 ngay với Trưởng bộ phận để xác định nguyên nhân nghẽn cổ chai (năng lực, công cụ hay phân bổ tải).\n2. Thiết lập checklist công việc rõ ràng theo từng ngày và kiểm tra tiến độ giữa tuần.\n3. Đặt mục tiêu cải thiện điểm KPI lên tối thiểu ≥ 65đ (Hạng B) ở kỳ đánh giá kế tiếp.`,
+    source: 'fallback',
+    isFallback: true,
+  };
 }
 
 /**
@@ -1105,30 +1219,41 @@ export interface KpiPerformanceInput {
 export function generateKpiFallbackReview(input: KpiPerformanceInput): string {
   const compRate = input.completionRate ?? 0;
   const onTimeRate = input.onTimeRate ?? 0;
-  const rank = input.rank || 'B';
+  const rawRank = (input.rank || '').toUpperCase().charAt(0);
+  const rank = ['S', 'A', 'B', 'C', 'D'].includes(rawRank)
+    ? rawRank
+    : input.totalScore >= 90
+    ? 'S'
+    : input.totalScore >= 80
+    ? 'A'
+    : input.totalScore >= 65
+    ? 'B'
+    : input.totalScore >= 50
+    ? 'C'
+    : 'D';
   const totalTasks = input.totalTasksCount || input.completedTasksCount || 1;
 
-  if (rank === 'S' || input.totalScore >= 90) {
-    return `🌟 Điểm sáng nổi bật: Hiệu suất làm việc vượt bậc với tỷ lệ hoàn thành ${compRate}% và đúng hạn ${onTimeRate}%, xuất sắc đạt Hạng S (${input.totalScore} điểm).
+  if (rank === 'S') {
+    return `🌟 Điểm sáng nổi bật: Hiệu suất làm việc vượt bậc với tỷ lệ hoàn thành ${compRate}% và đúng hạn ${onTimeRate}%, xuất sắc đạt Hạng ${rank} (${input.totalScore} điểm).
 ⚡ Điểm cần cải thiện: Tiếp tục phát huy thế mạnh chuyên môn, chủ động chia sẻ kinh nghiệm và hỗ trợ các thành viên trong nhóm xử lý các đầu việc phức tạp.
 🚀 Lộ trình phát triển: Định hướng đảm nhận vai trò Trưởng nhóm chuyên môn (Team Lead) hoặc dẫn dắt các sáng kiến dự án trọng điểm tiếp theo.`;
   }
-  if (rank === 'A' || input.totalScore >= 80) {
-    return `🌟 Điểm sáng nổi bật: Năng suất công việc rất tốt, hoàn tất ${input.completedTasksCount}/${totalTasks} nhiệm vụ (${compRate}%), đảm bảo tiến độ bàn giao (${onTimeRate}% đúng hạn).
+  if (rank === 'A') {
+    return `🌟 Điểm sáng nổi bật: Năng suất công việc rất tốt (Hạng ${rank} - ${input.totalScore}đ), hoàn tất ${input.completedTasksCount}/${totalTasks} nhiệm vụ (${compRate}%), đảm bảo tiến độ bàn giao (${onTimeRate}% đúng hạn).
 ⚡ Điểm cần cải thiện: Tối ưu hóa khâu xử lý công việc phát sinh và tích cực phối hợp liên bộ phận để duy trì mức điểm thưởng tối đa.
 🚀 Lộ trình phát triển: Sẵn sàng bứt phá lên Hạng S trong kỳ tới thông qua việc rút ngắn thời gian hoàn thành và nâng cao chất lượng bàn giao.`;
   }
-  if (rank === 'B' || input.totalScore >= 65) {
-    return `🌟 Điểm sáng nổi bật: Duy trì tiến độ công việc ổn định (${input.completedTasksCount} nhiệm vụ hoàn tất), tinh thần trách nhiệm với dự án tốt.
+  if (rank === 'B') {
+    return `🌟 Điểm sáng nổi bật: Duy trì tiến độ công việc ổn định (${input.completedTasksCount} nhiệm vụ hoàn tất, đạt Hạng ${rank} - ${input.totalScore}đ), tinh thần trách nhiệm với dự án tốt.
 ⚡ Điểm cần cải thiện: Cần nâng cao tỷ lệ hoàn thành đúng hạn (${onTimeRate}%) và tránh tình trạng dồn ứ công việc vào các ngày sát hạn chót.
 🚀 Lộ trình phát triển: Áp dụng phương pháp phân bổ thời gian (Time-blocking) và phối hợp sớm với quản lý để nâng hạng lên Rank A.`;
   }
-  if (rank === 'C' || input.totalScore >= 50) {
-    return `🌟 Điểm sáng nổi bật: Đã nỗ lực hoàn thành các nhiệm vụ cơ bản (${input.completedTasksCount} task) được giao trong kỳ đánh giá.
+  if (rank === 'C') {
+    return `🌟 Điểm sáng nổi bật: Đã nỗ lực hoàn thành các nhiệm vụ cơ bản (${input.completedTasksCount} task, đạt Hạng ${rank} - ${input.totalScore}đ) được giao trong kỳ đánh giá.
 ⚡ Điểm cần cải thiện: Tỷ lệ hoàn thành (${compRate}%) và đúng hạn (${onTimeRate}%) còn thấp so với yêu cầu; cần tập trung giải quyết các việc ưu tiên cao.
 🚀 Lộ trình phát triển: Cần lập kế hoạch công việc tuần chi tiết, chủ động trao đổi khi gặp vướng mắc kỹ thuật để cải thiện hiệu suất.`;
   }
-  return `🌟 Điểm sáng nổi bật: Đã tiếp nhận và bắt đầu thực hiện các đầu việc được giao trong kỳ.
+  return `🌟 Điểm sáng nổi bật: Đã tiếp nhận và bắt đầu thực hiện các đầu việc được giao trong kỳ (Hạng ${rank} - ${input.totalScore}đ).
 ⚡ Điểm cần cải thiện: Tỷ lệ hoàn thành và đúng hạn (${onTimeRate}%) cần cải thiện khẩn trương; tránh để nhiệm vụ bị trễ hạn kéo dài ảnh hưởng dự án.
 🚀 Lộ trình phát triển: Tham gia buổi kèm cặp 1-1 với Quản lý dự án để rà soát quy trình làm việc và thiết lập lại mục tiêu rõ ràng hơn.`;
 }
@@ -1949,9 +2074,128 @@ TRẢ VỀ DUY NHẤT 1 ĐỐI TƯỢNG JSON THUẦN TÚY THEO CẤU TRÚC:
   }
 }
 
+function normalizeFeedbackField(val: unknown): string {
+  if (typeof val === 'string') return val.trim();
+  if (Array.isArray(val)) {
+    return val
+      .map((item) => String(item || '').trim())
+      .filter(Boolean)
+      .map((item) => (item.startsWith('-') || /^\d+\./.test(item) ? item : `- ${item}`))
+      .join('\n');
+  }
+  return '';
+}
+
+function parseStructuredKpiJson(rawText: string): { strengths: string; weaknesses: string; actionPlan: string } | null {
+  let cleaned = (rawText || '')
+    .replace(/```json/gi, '')
+    .replace(/```/g, '')
+    .trim();
+
+  const firstBrace = cleaned.indexOf('{');
+  const lastBrace = cleaned.lastIndexOf('}');
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    cleaned = cleaned.slice(firstBrace, lastBrace + 1);
+  }
+
+  const parsed = JSON.parse(cleaned) as Record<string, unknown>;
+  const strengths = normalizeFeedbackField(parsed.strengths);
+  const weaknesses = normalizeFeedbackField(parsed.weaknesses);
+  const actionPlan = normalizeFeedbackField(parsed.actionPlan);
+
+  if (!strengths || !weaknesses || !actionPlan) {
+    return null;
+  }
+
+  return { strengths, weaknesses, actionPlan };
+}
+
+/**
+ * Phân tích chỉ số KPI và công việc thực tế bằng Gemini AI -> trả về cấu trúc 3 phần:
+ * Điểm mạnh (strengths), Hạn chế (weaknesses), Kế hoạch hành động (actionPlan)
+ */
+export async function generateKpiStructuredFeedback(
+  input: KpiPerformanceInput
+): Promise<KpiAiFeedbackResult> {
+  const apiKey = getGeminiApiKey();
+  if (!apiKey) {
+    console.error('[Gemini][generateKpiStructuredFeedback] Thiếu GEMINI_API_KEY trong server/.env, dùng Smart Fallback.');
+    return generateKpiStructuredFallback(input);
+  }
+
+  try {
+    const taskSampleText =
+      Array.isArray(input.recentTasks) && input.recentTasks.length > 0
+        ? JSON.stringify(input.recentTasks.slice(0, 15), null, 2)
+        : 'Không có danh sách task chi tiết trong kỳ.';
+
+    const prompt = `
+Bạn là Giám đốc Nhân sự (HRBP) kiêm Cố vấn Quản trị Hiệu suất cấp cao tại doanh nghiệp công nghệ TaskFlow AI.
+Hãy phân tích bộ chỉ số KPI và dữ liệu công việc thực tế của nhân sự sau đây để đưa ra bản đánh giá chuyên nghiệp, khách quan, mang tính xây dựng và định hướng hành động cụ thể bằng tiếng Việt.
+
+THÔNG TIN NHÂN SỰ & CHỈ SỐ KPI:
+- Họ tên: ${input.userName}
+- Email: ${input.userEmail || 'Chưa cập nhật'}
+- Bộ phận: ${input.departmentName || 'Chưa phân bổ'}
+- Vai trò: ${input.role || 'Nhân viên'}
+- Kỳ đánh giá: ${input.period}
+- Tổng điểm KPI: ${input.totalScore}/100 điểm
+- Xếp loại: Hạng ${input.rank}
+- Công việc hoàn thành: ${input.completedTasksCount}/${input.totalTasksCount} task (Tỷ lệ: ${input.completionRate}%, Điểm đạt: ${input.taskCompletionScore}/40đ)
+- Công việc đúng hạn: ${input.onTimeTasksCount}/${input.completedTasksCount || 0} task hoàn thành (Tỷ lệ: ${input.onTimeRate}%, Điểm đạt: ${input.onTimeScore}/40đ)
+- Điểm thưởng định tính Manager: +${input.bonusScore}/20đ
+- Số task quá hạn chưa xong: ${input.overdueTasksCount ?? 0}
+- Số task đang thực hiện: ${input.inProgressTasksCount ?? 0}
+
+DANH SÁCH CÔNG VIỆC TIÊU BIỂU TRONG KỲ:
+${taskSampleText}
+
+YÊU CẦU ĐẦU RA BẮT BUỘC:
+Trả về DUY NHẤT một đối tượng JSON thuần túy (không kèm giải thích ngoài JSON) theo đúng 3 trường sau:
+{
+  "strengths": "Đoạn nhận xét súc tích (2-4 câu) nêu bật các điểm mạnh dựa trực tiếp trên số liệu KPI và công việc thực tế.",
+  "weaknesses": "Đoạn nhận xét thẳng thắn, xây dựng (2-3 câu) chỉ ra các hạn chế, điểm nghẽn hoặc rủi ro cần khắc phục (nếu điểm cao thì gợi ý điểm tối ưu như mentoring/chia sẻ tải).",
+  "actionPlan": "Kế hoạch hành động cụ thể gồm 2-3 gạch đầu dòng hoặc bước đánh số (1., 2., 3.) có mục tiêu đo lường được cho kỳ tiếp theo."
+}
+
+Lưu ý: Không bịa đặt số liệu hoặc tên task không có trong dữ liệu đầu vào. Văn phong tiếng Việt chuẩn mực doanh nghiệp.
+`;
+
+    const { text, modelUsed } = await generateContentWithFallback(prompt, {
+      preferredModel: 'gemini-2.5-flash',
+      generationConfig: {
+        temperature: 0.3,
+        maxOutputTokens: 1000,
+        responseMimeType: 'application/json',
+      },
+    });
+
+    const structured = parseStructuredKpiJson(text);
+    if (!structured) {
+      console.error('[Gemini][generateKpiStructuredFeedback] JSON trả về không đủ 3 trường, dùng Smart Fallback. Raw text:', text);
+      return generateKpiStructuredFallback(input);
+    }
+
+    return {
+      ...structured,
+      source: 'gemini',
+      isFallback: false,
+      modelUsed,
+    };
+  } catch (error: any) {
+    console.error('[Gemini][generateKpiStructuredFeedback] Lỗi gọi Gemini API, dùng Smart Fallback:', {
+      status: error?.status,
+      message: error?.message || String(error),
+      stack: error?.stack,
+    });
+    return generateKpiStructuredFallback(input);
+  }
+}
+
 export async function generateKpiPerformanceReview(input: KpiPerformanceInput): Promise<string> {
   const apiKey = getGeminiApiKey();
   if (!apiKey) {
+    console.error('[Gemini][generateKpiPerformanceReview] Thiếu GEMINI_API_KEY trong server/.env, dùng Smart Fallback.');
     return generateKpiFallbackReview(input);
   }
 
@@ -1981,7 +2225,7 @@ Viết bản nhận xét ngắn gọn, đúng 3-4 dòng / đoạn súc tích g�
 Văn phong chuẩn mực HR, tích cực, mang tính khích lệ và định hướng hành động. Không chào hỏi dư thừa ngoài 3 phần trên.
 `;
 
-    const model = getModelForRequest('gemini-1.5-flash', {
+    const model = getModelForRequest('gemini-2.5-flash', {
       temperature: 0.3,
       maxOutputTokens: 600,
     });
@@ -1993,7 +2237,10 @@ Văn phong chuẩn mực HR, tích cực, mang tính khích lệ và định hư
     }
     return text.trim();
   } catch (error: any) {
-    console.warn('[Gemini][generateKpiPerformanceReview] Lỗi gọi Gemini API, sử dụng Smart Fallback:', error?.message);
+    console.error('[Gemini][generateKpiPerformanceReview] Lỗi gọi Gemini API, sử dụng Smart Fallback:', {
+      status: error?.status,
+      message: error?.message || String(error),
+    });
     return generateKpiFallbackReview(input);
   }
 }

@@ -4,7 +4,67 @@ import { prisma } from '../config/prisma';
 import { AuthenticatedRequest } from '../middlewares/authMiddleware';
 import { logActivity } from '../services/activityLogService';
 import { createNotification, sendRealtimeNotification } from '../services/notificationService';
-import { generateKpiPerformanceReview } from '../services/geminiService';
+import { generateKpiStructuredFeedback } from '../services/geminiService';
+
+export type KpiAiFeedback = {
+  strengths: string;
+  weaknesses: string;
+  actionPlan: string;
+  updatedAt?: string;
+  updatedBy?: string;
+  updatedById?: string;
+};
+
+export function parseKpiDetails(raw: unknown): Record<string, any> {
+  if (!raw) return {};
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  if (typeof raw === 'object' && !Array.isArray(raw)) {
+    return { ...(raw as Record<string, any>) };
+  }
+  return {};
+}
+
+export function extractAiFeedback(rawDetails: unknown): KpiAiFeedback | null {
+  const details = parseKpiDetails(rawDetails);
+  const fb = details.aiFeedback;
+  if (!fb || typeof fb !== 'object' || Array.isArray(fb)) return null;
+
+  const strengths = typeof fb.strengths === 'string' ? fb.strengths.trim() : '';
+  const weaknesses = typeof fb.weaknesses === 'string' ? fb.weaknesses.trim() : '';
+  const actionPlan = typeof fb.actionPlan === 'string' ? fb.actionPlan.trim() : '';
+
+  if (!strengths && !weaknesses && !actionPlan) return null;
+
+  return {
+    strengths,
+    weaknesses,
+    actionPlan,
+    ...(typeof fb.updatedAt === 'string' ? { updatedAt: fb.updatedAt } : {}),
+    ...(typeof fb.updatedBy === 'string' ? { updatedBy: fb.updatedBy } : {}),
+    ...(typeof fb.updatedById === 'string' ? { updatedById: fb.updatedById } : {}),
+  };
+}
+
+function sanitizeDetailsForViewer(
+  rawDetails: unknown,
+  targetUserId: string,
+  viewer?: { id: string; role: string }
+): any {
+  if (rawDetails == null) return rawDetails;
+  const details = parseKpiDetails(rawDetails);
+  if (viewer?.role === 'EMPLOYEE' && viewer.id !== targetUserId && 'aiFeedback' in details) {
+    const { aiFeedback: _removed, ...rest } = details;
+    return rest;
+  }
+  return rawDetails;
+}
 
 /**
  * 0. Lấy KPI cá nhân của user đang đăng nhập
@@ -113,6 +173,7 @@ export const getMyKpi = async (req: AuthenticatedRequest, res: Response): Promis
         user,
         currentPeriod,
         currentKpi,
+        aiFeedback: extractAiFeedback(currentKpi?.details),
         kpiHistory,
         teamStats: {
           teamAvg,
@@ -258,10 +319,11 @@ export async function getScopedUsers(
  * Công thức chuẩn: Hoàn thành task (40%) + Đúng hạn (40%) + Điểm thưởng Manager (20%)
  */
 export async function computeAndPersistKpiForUsers(
-  users: Array<{ id: string; name: string; avatar?: string | null; email: string; role: string; department?: { id: string; name: string } | null }>,
+  users: Array<{ id: string; name: string; avatar?: string | null; email: string; role: string; departmentId?: string | null; department?: { id: string; name: string } | null }>,
   period: string,
   startDate: Date,
-  endDate: Date
+  endDate: Date,
+  viewer?: { id: string; role: string }
 ) {
   const userIds = users.map((u) => u.id);
   if (userIds.length === 0) return [];
@@ -342,7 +404,7 @@ export async function computeAndPersistKpiForUsers(
 
       // 3. Điểm định tính Manager (Trọng số 20%): Mặc định lấy điểm đã chấm hoặc giá trị fallback hợp lệ
       const existingKpi = existingKpiMap.get(user.id);
-      const existingDetails = (existingKpi?.details as any) || {};
+      const existingDetails = parseKpiDetails(existingKpi?.details);
       let bonusScore = 0;
 
       if (!hasTasks) {
@@ -423,6 +485,11 @@ export async function computeAndPersistKpiForUsers(
 
       return {
         id: savedKpi.id,
+        departmentId: user.departmentId || user.department?.id || null,
+        aiFeedback:
+          viewer?.role === 'EMPLOYEE' && viewer.id !== user.id
+            ? null
+            : extractAiFeedback(savedKpi.details),
         userId: user.id,
         userName: user.name,
         userAvatar: user.avatar,
@@ -481,7 +548,7 @@ export const calculateKPI = async (req: AuthenticatedRequest, res: Response): Pr
     const departmentFilter = typeof req.body?.departmentId === 'string' ? req.body.departmentId : undefined;
 
     const users = await getScopedUsers(req.user, departmentFilter);
-    const calculatedResults = await computeAndPersistKpiForUsers(users, period, startDate, endDate);
+    const calculatedResults = await computeAndPersistKpiForUsers(users, period, startDate, endDate, req.user);
 
     if (adminId) {
       await logActivity({
@@ -574,7 +641,10 @@ export const getKpiDashboard = async (req: AuthenticatedRequest, res: Response):
       D: kpiLogs.filter((k) => k.rank.startsWith('D')).length,
     };
 
-    const topPerformers = kpiLogs.slice(0, 5);
+    const topPerformers = kpiLogs.slice(0, 5).map((item) => ({
+      ...item,
+      details: sanitizeDetailsForViewer(item.details, item.userId, user),
+    }));
 
     // Xu hướng 6 tháng gần nhất
     const trendLogs = await prisma.kpiLog.findMany({
@@ -640,23 +710,36 @@ export const getKpiList = async (req: AuthenticatedRequest, res: Response): Prom
     const period = normalizedPeriod;
     const departmentId = typeof req.query.departmentId === 'string' ? req.query.departmentId : undefined;
 
-    // Lấy toàn bộ danh sách nhân sự trong phạm vi
-    const users = await getScopedUsers(user, departmentId);
+    // Phân quyền chặt chẽ:
+    // - EMPLOYEE: bắt buộc ép điều kiện truy vấn Prisma where.userId = req.user.id (tuyệt đối không lộ điểm người khác)
+    // - ADMIN / MANAGER: giữ nguyên logic lấy danh sách KPI toàn công ty / phòng ban
+    const isEmployee = user.role === 'EMPLOYEE';
+    const users = isEmployee
+      ? await prisma.user.findMany({
+          where: { id: user.id, isActive: true },
+          include: { department: true },
+        })
+      : await getScopedUsers(user, departmentId);
     const userIds = users.map((u) => u.id);
 
     // Lấy các bản ghi KpiLog đã tính toán trong DB
-    const existingKpis = userIds.length > 0
+    const existingKpis = (isEmployee || userIds.length > 0)
       ? await prisma.kpiLog.findMany({
-          where: {
-            userId: { in: userIds },
-            period,
-          },
+          where: isEmployee
+            ? {
+                userId: user.id,
+                period,
+              }
+            : {
+                userId: { in: userIds },
+                period,
+              },
         })
       : [];
 
     // Nếu DB chưa có bản ghi hoặc thiếu nhân viên: Tự động kích hoạt tính toán nhanh và lưu vào Prisma DB!
     if (existingKpis.length < users.length) {
-      const calculatedResults = await computeAndPersistKpiForUsers(users, period, startDate, endDate);
+      const calculatedResults = await computeAndPersistKpiForUsers(users, period, startDate, endDate, req.user);
       res.status(200).json({
         success: true,
         message: 'Lấy danh sách đánh giá KPI thành công',
@@ -673,7 +756,7 @@ export const getKpiList = async (req: AuthenticatedRequest, res: Response): Prom
 
     const data = users.map((u) => {
       const existing = existingKpiMap.get(u.id)!;
-      const details = (existing.details as any) || {};
+      const details = parseKpiDetails(existing.details);
       const completedTasksCount = existing.tasksCompleted ?? Number(details.completedTasksCount) ?? 0;
       const totalTasksCount = Number(details.totalTasksCount) || completedTasksCount;
       const completionRate = typeof details.completionRate === 'number'
@@ -705,6 +788,11 @@ export const getKpiList = async (req: AuthenticatedRequest, res: Response): Prom
 
       return {
         id: existing.id,
+        departmentId: u.departmentId || u.department?.id || null,
+        aiFeedback:
+          user.role === 'EMPLOYEE' && u.id !== user.id
+            ? null
+            : extractAiFeedback(details),
         userId: u.id,
         userName: u.name,
         userAvatar: u.avatar,
@@ -795,7 +883,7 @@ export const updateKpiBonus = async (req: AuthenticatedRequest, res: Response): 
       where: { userId_period: { userId: targetUserId, period: normalizedPeriod } },
     });
 
-    const details = (existingLog?.details as any) || {};
+    const details = parseKpiDetails(existingLog?.details);
     const taskCompletionScore = Number(details.taskCompletionScore) || 0;
     const onTimeScore = Number(details.onTimeScore) || 0;
     const completedTasksCount = existingLog?.tasksCompleted ?? Number(details.completedTasksCount) ?? 0;
@@ -849,6 +937,8 @@ export const updateKpiBonus = async (req: AuthenticatedRequest, res: Response): 
       message: `Đã cập nhật điểm thưởng Manager cho ${user.name}: +${parsedBonus}đ (Tổng: ${totalScore}đ - Hạng ${rank})`,
       data: {
         id: updated.id,
+        departmentId: user.departmentId || user.department?.id || null,
+        aiFeedback: extractAiFeedback(updated.details),
         userId: user.id,
         userName: user.name,
         userAvatar: user.avatar,
@@ -896,6 +986,11 @@ export const getUserKpiHistory = async (req: AuthenticatedRequest, res: Response
       return;
     }
 
+    if (req.user?.role === 'MANAGER' && req.user.departmentId && user.departmentId !== req.user.departmentId) {
+      res.status(403).json({ success: false, message: 'Bạn chỉ có quyền xem lịch sử KPI nhân sự cùng phòng ban.' });
+      return;
+    }
+
     const history = await prisma.kpiLog.findMany({
       where: { userId },
       orderBy: { period: 'desc' },
@@ -905,7 +1000,10 @@ export const getUserKpiHistory = async (req: AuthenticatedRequest, res: Response
       success: true,
       data: {
         user,
-        history,
+        history: history.map((item) => ({
+          ...item,
+          aiFeedback: extractAiFeedback(item.details),
+        })),
       },
     });
   } catch (error: any) {
@@ -928,12 +1026,8 @@ export const getLeaderboard = async (req: AuthenticatedRequest, res: Response): 
       res.status(401).json({ success: false, message: 'Chưa xác thực người dùng.' });
       return;
     }
-    const { period } = req.query;
-
-    const targetPeriod =
-      typeof period === 'string'
-        ? period
-        : `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
+    const { normalizedPeriod } = parsePeriodRange(req.query.period);
+    const targetPeriod = normalizedPeriod;
 
     const scopedUsers = await getScopedUsers(user);
     const scopedUserIds = scopedUsers.map((u) => u.id);
@@ -958,10 +1052,30 @@ export const getLeaderboard = async (req: AuthenticatedRequest, res: Response): 
       orderBy: [{ totalScore: 'desc' }, { tasksCompleted: 'desc' }],
     });
 
-    const rankedList = leaderboard.map((item, index) => ({
-      position: index + 1,
-      ...item,
-    }));
+    const rankedList = leaderboard.map((item, index) => {
+      const details = parseKpiDetails(item.details);
+      const completedTasksCount = item.tasksCompleted ?? Number(details.completedTasksCount) ?? 0;
+      const totalTasksCount = Number(details.totalTasksCount) || completedTasksCount;
+      const completionRate = typeof details.completionRate === 'number'
+        ? details.completionRate
+        : totalTasksCount > 0
+        ? Math.round((completedTasksCount / totalTasksCount) * 100 * 10) / 10
+        : 0;
+      const rank = item.rank && item.rank.length === 1 ? item.rank : determineKpiRank(item.totalScore);
+
+      return {
+        position: index + 1,
+        ...item,
+        rank,
+        userName: item.user?.name || 'Nhân sự',
+        userAvatar: item.user?.avatar || null,
+        departmentName: item.user?.department?.name || 'Chưa phân bổ',
+        completedTasksCount,
+        totalTasksCount,
+        completionRate,
+        details: sanitizeDetailsForViewer(item.details, item.userId, user),
+      };
+    });
 
     res.status(200).json({
       success: true,
@@ -1223,7 +1337,17 @@ export const exportKpiExcel = async (req: AuthenticatedRequest, res: Response): 
  */
 export const generateAiKpiReview = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
-    const { userId, period: requestedPeriod } = req.body;
+    if (!req.user || (req.user.role !== 'ADMIN' && req.user.role !== 'MANAGER')) {
+      res.status(403).json({
+        success: false,
+        message: 'Bạn không có quyền sử dụng AI phân tích nhận xét KPI.',
+      });
+      return;
+    }
+
+    const rawBody = req.body || {};
+    const userId = (rawBody.userId || req.params?.userId || '').toString().trim();
+    const requestedPeriod = rawBody.period;
     if (!userId) {
       res.status(400).json({ success: false, message: 'Vui lòng cung cấp userId cần nhận xét.' });
       return;
@@ -1244,6 +1368,16 @@ export const generateAiKpiReview = async (req: AuthenticatedRequest, res: Respon
     }
 
     // Lấy KPI hiện tại của user trong kỳ này
+    // RBAC: MANAGER chỉ được phân tích KPI cho nhân sự thuộc cùng phòng ban
+    if (req.user.role === 'MANAGER' && req.user.departmentId && targetUser.departmentId !== req.user.departmentId) {
+      res.status(403).json({
+        success: false,
+        message: 'Bạn chỉ có quyền phân tích AI cho nhân sự thuộc cùng phòng ban với mình.',
+      });
+      return;
+    }
+
+    // Lấy KPI hiện tại của user trong kỳ này
     let kpiLog = await prisma.kpiLog.findFirst({
       where: { userId, period },
     });
@@ -1256,7 +1390,7 @@ export const generateAiKpiReview = async (req: AuthenticatedRequest, res: Respon
       });
     }
 
-    const details = (kpiLog?.details as any) || {};
+    const details = parseKpiDetails(kpiLog?.details);
     const completedTasksCount = kpiLog?.tasksCompleted ?? Number(details.completedTasksCount) ?? 0;
     const totalTasksCount = Number(details.totalTasksCount) || completedTasksCount;
     const completionRate = typeof details.completionRate === 'number'
@@ -1284,11 +1418,63 @@ export const generateAiKpiReview = async (req: AuthenticatedRequest, res: Respon
     const totalScore = kpiLog?.totalScore ?? 0;
     const rank = kpiLog?.rank && kpiLog.rank.length === 1 ? kpiLog.rank : determineKpiRank(totalScore);
 
-    const reviewText = await generateKpiPerformanceReview({
+    // Lấy dữ liệu công việc thực tế trong kỳ để AI phân tích chính xác
+    const userTasksInPeriod = await prisma.task.findMany({
+      where: {
+        assigneeId: targetUser.id,
+        OR: [
+          { completedAt: { gte: startDate, lte: endDate } },
+          { updatedAt: { gte: startDate, lte: endDate } },
+          { dueDate: { gte: startDate, lte: endDate } },
+          { createdAt: { gte: startDate, lte: endDate } },
+          {
+            status: { not: 'DONE' },
+            createdAt: { lte: endDate },
+          },
+        ],
+      },
+      include: {
+        project: { select: { name: true } },
+      },
+      orderBy: { updatedAt: 'desc' },
+      take: 20,
+    });
+
+    const now = new Date();
+    const hasTasks = typeof details.hasTasks === 'boolean'
+      ? details.hasTasks
+      : totalTasksCount > 0 || userTasksInPeriod.length > 0;
+    const overdueTasksCount = userTasksInPeriod.filter(
+      (t) => t.status !== 'DONE' && t.dueDate && new Date(t.dueDate) < now
+    ).length;
+    const inProgressTasksCount = userTasksInPeriod.filter(
+      (t) => t.status === 'IN_PROGRESS' || t.status === 'REVIEW'
+    ).length;
+    const recentTasks = userTasksInPeriod.map((t) => {
+      const compDate = t.completedAt ? new Date(t.completedAt) : new Date(t.updatedAt);
+      const isOnTime = t.status === 'DONE' ? !t.dueDate || compDate <= new Date(t.dueDate) : undefined;
+      return {
+        title: t.title,
+        status: t.status,
+        priority: t.priority,
+        dueDate: t.dueDate ? new Date(t.dueDate).toISOString().slice(0, 10) : null,
+        completedAt: t.completedAt ? new Date(t.completedAt).toISOString().slice(0, 10) : null,
+        isOnTime,
+        estimatedHours: t.estimatedHours,
+        actualHours: t.actualHours,
+        projectName: t.project?.name || null,
+      };
+    });
+
+    const structuredFeedback = await generateKpiStructuredFeedback({
       userName: targetUser.name,
       userEmail: targetUser.email,
       departmentName: targetUser.department?.name || 'Chưa phân bổ',
       role: targetUser.role,
+      hasTasks,
+      overdueTasksCount,
+      inProgressTasksCount,
+      recentTasks,
       period,
       totalScore,
       rank,
@@ -1304,14 +1490,23 @@ export const generateAiKpiReview = async (req: AuthenticatedRequest, res: Respon
 
     res.status(200).json({
       success: true,
-      message: 'Tạo nhận xét hiệu suất AI thành công.',
+      message:
+        structuredFeedback.source === 'gemini'
+          ? 'Đã phân tích KPI và tạo nhận xét bằng Gemini AI.'
+          : 'Đã tạo nhận xét gợi ý thông minh dựa trên dữ liệu KPI thực tế.',
       data: {
         userId,
         userName: targetUser.name,
         period,
         rank,
         totalScore,
-        review: reviewText,
+        strengths: structuredFeedback.strengths,
+        weaknesses: structuredFeedback.weaknesses,
+        actionPlan: structuredFeedback.actionPlan,
+        source: structuredFeedback.source,
+        isFallback: Boolean(structuredFeedback.isFallback ?? structuredFeedback.source !== 'gemini'),
+        modelUsed: structuredFeedback.modelUsed || null,
+        review: `🌟 Điểm mạnh nổi bật:\n${structuredFeedback.strengths}\n\n⚡ Hạn chế cần khắc phục:\n${structuredFeedback.weaknesses}\n\n🚀 Kế hoạch hành động:\n${structuredFeedback.actionPlan}`,
       },
     });
   } catch (error: any) {
@@ -1327,6 +1522,177 @@ export const generateAiKpiReview = async (req: AuthenticatedRequest, res: Respon
 // =========================================================================
 // PHÂN HỆ QUẢN TRỊ ĐỊNH MỨC GIỜ CÔNG, LƯƠNG 3P & QUY TRÌNH DUYỆT KPI 7 BƯỚC
 // =========================================================================
+
+/**
+ * 6.1. Lưu Nhận Xét AI & Kế Hoạch Cải Thiện KPI vào trường details (JSON) của bảng kpilog
+ * PUT / PATCH /api/kpi/ai-feedback hoặc /api/kpi/:userId/ai-feedback
+ * RBAC: Chỉ ADMIN & MANAGER (MANAGER chỉ được lưu cho nhân sự cùng phòng ban)
+ */
+export const saveAiKpiFeedback = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  try {
+    if (!req.user) {
+      res.status(401).json({ success: false, message: 'Chưa xác thực người dùng.' });
+      return;
+    }
+
+    if (req.user.role !== 'ADMIN' && req.user.role !== 'MANAGER') {
+      res.status(403).json({
+        success: false,
+        message: 'Chỉ Quản trị viên (ADMIN) hoặc Quản lý (MANAGER) mới được phép chỉnh sửa và lưu nhận xét KPI.',
+      });
+      return;
+    }
+
+    const rawBody = req.body || {};
+    const targetUserId = (req.params?.userId || rawBody.userId || '').toString().trim();
+    if (!targetUserId) {
+      res.status(400).json({ success: false, message: 'Vui lòng cung cấp userId của nhân sự.' });
+      return;
+    }
+
+    const sourceObj =
+      rawBody.aiFeedback && typeof rawBody.aiFeedback === 'object' && !Array.isArray(rawBody.aiFeedback)
+        ? rawBody.aiFeedback
+        : rawBody;
+
+    const strengths = typeof sourceObj.strengths === 'string' ? sourceObj.strengths.trim() : '';
+    const weaknesses = typeof sourceObj.weaknesses === 'string' ? sourceObj.weaknesses.trim() : '';
+    const actionPlan = typeof sourceObj.actionPlan === 'string' ? sourceObj.actionPlan.trim() : '';
+
+    if (!strengths || !weaknesses || !actionPlan) {
+      res.status(400).json({
+        success: false,
+        message: 'Vui lòng nhập đầy đủ 3 nội dung: Điểm mạnh (Strengths), Hạn chế (Weaknesses) và Kế hoạch hành động (Action Plan).',
+      });
+      return;
+    }
+
+    if (strengths.length > 5000 || weaknesses.length > 5000 || actionPlan.length > 5000) {
+      res.status(400).json({
+        success: false,
+        message: 'Nội dung mỗi mục nhận xét không được vượt quá 5000 ký tự.',
+      });
+      return;
+    }
+
+    const { startDate, endDate, normalizedPeriod } = parsePeriodRange(rawBody.period);
+
+    const targetUser = await prisma.user.findUnique({
+      where: { id: targetUserId },
+      include: { department: true },
+    });
+
+    if (!targetUser) {
+      res.status(404).json({ success: false, message: 'Không tìm thấy thông tin nhân sự.' });
+      return;
+    }
+
+    // RBAC: MANAGER chỉ được lưu nhận xét cho nhân sự cùng phòng ban
+    if (req.user.role === 'MANAGER' && req.user.departmentId && targetUser.departmentId !== req.user.departmentId) {
+      res.status(403).json({
+        success: false,
+        message: 'Bạn chỉ có quyền lưu nhận xét KPI cho nhân sự thuộc cùng phòng ban với mình.',
+      });
+      return;
+    }
+
+    let kpiLog = await prisma.kpiLog.findUnique({
+      where: {
+        userId_period: {
+          userId: targetUser.id,
+          period: normalizedPeriod,
+        },
+      },
+    });
+
+    if (!kpiLog) {
+      await computeAndPersistKpiForUsers([targetUser], normalizedPeriod, startDate, endDate);
+      kpiLog = await prisma.kpiLog.findUnique({
+        where: {
+          userId_period: {
+            userId: targetUser.id,
+            period: normalizedPeriod,
+          },
+        },
+      });
+    }
+
+    if (!kpiLog) {
+      res.status(500).json({ success: false, message: 'Không thể khởi tạo bản ghi KPI để lưu nhận xét.' });
+      return;
+    }
+
+    const existingDetails = parseKpiDetails(kpiLog.details);
+    const aiFeedbackPayload: KpiAiFeedback = {
+      strengths,
+      weaknesses,
+      actionPlan,
+      updatedAt: new Date().toISOString(),
+      updatedBy: req.user.name || req.user.email || 'Quản lý',
+      updatedById: req.user.id,
+    };
+
+    const updatedLog = await prisma.kpiLog.update({
+      where: { id: kpiLog.id },
+      data: {
+        details: {
+          ...existingDetails,
+          aiFeedback: aiFeedbackPayload,
+        },
+      },
+    });
+
+    try {
+      await logActivity({
+        userId: req.user.id,
+        action: 'KPI_AI_FEEDBACK_SAVED',
+        entityType: 'KPI',
+        entityId: updatedLog.id,
+        description: `Lưu nhận xét & kế hoạch cải thiện KPI kỳ ${normalizedPeriod} cho ${targetUser.name}`,
+        metadata: {
+          targetUserId: targetUser.id,
+          period: normalizedPeriod,
+          updatedBy: aiFeedbackPayload.updatedBy,
+        },
+      });
+    } catch (logErr) {
+      console.warn('[ActivityLog] Không thể ghi log KPI_AI_FEEDBACK_SAVED:', logErr);
+    }
+
+    if (targetUser.id !== req.user.id) {
+      try {
+        const io = req.app.get('io');
+        const notif = await createNotification({
+          userId: targetUser.id,
+          type: 'KPI_GENERATED',
+          title: 'Quản lý đã cập nhật nhận xét KPI',
+          message: `${aiFeedbackPayload.updatedBy} đã lưu nhận xét & kế hoạch cải thiện KPI kỳ ${normalizedPeriod} của bạn.`,
+        });
+        sendRealtimeNotification(io, targetUser.id, notif);
+      } catch (notifErr) {
+        console.warn('[Socket] Không thể gửi thông báo nhận xét KPI:', notifErr);
+      }
+    }
+
+    res.status(200).json({
+      success: true,
+      message: `Đã lưu nhận xét & kế hoạch cải thiện KPI kỳ ${normalizedPeriod} cho ${targetUser.name}.`,
+      data: {
+        id: updatedLog.id,
+        userId: targetUser.id,
+        period: normalizedPeriod,
+        aiFeedback: aiFeedbackPayload,
+      },
+    });
+  } catch (error: any) {
+    console.error('Lỗi saveAiKpiFeedback:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Lỗi máy chủ khi lưu nhận xét KPI.',
+      error: error.message,
+    });
+  }
+};
 
 export const ENTERPRISE_NORMS = {
   // Nhóm 1: Quản trị dự án & Vận hành nội bộ (Management & Internal Operations)

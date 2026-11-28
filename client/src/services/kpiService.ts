@@ -1,5 +1,14 @@
 import api from './api';
 
+export interface KpiAiFeedback {
+  strengths: string;
+  weaknesses: string;
+  actionPlan: string;
+  updatedAt?: string;
+  updatedBy?: string;
+  updatedById?: string;
+}
+
 export interface KpiLog {
   id: string;
   userId: string;
@@ -19,6 +28,7 @@ export interface KpiLog {
   totalScore: number;
   rank?: string;
   feedback?: string;
+  aiFeedback?: KpiAiFeedback | null;
   createdAt: string;
 }
 
@@ -72,6 +82,7 @@ export interface KpiEmployeeRecord {
   userAvatar?: string | null;
   userEmail?: string;
   departmentName: string;
+  departmentId?: string | null;
   role: string;
   completedTasksCount: number;
   totalTasksCount: number;
@@ -84,6 +95,7 @@ export interface KpiEmployeeRecord {
   totalScore: number;
   rank: 'S' | 'A' | 'B' | 'C' | 'D';
   period: string;
+  aiFeedback?: KpiAiFeedback | null;
   // Compatibility
   name?: string;
   avatar?: string | null;
@@ -204,6 +216,21 @@ export interface EnterpriseWorkflowResponse {
 
 export interface KpiCalculationEntry extends KpiEmployeeRecord {}
 
+export interface GeneratedAiKpiFeedback {
+  userId: string;
+  userName: string;
+  period: string;
+  rank: string;
+  totalScore: number;
+  strengths: string;
+  weaknesses: string;
+  actionPlan: string;
+  source?: 'gemini' | 'fallback';
+  isFallback?: boolean;
+  modelUsed?: string | null;
+  review?: string;
+}
+
 export const kpiService = {
   async calculateKPI(period: string, departmentId?: string): Promise<{ success: boolean; message: string; data: KpiEmployeeRecord[] }> {
     const response = await api.post<{ success: boolean; message: string; data: KpiEmployeeRecord[] }>('/kpi/calculate', { period, departmentId });
@@ -236,12 +263,45 @@ export const kpiService = {
     return response.data.history;
   },
 
-  async getAiKpiReview(userId: string, period?: string): Promise<{ success: boolean; message?: string; data: { userId: string; userName: string; period: string; rank: string; totalScore: number; review: string } }> {
-    const response = await api.post<{ success: boolean; message?: string; data: { userId: string; userName: string; period: string; rank: string; totalScore: number; review: string } }>('/kpi/ai-review', {
+  async getAiKpiReview(
+    userId: string,
+    period?: string
+  ): Promise<{ success: boolean; message?: string; data: GeneratedAiKpiFeedback & { review: string } }> {
+    const response = await api.post<any>('/kpi/ai-review', {
       userId,
       period,
     });
-    return response.data;
+    const raw = response.data;
+    if (raw && typeof raw === 'object' && 'data' in raw && !('review' in raw)) {
+      return raw;
+    }
+    return { success: true, data: raw };
+  },
+
+  async generateAiKpiFeedback(userId: string, period?: string): Promise<GeneratedAiKpiFeedback> {
+    const response = await api.post<any>('/kpi/ai-review', {
+      userId,
+      period,
+    });
+    const raw = response.data;
+    return raw && typeof raw === 'object' && 'data' in raw && !('strengths' in raw) ? raw.data : raw;
+  },
+
+  async saveAiKpiFeedback(payload: {
+    userId: string;
+    period: string;
+    strengths: string;
+    weaknesses: string;
+    actionPlan: string;
+  }): Promise<{
+    id: string;
+    userId: string;
+    period: string;
+    aiFeedback: KpiAiFeedback;
+  }> {
+    const response = await api.put<any>('/kpi/ai-feedback', payload);
+    const raw = response.data;
+    return raw && typeof raw === 'object' && 'data' in raw && !('aiFeedback' in raw) ? raw.data : raw;
   },
 
   async getLeaderboard(period?: string): Promise<LeaderboardEntry[]> {

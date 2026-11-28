@@ -45,6 +45,6 @@ router.delete('/:id/members/:userId', authorizeRoles('ADMIN', 'MANAGER'), remove
 // 6. Cân bằng tải nhân sự & AI Rebalancing
 router.get('/:id/workload', getProjectWorkload);
 router.post('/:id/workload/ai-rebalance', getAiRebalanceRecommendations);
-router.post('/:id/workload/apply-rebalance', applyWorkloadRebalance);
+router.post('/:id/workload/apply-rebalance', authorizeRoles('ADMIN', 'MANAGER'), applyWorkloadRebalance);
 
 export default router;

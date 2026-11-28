@@ -73,6 +73,7 @@ export const AppLayout: React.FC = () => {
         return 0;
       }
     },
+    enabled: Boolean(user?.id),
     staleTime: 30000,
   });
 
@@ -96,6 +97,7 @@ export const AppLayout: React.FC = () => {
         return 'Hạng A';
       }
     },
+    enabled: Boolean(user?.id),
     staleTime: 60000,
   });
 
@@ -152,7 +154,7 @@ export const AppLayout: React.FC = () => {
     <div className="flex h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 overflow-hidden font-sans">
       {/* SIDEBAR */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex flex-col border-r border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md transition-all duration-300 ease-in-out md:static ${
+        className={`fixed inset-y-0 left-0 z-40 flex shrink-0 flex-col border-r border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md transition-all duration-300 ease-in-out md:static ${
           sidebarOpen ? 'w-64 translate-x-0' : 'w-20 -translate-x-full md:translate-x-0'
         }`}
       >
@@ -277,7 +279,7 @@ export const AppLayout: React.FC = () => {
       </aside>
 
       {/* MAIN CONTAINER */}
-      <div className="flex flex-1 flex-col overflow-hidden">
+      <div className="flex flex-1 min-w-0 flex-col overflow-hidden">
         {/* HEADER TOPBAR */}
         <header className="flex h-16 items-center justify-between border-b border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 px-4 md:px-6 backdrop-blur-md z-30">
           <div className="flex items-center gap-3">
@@ -326,9 +328,9 @@ export const AppLayout: React.FC = () => {
         </header>
 
         {/* CONTENT AREA */}
-        <div className="relative flex flex-1 overflow-hidden">
+        <div className="relative flex flex-1 min-w-0 overflow-hidden">
           {/* Main Route Content */}
-          <main className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8">
+          <main className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden p-4 md:p-6 lg:p-8">
             <Outlet />
           </main>
         </div>

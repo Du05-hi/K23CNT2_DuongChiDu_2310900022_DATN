@@ -48,6 +48,8 @@ import {
   UserCheck,
   Zap,
   LockOpen,
+  ListChecks,
+  Lock,
 } from 'lucide-react';
 import axios from 'axios';
 import toast from 'react-hot-toast';
@@ -59,9 +61,12 @@ import {
   kpiService,
   EnterprisePayrollRecord,
   WorkflowStepItem,
+  KpiAiFeedback,
 } from '../services/kpiService';
 import KpiCertificateModal, { type CertificateData } from '@/components/kpi/KpiCertificateModal';
 import EnterprisePayslipModal from '../components/kpi/EnterprisePayslipModal';
+import KpiAiFeedbackModal from '../components/kpi/KpiAiFeedbackModal';
+import WhatIfSalarySimulator from '../components/kpi/WhatIfSalarySimulator';
 
 export const KpiPage: React.FC = () => {
   const { user } = useAuth();
@@ -106,6 +111,7 @@ export const KpiPage: React.FC = () => {
   const [aiReviewText, setAiReviewText] = useState<string | null>(null);
   const [isLoadingAiReview, setIsLoadingAiReview] = useState(false);
   const [isCopiedReview, setIsCopiedReview] = useState(false);
+  const [aiFeedbackTarget, setAiFeedbackTarget] = useState<KpiEmployeeRecord | null>(null);
 
   // Voice AI speech state
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -368,7 +374,7 @@ export const KpiPage: React.FC = () => {
         bonusScore: score,
       });
 
-      const updatedRecord: KpiEmployeeRecord = res.data?.data;
+      const updatedRecord: KpiEmployeeRecord = res.data?.data || res.data;
       if (updatedRecord) {
         setKpiList((prev) =>
           prev.map((item) => (item.userId === userId || item.id === updatedRecord.id ? { ...item, ...updatedRecord } : item))
@@ -403,7 +409,7 @@ export const KpiPage: React.FC = () => {
 
   // AI KPI Performance Review Handler
   const handleGenerateAiReview = async () => {
-    if (!selectedUserDetail) return;
+    if (!selectedUserDetail || !canManage) return;
     setIsLoadingAiReview(true);
     try {
       const res = await apiClient.post<any>('/kpi/ai-review', {
@@ -464,10 +470,45 @@ export const KpiPage: React.FC = () => {
     });
   }, [kpiList, searchQuery, isEmployee, isManager, user]);
 
-  // Top 3 Leaderboard: Toàn công ty (để nhân viên xem bảng vinh danh toàn công ty)
+  // Bản ghi KPI của chính nhân viên đang đăng nhập (strict match user.id)
+  const myKpiRecord = useMemo(() => {
+    if (!user?.id) return null;
+    return kpiList.find((e) => e.userId === user.id) || null;
+  }, [kpiList, user?.id]);
+
+  // Đồng bộ state ngay khi lưu AI Nhận Xét KPI thành công
+  const handleAiFeedbackSaved = async (targetUserId: string, feedback: KpiAiFeedback) => {
+    setKpiList((prev) =>
+      prev.map((item) =>
+        item.userId === targetUserId ? { ...item, aiFeedback: feedback } : item
+      )
+    );
+    setSelectedUserDetail((prev) =>
+      prev && prev.userId === targetUserId ? { ...prev, aiFeedback: feedback } : prev
+    );
+    await queryClient.invalidateQueries({ queryKey: ['kpiEmployees'] });
+    await queryClient.invalidateQueries({ queryKey: ['kpiUserHistory', targetUserId] });
+  };
+
+  // Top 3 Leaderboard: Lấy từ API /api/kpi/leaderboard (để EMPLOYEE vẫn xem được Top 3 toàn công ty)
+  const { data: fetchedLeaderboard = [] } = useQuery({
+    queryKey: ['kpiLeaderboard', activePeriod],
+    queryFn: async () => {
+      const res = await apiClient.get<any>('/kpi/leaderboard', {
+        params: { period: activePeriod },
+      });
+      const raw = res.data;
+      if (Array.isArray(raw)) return raw as KpiEmployeeRecord[];
+      if (raw && Array.isArray(raw.data)) return raw.data as KpiEmployeeRecord[];
+      return [] as KpiEmployeeRecord[];
+    },
+  });
+
   const leaderboard = useMemo(() => {
-    return [...kpiList].sort((a, b) => b.totalScore - a.totalScore).slice(0, 3);
-  }, [kpiList]);
+    return [...fetchedLeaderboard]
+      .sort((a, b) => b.totalScore - a.totalScore)
+      .slice(0, 3);
+  }, [fetchedLeaderboard]);
 
   // Aggregate stats
   const scores = filteredEmployees.map((e) => e.totalScore);
@@ -475,6 +516,42 @@ export const KpiPage: React.FC = () => {
     ? (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1)
     : '0';
   const targetAchievedCount = filteredEmployees.filter((e) => e.totalScore >= 80).length;
+
+  // Danh sách lương đã phân quyền RBAC (dùng cho What-If Simulator để không bị mất lựa chọn khi gõ search)
+  const rbacPayrolls = useMemo(() => {
+    return payrollRecords.filter((p) => {
+      const dept = (p.departmentName || '').toLowerCase();
+      if (isEmployee) {
+        return p.userId === user?.id;
+      }
+      if (isManager && user?.departmentId) {
+        const mgrDeptName = user.department?.name?.toLowerCase();
+        return (
+          (p as any).departmentId === user.departmentId ||
+          (mgrDeptName && dept.includes(mgrDeptName))
+        );
+      }
+      return true;
+    });
+  }, [payrollRecords, isEmployee, isManager, user]);
+
+  const whatIfCurrentUser = useMemo(
+    () =>
+      user
+        ? {
+            id: user.id,
+            name: user.name,
+            email: user.email,
+            role: user.role,
+            avatar: user.avatar || user.avatarUrl || null,
+            departmentName:
+              departments.find((d) => d.id === user.departmentId)?.name ||
+              user.department?.name ||
+              undefined,
+          }
+        : null,
+    [user, departments]
+  );
 
   // Filtered Payroll list (đồng bộ trực tiếp từ payrollRecords theo RBAC)
   const filteredPayrolls = useMemo(() => {
@@ -966,7 +1043,7 @@ export const KpiPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50/60 p-4 transition-colors duration-200 dark:bg-slate-950 sm:p-6 lg:p-8 space-y-8">
+    <div className="min-h-screen w-full min-w-0 max-w-full bg-slate-50/60 p-2 sm:p-4 transition-colors duration-200 dark:bg-slate-950 space-y-6">
       {/* Header */}
       <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800 print:hidden">
         <div>
@@ -1275,7 +1352,7 @@ export const KpiPage: React.FC = () => {
       {/* TAB 1: BẢNG ĐÁNH GIÁ & BÓC TÁCH KPI (SCORE BREAKDOWN & LEADERBOARD)        */}
       {/* ========================================================================= */}
       {activeTab === 'scores' && (
-        <div className="space-y-8 animate-in fade-in duration-200">
+        <div className="w-full min-w-0 space-y-8 animate-in fade-in duration-200">
           {/* TOP 3 HONORS LEADERBOARD */}
           {leaderboard.length > 0 && (
             <section className="space-y-4 print:hidden">
@@ -1366,28 +1443,30 @@ export const KpiPage: React.FC = () => {
                         </div>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setSelectedCertificate({
-                            recipientName: displayName,
-                            recipientAvatar: displayAvatar,
-                            departmentName: displayDept,
-                            totalScore: emp.totalScore,
-                            rankTitle: medalConfig.title,
-                            rankNumber: index + 1,
-                            completionRate: emp.completionRate,
-                            completedTasksCount: emp.completedTasksCount,
-                            totalTasksCount: emp.totalTasksCount,
-                            period: activePeriod,
-                          })
-                        }
-                        className="w-full mt-3.5 flex items-center justify-center gap-1.5 py-2 px-3 rounded-2xl text-xs font-bold bg-gradient-to-r from-amber-500 via-amber-600 to-yellow-600 hover:from-amber-600 hover:to-yellow-700 text-white shadow-sm shadow-amber-500/25 transition active:scale-95 cursor-pointer"
-                        title="Mở Bằng Khen vinh danh điện tử chuẩn doanh nghiệp"
-                      >
-                        <span>🎖️</span>
-                        <span>Cấp Bằng Khen</span>
-                      </button>
+                      {canManage && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSelectedCertificate({
+                              recipientName: displayName,
+                              recipientAvatar: displayAvatar,
+                              departmentName: displayDept,
+                              totalScore: emp.totalScore,
+                              rankTitle: medalConfig.title,
+                              rankNumber: index + 1,
+                              completionRate: emp.completionRate,
+                              completedTasksCount: emp.completedTasksCount,
+                              totalTasksCount: emp.totalTasksCount,
+                              period: activePeriod,
+                            })
+                          }
+                          className="w-full mt-3.5 flex items-center justify-center gap-1.5 py-2 px-3 rounded-2xl text-xs font-bold bg-gradient-to-r from-amber-500 via-amber-600 to-yellow-600 hover:from-amber-600 hover:to-yellow-700 text-white shadow-sm shadow-amber-500/25 transition active:scale-95 cursor-pointer"
+                          title="Mở Bằng Khen vinh danh điện tử chuẩn doanh nghiệp"
+                        >
+                          <span>🎖️</span>
+                          <span>Cấp Bằng Khen</span>
+                        </button>
+                      )}
                     </div>
                   );
                 })}
@@ -1396,47 +1475,54 @@ export const KpiPage: React.FC = () => {
           )}
 
           {/* KPI BREAKDOWN TABLE (ALL EMPLOYEES) */}
-          <section className="rounded-3xl border border-slate-200 bg-white/95 shadow-sm dark:border-slate-800 dark:bg-slate-900/95 backdrop-blur-xl overflow-hidden p-6 space-y-4">
+          <section className="w-full min-w-0 rounded-3xl border border-slate-200 bg-white/95 shadow-sm dark:border-slate-800 dark:bg-slate-900/95 backdrop-blur-xl overflow-hidden p-4 sm:p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <h2 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-                  <CheckSquare className="w-5 h-5 text-indigo-500" />
-                  {isEmployee
-                    ? 'Kết Quả Đánh Giá KPI Cá Nhân Của Bạn'
-                    : isManager
-                    ? 'Bảng Phân Tích Bóc Tách Điểm KPI Chi Tiết (Phòng Ban)'
-                    : 'Bảng Phân Tích Bóc Tách Điểm KPI Chi Tiết Toàn Công Ty'}
+                  <CheckSquare className="w-5 h-5 text-indigo-500 shrink-0" />
+                  <span>
+                    {isEmployee
+                      ? 'Kết Quả Đánh Giá KPI Cá Nhân Của Bạn'
+                      : isManager
+                      ? 'Bảng Phân Tích Bóc Tách Điểm KPI Chi Tiết (Phòng Ban)'
+                      : 'Bảng Phân Tích Bóc Tách Điểm KPI Chi Tiết Toàn Công Ty'}
+                  </span>
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                   {isEmployee
                     ? 'Xem chi tiết kết quả đánh giá KPI, tỷ lệ hoàn thành công việc và xếp loại cá nhân.'
-                    : 'Bóc tách theo điểm hoàn thành công việc (40%), đúng hạn (40%) và điểm cộng thưởng Manager (20%).'}
+                    : 'Bóc tách gọn theo điểm Task (40đ), Đúng hạn (40đ) và Thưởng Manager (20đ).'}
                 </p>
               </div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">
+              <div className="text-xs text-slate-500 dark:text-slate-400 shrink-0">
                 Điểm trung bình toàn phòng: <strong className="text-indigo-600 dark:text-indigo-400">{avgScore}</strong> • Đạt chuẩn (≥80đ): <strong>{targetAchievedCount}</strong> nhân sự
               </div>
             </div>
 
-            <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
-              <table className="min-w-full text-left text-xs border-collapse">
+            <div className="overflow-x-auto w-full rounded-2xl border border-slate-200/80 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+              <table className="w-full min-w-full table-auto text-left text-xs border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-100/90 text-slate-600 dark:border-slate-800 dark:bg-slate-800/90 dark:text-slate-300 font-bold uppercase tracking-wider">
-                    <th className="py-4 px-4 min-w-[200px]">Nhân Viên</th>
-                    <th className="py-4 px-4 text-center min-w-[130px]">Tỷ Lệ Hoàn Thành</th>
-                    <th className="py-4 px-4 text-center min-w-[130px]">Tỷ Lệ Đúng Hạn</th>
-                    <th className="py-4 px-4 text-center min-w-[100px]">Điểm Task (40đ)</th>
-                    <th className="py-4 px-4 text-center min-w-[110px]">Điểm Đúng Hạn (40đ)</th>
-                    <th className="py-4 px-4 text-center min-w-[130px]">Điểm Thưởng (20đ)</th>
-                    <th className="py-4 px-4 text-center min-w-[90px] whitespace-nowrap">Tổng Điểm</th>
-                    <th className="py-4 px-4 text-center min-w-[90px] whitespace-nowrap">Xếp Loại Rank</th>
-                    <th className="py-4 px-4 text-center min-w-[110px] whitespace-nowrap">Thao Tác</th>
+                  <tr className="border-b border-slate-200 bg-slate-100/90 text-[11px] font-semibold text-slate-500 dark:border-slate-800 dark:bg-slate-800/90 dark:text-slate-300 uppercase tracking-wider">
+                    <th className="px-3.5 py-2.5 min-w-[200px] sticky left-0 z-20 bg-slate-100 dark:bg-slate-800 shadow-[1px_0_0_0_rgba(226,232,240,0.9)] dark:shadow-[1px_0_0_0_rgba(30,41,59,0.9)]">
+                      Nhân sự
+                    </th>
+                    <th className="px-2 py-2.5 text-center whitespace-nowrap">Hoàn Thành</th>
+                    <th className="px-2 py-2.5 text-center whitespace-nowrap">Đúng Hạn</th>
+                    <th
+                      className="px-2 py-2.5 text-center whitespace-nowrap"
+                      title="Điểm Hoàn Thành Task (tối đa 40đ) | Điểm Đúng Hạn (tối đa 40đ) | Điểm Thưởng Manager (tối đa 20đ)"
+                    >
+                      Bóc Tách Điểm (Task / Hạn / Thưởng)
+                    </th>
+                    <th className="px-2 py-2.5 text-center whitespace-nowrap">Tổng Điểm</th>
+                    <th className="px-2 py-2.5 text-center whitespace-nowrap">Xếp Loại</th>
+                    <th className="px-2.5 py-2.5 text-center whitespace-nowrap">Thao Tác</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
                   {filteredEmployees.length === 0 ? (
                     <tr>
-                      <td colSpan={9} className="py-12 text-center text-slate-400 bg-slate-50/50 dark:bg-slate-900/30">
+                      <td colSpan={7} className="py-12 text-center text-slate-400 bg-slate-50/50 dark:bg-slate-900/30">
                         <div className="flex flex-col items-center justify-center gap-2">
                           <HelpCircle className="w-8 h-8 text-slate-300 dark:text-slate-600" />
                           <p className="font-semibold text-slate-600 dark:text-slate-300">
@@ -1460,11 +1546,14 @@ export const KpiPage: React.FC = () => {
                       return (
                         <tr
                           key={emp.id || emp.userId}
-                          className="bg-white/40 transition hover:bg-slate-50/90 dark:bg-slate-900/40 dark:hover:bg-slate-800/60"
+                          className="group/row bg-white transition hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800/80"
                         >
-                          <td className="py-3.5 px-4">
-                            <div className="flex items-center gap-3">
-                              <div className="h-9 w-9 rounded-full bg-gradient-to-tr from-indigo-500 to-purple-600 text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-sm overflow-hidden">
+                          <td className="px-3.5 py-2.5 min-w-[200px] sticky left-0 z-10 bg-white dark:bg-slate-900 group-hover/row:bg-slate-50 dark:group-hover/row:bg-slate-800/80 transition-colors shadow-[1px_0_0_0_rgba(226,232,240,0.8)] dark:shadow-[1px_0_0_0_rgba(30,41,59,0.9)]">
+                            <div
+                              className="flex items-center gap-2.5 min-w-0"
+                              title={`${displayName}${displayEmail ? ` (${displayEmail})` : ''} • ${displayDept}`}
+                            >
+                              <div className="h-8 w-8 rounded-full bg-gradient-to-tr from-indigo-500 to-purple-600 text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-sm overflow-hidden">
                                 {displayAvatar ? (
                                   <img src={displayAvatar} alt={displayName} className="h-full w-full object-cover" />
                                 ) : (
@@ -1472,46 +1561,43 @@ export const KpiPage: React.FC = () => {
                                 )}
                               </div>
                               <div className="min-w-0">
-                                <span className="font-extrabold text-slate-900 dark:text-white block truncate">
+                                <span className="font-bold text-slate-900 dark:text-white block text-xs whitespace-nowrap">
                                   {displayName}
                                 </span>
-                                <span className="text-[11px] text-slate-400 block truncate">
-                                  {displayEmail || displayDept}
-                                </span>
-                                <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold inline-block">
+                                <span className="text-[11px] text-indigo-600 dark:text-indigo-400 font-medium block whitespace-nowrap">
                                   {displayDept}
                                 </span>
                               </div>
                             </div>
                           </td>
 
-                          <td className="py-3.5 px-4 text-center">
+                          <td className="px-2 py-2 text-center whitespace-nowrap">
                             {emp.totalTasksCount > 0 ? (
-                              <>
+                              <div className="leading-tight">
                                 <span className="font-bold text-slate-800 dark:text-slate-200">
                                   {emp.completedTasksCount}/{emp.totalTasksCount}
                                 </span>
                                 <span className="block text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
                                   ({emp.completionRate}%)
                                 </span>
-                              </>
+                              </div>
                             ) : (
-                              <span className="inline-block px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-400">
+                              <span className="inline-block px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-400">
                                 Chưa có task
                               </span>
                             )}
                           </td>
 
-                          <td className="py-3.5 px-4 text-center">
+                          <td className="px-2 py-2 text-center whitespace-nowrap">
                             {emp.completedTasksCount > 0 ? (
-                              <>
+                              <div className="leading-tight">
                                 <span className="font-bold text-slate-800 dark:text-slate-200">
                                   {emp.onTimeTasksCount}/{emp.completedTasksCount}
                                 </span>
                                 <span className="block text-[11px] font-semibold text-blue-600 dark:text-blue-400">
                                   ({emp.onTimeRate}%)
                                 </span>
-                              </>
+                              </div>
                             ) : (
                               <span className="text-[11px] font-medium text-slate-400">
                                 {emp.totalTasksCount > 0 ? '0/0 (0%)' : '—'}
@@ -1519,17 +1605,17 @@ export const KpiPage: React.FC = () => {
                             )}
                           </td>
 
-                          <td className="py-3.5 px-4 text-center text-indigo-600 dark:text-indigo-400 font-black text-sm">
-                            {emp.taskCompletionScore}đ
-                          </td>
-
-                          <td className="py-3.5 px-4 text-center text-blue-600 dark:text-blue-400 font-black text-sm">
-                            {emp.onTimeScore}đ
-                          </td>
-
-                          <td className="py-3.5 px-4 text-center">
+                          <td className="px-2 py-2 text-center whitespace-nowrap">
                             {isEditingBonus ? (
-                              <div className="flex items-center justify-center gap-1.5">
+                              <div className="inline-flex items-center justify-center gap-1">
+                                <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
+                                  {emp.taskCompletionScore}đ
+                                </span>
+                                <span className="text-slate-300">|</span>
+                                <span className="text-[11px] font-bold text-blue-600 dark:text-blue-400">
+                                  {emp.onTimeScore}đ
+                                </span>
+                                <span className="text-slate-300">|</span>
                                 <input
                                   type="number"
                                   min="0"
@@ -1541,30 +1627,41 @@ export const KpiPage: React.FC = () => {
                                     if (e.key === 'Enter') handleSaveBonus(emp.userId);
                                     if (e.key === 'Escape') setEditingBonusUserId(null);
                                   }}
-                                  className="w-14 px-2 py-1 text-xs rounded-lg border border-indigo-400 bg-white dark:bg-slate-800 text-center font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                  className="w-12 px-1.5 py-0.5 text-xs rounded-md border border-indigo-400 bg-white dark:bg-slate-800 text-center font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500"
                                   autoFocus
                                 />
                                 <button
                                   type="button"
                                   onClick={() => handleSaveBonus(emp.userId)}
                                   disabled={isSavingBonus}
-                                  className="p-1 rounded-lg bg-emerald-500 text-white hover:bg-emerald-600 transition"
+                                  className="p-1 rounded-md bg-emerald-500 text-white hover:bg-emerald-600 transition cursor-pointer"
                                   title="Lưu điểm thưởng"
                                 >
-                                  <Check className="w-3.5 h-3.5" />
+                                  <Check className="w-3 h-3" />
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setEditingBonusUserId(null)}
-                                  className="p-1 rounded-lg bg-slate-200 dark:bg-slate-700 text-slate-600 hover:bg-slate-300 transition"
+                                  className="p-1 rounded-md bg-slate-200 dark:bg-slate-700 text-slate-600 hover:bg-slate-300 transition cursor-pointer"
                                   title="Hủy"
                                 >
-                                  <X className="w-3.5 h-3.5" />
+                                  <X className="w-3 h-3" />
                                 </button>
                               </div>
                             ) : (
-                              <div className="inline-flex items-center gap-1 group/bonus">
-                                <span className="font-black text-amber-600 dark:text-amber-400 text-sm">
+                              <div
+                                className="inline-flex items-center justify-center gap-1 group/bonus"
+                                title={`Điểm Hoàn Thành Task: ${emp.taskCompletionScore}/40đ | Điểm Đúng Hạn: ${emp.onTimeScore}/40đ | Điểm Thưởng Manager: +${emp.bonusScore}/20đ`}
+                              >
+                                <span className="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-bold text-[11px]">
+                                  {emp.taskCompletionScore}đ
+                                </span>
+                                <span className="text-slate-300 dark:text-slate-600 text-[11px]">|</span>
+                                <span className="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-bold text-[11px]">
+                                  {emp.onTimeScore}đ
+                                </span>
+                                <span className="text-slate-300 dark:text-slate-600 text-[11px]">|</span>
+                                <span className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 font-bold text-[11px]">
                                   +{emp.bonusScore}đ
                                 </span>
                                 {canManage && (
@@ -1574,8 +1671,8 @@ export const KpiPage: React.FC = () => {
                                       setEditingBonusUserId(emp.userId);
                                       setBonusInputVal(emp.bonusScore);
                                     }}
-                                    className="opacity-0 group-hover/bonus:opacity-100 p-1 text-slate-400 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition cursor-pointer"
-                                    title="Chỉnh sửa điểm thưởng (0-20đ)"
+                                    className="opacity-60 group-hover/bonus:opacity-100 p-0.5 text-slate-400 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition cursor-pointer"
+                                    title="Chỉnh sửa điểm thưởng Manager (0-20đ)"
                                   >
                                     <Edit3 className="w-3 h-3" />
                                   </button>
@@ -1584,15 +1681,15 @@ export const KpiPage: React.FC = () => {
                             )}
                           </td>
 
-                          <td className="py-3.5 px-4 text-center">
-                            <span className="text-base font-black text-slate-900 dark:text-white">
+                          <td className="px-2 py-2 text-center whitespace-nowrap">
+                            <span className="text-sm font-black text-slate-900 dark:text-white">
                               {emp.totalScore}đ
                             </span>
                           </td>
 
-                          <td className="py-3.5 px-4 text-center min-w-[90px] whitespace-nowrap">
+                          <td className="px-2 py-2 text-center whitespace-nowrap">
                             <span
-                              className={`whitespace-nowrap inline-flex items-center justify-center min-w-[76px] px-2.5 py-1 text-xs font-bold leading-none rounded-full border ${getRankBadgeClass(
+                              className={`whitespace-nowrap inline-flex items-center justify-center px-2 py-0.5 text-[11px] font-bold leading-none rounded-full border ${getRankBadgeClass(
                                 emp.rank
                               )}`}
                             >
@@ -1600,16 +1697,54 @@ export const KpiPage: React.FC = () => {
                             </span>
                           </td>
 
-                          <td className="py-3.5 px-4 text-center">
-                            <button
-                              type="button"
-                              onClick={() => handleViewDetail(emp)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-xl border border-slate-200 hover:border-indigo-300 bg-white hover:bg-indigo-50/50 text-slate-700 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 transition cursor-pointer shadow-2xs"
-                              title="Xem phân tích chi tiết & lịch sử đánh giá"
-                            >
-                              <Eye className="w-3.5 h-3.5 text-indigo-500" />
-                              <span>Chi tiết</span>
-                            </button>
+                          <td className="px-2.5 py-2 text-center whitespace-nowrap">
+                            <div className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
+                              {canManage ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setAiFeedbackTarget(emp)}
+                                  className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg border transition cursor-pointer shadow-2xs ${
+                                    emp.aiFeedback
+                                      ? 'border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-900/60'
+                                      : 'border-purple-300 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white shadow-purple-500/20'
+                                  }`}
+                                  title={
+                                    emp.aiFeedback
+                                      ? 'Xem hoặc chỉnh sửa nhận xét & kế hoạch cải thiện KPI'
+                                      : 'Mở AI phân tích & tạo nhận xét KPI cho nhân sự này'
+                                  }
+                                >
+                                  <Sparkles
+                                    className={`w-3.5 h-3.5 shrink-0 ${
+                                      emp.aiFeedback
+                                        ? 'text-emerald-600 dark:text-emerald-400'
+                                        : 'text-amber-300'
+                                    }`}
+                                  />
+                                  <span>{emp.aiFeedback ? 'Xem/Sửa Nhận Xét' : '✨ AI Nhận Xét'}</span>
+                                </button>
+                              ) : isEmployee && emp.userId === user?.id ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setAiFeedbackTarget(emp)}
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-900/60 transition cursor-pointer shadow-2xs"
+                                  title="Xem nhận xét & kế hoạch cải thiện KPI của bạn (Chỉ xem)"
+                                >
+                                  <ListChecks className="w-3.5 h-3.5 shrink-0 text-indigo-500" />
+                                  <span>Xem Nhận Xét & Kế Hoạch Cải Thiện</span>
+                                </button>
+                              ) : null}
+
+                              <button
+                                type="button"
+                                onClick={() => handleViewDetail(emp)}
+                                className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition cursor-pointer shadow-2xs"
+                                title="Xem phân tích chi tiết & lịch sử đánh giá"
+                              >
+                                <Eye className="w-3.5 h-3.5 shrink-0 text-indigo-500" />
+                                <span>Chi tiết</span>
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -1619,6 +1754,76 @@ export const KpiPage: React.FC = () => {
               </table>
             </div>
           </section>
+
+          {/* EMPLOYEE READ-ONLY FEEDBACK CARD (CHỈ HIỂN THỊ CHO CHÍNH BẢN GHI CỦA USER ĐANG ĐĂNG NHẬP) */}
+          {isEmployee && myKpiRecord && myKpiRecord.userId === user?.id && (
+            <section className="rounded-3xl border border-indigo-200/80 dark:border-indigo-900/60 bg-gradient-to-br from-white via-indigo-50/30 to-purple-50/30 dark:from-slate-900 dark:via-indigo-950/20 dark:to-slate-900 shadow-sm p-6 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                      <ListChecks className="w-5 h-5 text-indigo-500" />
+                      <span>Xem Nhận Xét & Kế Hoạch Cải Thiện</span>
+                    </h3>
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                      <Lock className="w-3 h-3" />
+                      Chỉ xem • Kỳ {activePeriod}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                    Nhận xét đánh giá KPI chính thức từ Quản lý dành riêng cho hồ sơ của bạn ({myKpiRecord.userName || user?.name}).
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setAiFeedbackTarget(myKpiRecord)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl text-xs font-bold border border-indigo-200 bg-white hover:bg-indigo-50 text-indigo-700 dark:border-indigo-800 dark:bg-slate-800 dark:text-indigo-300 dark:hover:bg-slate-700 transition cursor-pointer shadow-xs shrink-0"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>Xem Nhận Xét & Kế Hoạch Cải Thiện</span>
+                </button>
+              </div>
+
+              {myKpiRecord.aiFeedback ? (
+                <div className="grid gap-4 md:grid-cols-3">
+                  <div className="p-4 rounded-2xl border border-emerald-200/80 dark:border-emerald-800/60 bg-emerald-50/50 dark:bg-emerald-950/20 space-y-1.5">
+                    <h4 className="text-xs font-extrabold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5 uppercase tracking-wide">
+                      <CheckCircle2 className="w-4 h-4" />
+                      Điểm Mạnh (Strengths)
+                    </h4>
+                    <p className="text-xs text-slate-700 dark:text-slate-200 whitespace-pre-line leading-relaxed">
+                      {myKpiRecord.aiFeedback.strengths}
+                    </p>
+                  </div>
+
+                  <div className="p-4 rounded-2xl border border-amber-200/80 dark:border-amber-800/60 bg-amber-50/50 dark:bg-amber-950/20 space-y-1.5">
+                    <h4 className="text-xs font-extrabold text-amber-700 dark:text-amber-400 flex items-center gap-1.5 uppercase tracking-wide">
+                      <AlertTriangle className="w-4 h-4" />
+                      Hạn Chế Cần Khắc Phục
+                    </h4>
+                    <p className="text-xs text-slate-700 dark:text-slate-200 whitespace-pre-line leading-relaxed">
+                      {myKpiRecord.aiFeedback.weaknesses}
+                    </p>
+                  </div>
+
+                  <div className="p-4 rounded-2xl border border-indigo-200/80 dark:border-indigo-800/60 bg-indigo-50/50 dark:bg-indigo-950/20 space-y-1.5">
+                    <h4 className="text-xs font-extrabold text-indigo-700 dark:text-indigo-400 flex items-center gap-1.5 uppercase tracking-wide">
+                      <ListChecks className="w-4 h-4" />
+                      Kế Hoạch Hành Động
+                    </h4>
+                    <p className="text-xs text-slate-700 dark:text-slate-200 whitespace-pre-line leading-relaxed">
+                      {myKpiRecord.aiFeedback.actionPlan}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="p-5 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/30 text-center text-xs text-slate-500 dark:text-slate-400">
+                  Quản lý chưa cập nhật nhận xét & kế hoạch cải thiện KPI cho bạn trong kỳ {activePeriod}.
+                </div>
+              )}
+            </section>
+          )}
         </div>
       )}
 
@@ -2042,6 +2247,16 @@ export const KpiPage: React.FC = () => {
                 </div>
               </div>
 
+              {/* Công Cụ Mô Phỏng Lương 3P What-If Cá Nhân (EMPLOYEE) */}
+              <WhatIfSalarySimulator
+                canManage={canManage}
+                isEmployee={isEmployee}
+                currentUser={whatIfCurrentUser}
+                payrollRecords={rbacPayrolls}
+                kpiList={kpiList}
+                activePeriod={activePeriod}
+              />
+
               {/* Bảng Cơ Cấu Thu Nhập 3P Cá Nhân */}
               <div className="p-6 rounded-3xl bg-gradient-to-br from-indigo-950 via-slate-900 to-purple-950 text-white shadow-xl space-y-6">
                 <div>
@@ -2211,6 +2426,17 @@ export const KpiPage: React.FC = () => {
               </div>
             </div>
           </div>
+
+          {/* Công Cụ Mô Phỏng Lương 3P What-If (ADMIN & MANAGER) */}
+          <WhatIfSalarySimulator
+            canManage={canManage}
+            isEmployee={isEmployee}
+            currentUser={whatIfCurrentUser}
+            payrollRecords={rbacPayrolls}
+            kpiList={kpiList}
+            activePeriod={activePeriod}
+            initialSelectedUserId={currentStaff?.userId}
+          />
 
           {/* Interactive Live Payroll Calculator & Simulation Frame */}
           <div ref={calculatorRef} className="grid grid-cols-1 lg:grid-cols-12 gap-6 scroll-mt-20">
@@ -3098,40 +3324,86 @@ export const KpiPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* AI Performance Review Section */}
+              {/* AI Performance Review & Structured Feedback Section (Strict RBAC) */}
+              {(canManage || (isEmployee && selectedUserDetail.userId === user?.id)) && (
               <div className="space-y-3 pt-1 border-t border-slate-100 dark:border-slate-800">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
                     <h4 className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
                       <Sparkles className="w-4 h-4 text-purple-500 animate-pulse" />
-                      Cố Vấn & Đánh Giá Hiệu Suất AI
+                      {canManage ? 'Cố Vấn & Đánh Giá Hiệu Suất AI' : 'Nhận Xét & Kế Hoạch Cải Thiện KPI'}
                     </h4>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Phân tích chuyên sâu điểm sáng, điểm cần cải thiện & lộ trình phát triển
+                      {canManage
+                        ? 'Phân tích chuyên sâu điểm mạnh, hạn chế & kế hoạch hành động cho nhân sự'
+                        : 'Thông tin nhận xét & kế hoạch cải thiện chính thức từ Quản lý (Chỉ xem)'}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleGenerateAiReview}
-                    disabled={isLoadingAiReview}
-                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-extrabold text-white bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 hover:from-indigo-500 hover:to-pink-500 shadow-md shadow-purple-500/25 active:scale-95 transition cursor-pointer disabled:opacity-60 shrink-0"
-                  >
-                    {isLoadingAiReview ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        <span>AI Đang Phân Tích...</span>
-                      </>
-                    ) : (
-                      <>
+                  {canManage && (
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setAiFeedbackTarget(selectedUserDetail)}
+                        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-extrabold text-white bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 hover:from-indigo-500 hover:to-pink-500 shadow-md shadow-purple-500/25 active:scale-95 transition cursor-pointer"
+                      >
                         <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-                        <span>✨ AI Nhận Xét Hiệu Suất</span>
-                      </>
-                    )}
-                  </button>
+                        <span>{selectedUserDetail.aiFeedback ? 'Xem/Sửa Nhận Xét' : '✨ AI Nhận Xét'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleGenerateAiReview}
+                        disabled={isLoadingAiReview}
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-bold border border-purple-200 dark:border-purple-800 bg-purple-50 hover:bg-purple-100 text-purple-700 dark:bg-purple-950/50 dark:text-purple-300 transition cursor-pointer disabled:opacity-60"
+                      >
+                        {isLoadingAiReview ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            <span>Đang tạo...</span>
+                          </>
+                        ) : (
+                          <span>Xem nhanh AI</span>
+                        )}
+                      </button>
+                    </div>
+                  )}
                 </div>
 
-                {/* AI Review Content Frame with Glowing Icon & Copy Button */}
-                {aiReviewText && (
+                {/* Persisted Structured AI Feedback Card */}
+                {selectedUserDetail.aiFeedback ? (
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <div className="p-3 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/60 space-y-1">
+                      <span className="text-[11px] font-extrabold text-emerald-700 dark:text-emerald-400 uppercase block">
+                        Điểm Mạnh
+                      </span>
+                      <p className="text-xs text-slate-700 dark:text-slate-200 whitespace-pre-line leading-relaxed">
+                        {selectedUserDetail.aiFeedback.strengths}
+                      </p>
+                    </div>
+                    <div className="p-3 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/60 space-y-1">
+                      <span className="text-[11px] font-extrabold text-amber-700 dark:text-amber-400 uppercase block">
+                        Hạn Chế
+                      </span>
+                      <p className="text-xs text-slate-700 dark:text-slate-200 whitespace-pre-line leading-relaxed">
+                        {selectedUserDetail.aiFeedback.weaknesses}
+                      </p>
+                    </div>
+                    <div className="p-3 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/80 dark:border-indigo-800/60 space-y-1">
+                      <span className="text-[11px] font-extrabold text-indigo-700 dark:text-indigo-400 uppercase block">
+                        Kế Hoạch Hành Động
+                      </span>
+                      <p className="text-xs text-slate-700 dark:text-slate-200 whitespace-pre-line leading-relaxed">
+                        {selectedUserDetail.aiFeedback.actionPlan}
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-400 italic">
+                    Chưa có nhận xét chính thức được lưu cho kỳ {activePeriod}.
+                  </p>
+                )}
+
+                {/* AI Review Content Frame with Glowing Icon & Copy Button (Admin/Manager quick preview) */}
+                {canManage && aiReviewText && (
                   <motion.div
                     initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -3180,6 +3452,7 @@ export const KpiPage: React.FC = () => {
                   </motion.div>
                 )}
               </div>
+              )}
 
               {/* History Table */}
               <div className="space-y-3 pt-1">
@@ -3264,6 +3537,17 @@ export const KpiPage: React.FC = () => {
         isOpen={Boolean(selectedCertificate)}
         onClose={() => setSelectedCertificate(null)}
         data={selectedCertificate}
+      />
+
+      {/* MODAL AI NHẬN XÉT & GỢI Ý CẢI THIỆN KPI (RBAC 3 ROLE) */}
+      <KpiAiFeedbackModal
+        isOpen={Boolean(aiFeedbackTarget)}
+        onClose={() => setAiFeedbackTarget(null)}
+        employee={aiFeedbackTarget}
+        period={activePeriod}
+        canManage={canManage}
+        currentUserId={user?.id}
+        onSaved={handleAiFeedbackSaved}
       />
 
       {/* MODAL XUẤT PHIẾU LƯƠNG ĐIỆN TỬ DOANH NGHIỆP */}

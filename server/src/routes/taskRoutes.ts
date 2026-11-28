@@ -35,7 +35,7 @@ import {
   getTaskActivities,
 } from '../controllers/taskController';
 import { searchTasksNL, enterpriseTaskBreakdown } from '../controllers/aiController';
-import { authenticateToken } from '../middlewares/authMiddleware';
+import { authenticateToken, authorizeRoles } from '../middlewares/authMiddleware';
 import { uploadTaskFiles } from '../config/upload';
 
 const router = express.Router();
@@ -59,8 +59,8 @@ router.patch('/:id/status', updateTaskStatus);
 router.delete('/:id', deleteTask);
 
 // 3. Quy trình Review & QA nghiệm thu công việc
-router.post('/:id/review-approve', approveTaskReview);
-router.post('/:id/review-reject', rejectTaskReview);
+router.post('/:id/review-approve', authorizeRoles('ADMIN', 'MANAGER'), approveTaskReview);
+router.post('/:id/review-reject', authorizeRoles('ADMIN', 'MANAGER'), rejectTaskReview);
 
 // 4. Gemini AI Copilot phân rã WBS & DoD
 router.post('/:id/ai-breakdown', enterpriseTaskBreakdown);
@@ -78,9 +78,9 @@ router.delete('/dependencies/:dependencyId', deleteTaskDependency);
 
 // 7. Mốc bàn giao dự án (Milestones)
 router.get('/milestones/project/:projectId', getProjectMilestones);
-router.post('/milestones/project/:projectId', createProjectMilestone);
-router.put('/milestones/:id', updateProjectMilestone);
-router.delete('/milestones/:id', deleteProjectMilestone);
+router.post('/milestones/project/:projectId', authorizeRoles('ADMIN', 'MANAGER'), createProjectMilestone);
+router.put('/milestones/:id', authorizeRoles('ADMIN', 'MANAGER'), updateProjectMilestone);
+router.delete('/milestones/:id', authorizeRoles('ADMIN', 'MANAGER'), deleteProjectMilestone);
 
 // 8. Tài liệu đính kèm
 router.post(

@@ -21,6 +21,7 @@ import {
 } from '../services/notificationService';
 import taskService from '../services/taskService';
 import { useSocket } from '@/hooks/useSocket';
+import { useAppSelector } from '@/store';
 import { toast } from 'sonner';
 
 export interface NotificationBellProps {
@@ -79,6 +80,10 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { socket } = useSocket();
+  const user = useAppSelector((state) => state.auth.user);
+  const hasToken =
+    typeof window !== 'undefined' &&
+    Boolean(localStorage.getItem('accessToken') || localStorage.getItem('token'));
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;
 
@@ -128,8 +133,9 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
     };
   }, [queryClient, socket]);
 
-  // Fetch notifications on mount
+  // Fetch notifications on mount only when authenticated
   useEffect(() => {
+    if (!user?.id || !hasToken) return;
     let isMounted = true;
     const fetchNotifs = async () => {
       try {
@@ -152,7 +158,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [user?.id, hasToken]);
 
   // Click outside to close dropdown
   useEffect(() => {
