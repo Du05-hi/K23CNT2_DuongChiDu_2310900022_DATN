@@ -50,7 +50,7 @@ import {
 } from 'recharts';
 import toast from 'react-hot-toast';
 import { User, Role, Department, Project, ActivityLog } from '../types';
-import { apiClient } from '../api/apiClient';
+import { apiClient } from '@/services/apiClient';
 
 interface DashboardStatsData {
   users: { total: number; active: number; inactive: number };

@@ -21,7 +21,7 @@ import {
   SubTaskSuggestion,
   RiskWarning,
 } from '../services/aiService';
-import api from '../services/api';
+import api from '@/services/apiClient';
 import Badge from './ui/Badge';
 
 export interface AIAssistantModalProps {

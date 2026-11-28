@@ -35,7 +35,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Department, Project, ProjectStatus, User } from '../types';
-import { apiClient } from '../api/apiClient';
+import { apiClient } from '@/services/apiClient';
 import { useAuth } from '@/hooks/useAuth';
 import taskService, { type TaskStatus, type TaskPriority } from '@/services/taskService';
 import TaskDetailsModal from '@/components/TaskDetailsModal';

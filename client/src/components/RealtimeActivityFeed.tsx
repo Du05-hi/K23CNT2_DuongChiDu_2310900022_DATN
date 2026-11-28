@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import Avatar from './ui/Avatar';
 import { getSocket } from '../socket';
-import { apiClient } from '../api/apiClient';
+import { apiClient } from '@/services/apiClient';
 
 export type ActivityActionType = 'created' | 'updated' | 'completed' | 'deleted' | 'commented';
 

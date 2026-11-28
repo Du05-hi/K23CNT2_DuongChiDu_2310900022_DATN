@@ -19,7 +19,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { apiClient } from '@/api/apiClient';
+import { apiClient } from '@/services/apiClient';
 import DashboardAiResponse from '@/components/DashboardAiResponse';
 import TaskDetailsModal from '@/components/TaskDetailsModal';
 import { CountdownBadge } from '@/components/ui/CountdownBadge';

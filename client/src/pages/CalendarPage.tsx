@@ -29,7 +29,7 @@ import {
   FileText,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { apiClient } from '@/api/apiClient';
+import { apiClient } from '@/services/apiClient';
 import { useAuth } from '@/hooks/useAuth';
 import { useSocket } from '@/hooks/useSocket';
 import CountdownBadge from '@/components/ui/CountdownBadge';

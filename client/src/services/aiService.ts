@@ -1,4 +1,4 @@
-import api from './api';
+import api from '@/services/apiClient';
 import { Task } from './taskService';
 
 export type RiskLevel = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';

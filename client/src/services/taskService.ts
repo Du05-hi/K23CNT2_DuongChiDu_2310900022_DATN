@@ -1,4 +1,4 @@
-import api from './api';
+import api from '@/services/apiClient';
 
 export type TaskStatus = 'TODO' | 'IN_PROGRESS' | 'REVIEW' | 'DONE';
 export type TaskCategory = 'CORE_PROJECT' | 'RD' | 'OPERATIONS';

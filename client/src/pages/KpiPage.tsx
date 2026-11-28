@@ -54,7 +54,7 @@ import {
 import axios from 'axios';
 import toast from 'react-hot-toast';
 import confetti from 'canvas-confetti';
-import { apiClient } from '../api/apiClient';
+import { apiClient } from '@/services/apiClient';
 import { useAuth } from '../hooks/useAuth';
 import {
   KpiEmployeeRecord,

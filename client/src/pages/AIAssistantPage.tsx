@@ -29,12 +29,12 @@ import {
   Mic,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { apiClient } from '../api/apiClient';
+import { apiClient } from '@/services/apiClient';
 import { useAuth } from '../hooks/useAuth';
 import taskService, { type UserSummary } from '@/services/taskService';
 import aiService, { type AiMeta } from '@/services/aiService';
 import TaskDetailsModal from '@/components/TaskDetailsModal';
-import VoiceCommandModal, { type ParsedVoiceCommand } from '@/components/voice/VoiceCommandModal';
+import VoiceCommandModal, { type ParsedVoiceCommand } from '@/components/calendar/VoiceCommandModal';
 
 interface GeneratedSubtask {
   id: string;

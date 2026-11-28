@@ -36,9 +36,9 @@ import { useAuth } from '@/hooks/useAuth';
 import TaskDetailsModal from '@/components/TaskDetailsModal';
 import CountdownBadge from '@/components/ui/CountdownBadge';
 import { formatDateTime, fromDatetimeLocalToIso } from '@/utils/deadline';
-import { apiClient } from '@/api/apiClient';
+import { apiClient } from '@/services/apiClient';
 import type { User } from '@/types';
-import VoiceCommandModal, { type ParsedVoiceCommand } from '@/components/voice/VoiceCommandModal';
+import VoiceCommandModal, { type ParsedVoiceCommand } from '@/components/calendar/VoiceCommandModal';
 import WorkloadHeatmapModal from '@/components/workload/WorkloadHeatmapModal';
 
 interface KanbanTask {

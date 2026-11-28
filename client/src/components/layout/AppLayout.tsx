@@ -29,7 +29,7 @@ import {
   setTheme,
 } from '@/store';
 import { useAuth } from '@/hooks/useAuth';
-import { apiClient } from '@/api/apiClient';
+import { apiClient } from '@/services/apiClient';
 import NotificationBell from '../NotificationBell';
 import ActivityAndFocusDrawer from './ActivityAndFocusDrawer';
 

@@ -26,7 +26,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { apiClient } from '@/api/apiClient';
+import { apiClient } from '@/services/apiClient';
 import TaskDetailsModal from '@/components/TaskDetailsModal';
 import DashboardAiResponse from '@/components/DashboardAiResponse';
 import { useAuth } from '@/hooks/useAuth';

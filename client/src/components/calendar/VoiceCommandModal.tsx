@@ -19,7 +19,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { apiClient } from '@/api/apiClient';
+import { apiClient } from '@/services/apiClient';
 
 export interface ParsedVoiceCommand {
   rawText: string;

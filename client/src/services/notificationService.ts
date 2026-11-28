@@ -1,4 +1,4 @@
-import api from './api';
+import api from '@/services/apiClient';
 
 export type NotificationType =
   | 'TASK_ASSIGNED'

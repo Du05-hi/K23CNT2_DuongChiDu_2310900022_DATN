@@ -15,7 +15,7 @@ import {
   Calendar,
   ClipboardCheck,
 } from 'lucide-react';
-import { apiClient } from '../../api/apiClient';
+import { apiClient } from '@/services/apiClient';
 import Avatar from '../ui/Avatar';
 import Badge from '../ui/Badge';
 

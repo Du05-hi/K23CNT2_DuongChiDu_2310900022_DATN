@@ -58,7 +58,7 @@
 - [x] **Trợ lý Trí tuệ Nhân tạo (AI Copilot)**:
   - [x] AI Voice Command: Nhận diện giọng nói tiếng Việt bóc tách thông tin tạo Task.
   - [x] Gemini Task Decomposition: Tự động phân rã WBS và gợi ý checklist tiêu chí hoàn thành.
-- [ ] **Báo cáo & Xuất dữ liệu**: Xuất phiếu lương cá nhân (PDF) và bảng tổng hợp quỹ công (Excel).
+- [x] **Báo cáo & Xuất dữ liệu**: Xuất phiếu lương cá nhân (PDF) và bảng tổng hợp quỹ công (Excel).
 
 ---
 
@@ -69,9 +69,17 @@
 * MySQL Server >= 8.0
 
 ### 2. Cấu hình biến môi trường
-Tạo file `.env` tại thư mục `server/`:
+Tạo file `.env` tại thư mục `server/` (tham khảo `server/.env.example`):
 ```env
-DATABASE_URL="mysql://root:password@localhost:3306/chat_ai_kpi_db"
-JWT_SECRET="your_jwt_secret_key"
-GEMINI_API_KEY="your_google_gemini_api_key"
 PORT=5000
+NODE_ENV=development
+CLIENT_URL=http://localhost:5173
+DATABASE_URL="mysql://root:password@localhost:3306/chat_ai_kpi_db"
+JWT_ACCESS_SECRET="replace_with_a_random_access_secret_at_least_32_chars"
+JWT_REFRESH_SECRET="replace_with_a_random_refresh_secret_at_least_32_chars"
+JWT_ACCESS_EXPIRES_IN=15m
+JWT_REFRESH_EXPIRES_IN=7d
+GEMINI_API_KEY="your_google_gemini_api_key"
+GEMINI_MODELS="gemini-flash-latest,gemini-2.0-flash"
+GEMINI_DEFAULT_MODEL="gemini-flash-latest"
+```
