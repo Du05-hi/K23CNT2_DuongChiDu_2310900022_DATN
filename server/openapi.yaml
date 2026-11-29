@@ -1,0 +1,1012 @@
+openapi: 3.0.3
+info:
+  title: TaskFlow AI API
+  version: 1.0.0
+  description: |
+    Tài liệu REST API chính thức của hệ thống **TaskFlow AI** — Quản lý công việc, tiến độ dự án (Gantt/CPM, EVM, Burndown, Delay Risk), đánh giá hiệu suất KPI, tính lương 3P (kèm What-if) và trợ lý AI Gemini.
+
+servers:
+  - url: http://localhost:5000
+    description: Local Development Server
+  - url: /
+    description: Relative Origin (Reverse Proxy / Docker)
+
+tags:
+  - name: Auth
+    description: Xác thực, JWT & Refresh Token Rotation, Hồ sơ cá nhân
+  - name: Projects
+    description: Quản lý dự án, thành viên, Gantt/CPM và điểm rủi ro
+  - name: Tasks
+    description: Công việc, phụ thuộc (Dependencies), Checklists (DoD) và Worklogs
+  - name: Approvals
+    description: Đề xuất xin lùi hạn, phê duyệt & thẩm định AI
+  - name: KPI & Payroll
+    description: Đánh giá KPI, tính lương 3P, What-if và khóa kỳ lương
+  - name: Reports
+    description: Burndown, Earned Value Management (EVM) và báo cáo phân tích
+  - name: AI
+    description: Trợ lý Gemini AI (Chat, phân rã WBS, Voice NLU, phân tích rủi ro)
+  - name: Admin Jobs
+    description: Tác vụ nền và nhắc deadline thủ công
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        message:
+          type: string
+          example: Yêu cầu không hợp lệ.
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              path:
+                type: string
+              message:
+                type: string
+
+    UserSummary:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum: [ADMIN, MANAGER, EMPLOYEE]
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          example: manager.demo1@taskflow.local
+        password:
+          type: string
+          format: password
+          example: Demo@2026!
+
+    RegisterRequest:
+      type: object
+      required: [name, email, password]
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 6
+
+    AuthTokenResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: object
+          properties:
+            accessToken:
+              type: string
+            refreshToken:
+              type: string
+            user:
+              $ref: '#/components/schemas/UserSummary'
+
+    CreateProjectRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        startDate:
+          type: string
+          format: date-time
+        endDate:
+          type: string
+          format: date-time
+        budget:
+          type: number
+          example: 500000000
+
+    CreateTaskRequest:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        projectId:
+          type: string
+        assigneeId:
+          type: string
+        priority:
+          type: string
+          enum: [LOW, MEDIUM, HIGH, URGENT]
+        status:
+          type: string
+          enum: [TODO, IN_PROGRESS, REVIEW, DONE]
+        startDate:
+          type: string
+          format: date-time
+        dueDate:
+          type: string
+          format: date-time
+        estimatedHours:
+          type: number
+
+    LogWorkRequest:
+      type: object
+      required: [hours]
+      properties:
+        hours:
+          type: number
+          minimum: 0.25
+          maximum: 24
+          example: 2.5
+        note:
+          type: string
+          example: Hoàn thành unit test module thanh toán
+
+    CreateDependencyRequest:
+      type: object
+      required: [predecessorId]
+      properties:
+        predecessorId:
+          type: string
+        type:
+          type: string
+          enum: [FS, SS, FF, SF]
+          default: FS
+
+    CreateChecklistRequest:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+
+    CreateApprovalRequest:
+      type: object
+      required: [type, title, reason]
+      properties:
+        type:
+          type: string
+          enum: [EXTEND_DEADLINE, LEAVE, EXPENSE, RESOURCE, OTHER]
+        title:
+          type: string
+        reason:
+          type: string
+        priority:
+          type: string
+          enum: [LOW, MEDIUM, HIGH, URGENT]
+        taskId:
+          type: string
+        requestedDeadline:
+          type: string
+          format: date-time
+
+    ReviewApprovalRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [APPROVED, REJECTED]
+        reviewNote:
+          type: string
+
+    PayrollPeriodRequest:
+      type: object
+      required: [month, year]
+      properties:
+        month:
+          type: integer
+          minimum: 1
+          maximum: 12
+          example: 11
+        year:
+          type: integer
+          example: 2026
+
+    PayrollWhatIfRequest:
+      type: object
+      required: [month, year]
+      properties:
+        month:
+          type: integer
+          minimum: 1
+          maximum: 12
+        year:
+          type: integer
+        userId:
+          type: string
+        simulatedKpiScore:
+          type: number
+          minimum: 0
+          maximum: 150
+        simulatedActualHours:
+          type: number
+          minimum: 0
+
+    AiChatRequest:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+          example: Tiến độ dự án TaskFlow Enterprise hiện tại thế nào?
+        projectId:
+          type: string
+
+    AiVoiceRequest:
+      type: object
+      required: [text]
+      properties:
+        text:
+          type: string
+          example: Tạo việc kiểm thử API vào ngày mai lúc 14:00 ưu tiên cao
+
+  responses:
+    BadRequest400:
+      description: Dữ liệu đầu vào không hợp lệ (Zod validation hoặc vi phạm quy tắc nghiệp vụ)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized401:
+      description: Thiếu hoặc token JWT không hợp lệ / đã hết hạn
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden403:
+      description: Không đủ quyền truy cập tài nguyên hoặc vai trò (RBAC)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound404:
+      description: Không tìm thấy tài nguyên yêu cầu
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    TooManyRequests429:
+      description: Vượt quá giới hạn tần suất gọi API (Rate Limit)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+security:
+  - bearerAuth: []
+
+paths:
+  # ================= AUTH =================
+  /api/auth/register:
+    post:
+      tags: [Auth]
+      summary: Đăng ký tài khoản mới
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Đăng ký thành công
+        '400':
+          $ref: '#/components/responses/BadRequest400'
+        '429':
+          $ref: '#/components/responses/TooManyRequests429'
+
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Đăng nhập lấy Access Token & Refresh Token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Đăng nhập thành công
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokenResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest400'
+        '401':
+          $ref: '#/components/responses/Unauthorized401'
+        '429':
+          $ref: '#/components/responses/TooManyRequests429'
+
+  /api/auth/refresh-token:
+    post:
+      tags: [Auth]
+      summary: Cấp mới Access Token và xoay vòng Refresh Token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken:
+                  type: string
+      responses:
+        '200':
+          description: Cấp mới token thành công
+        '401':
+          $ref: '#/components/responses/Unauthorized401'
+
+  /api/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Đăng xuất và thu hồi Refresh Token
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                refreshToken:
+                  type: string
+      responses:
+        '200':
+          description: Đăng xuất thành công
+
+  /api/auth/me:
+    get:
+      tags: [Auth]
+      summary: Lấy thông tin người dùng đang đăng nhập
+      responses:
+        '200':
+          description: Thành công
+        '401':
+          $ref: '#/components/responses/Unauthorized401'
+
+  # ================= PROJECTS =================
+  /api/projects:
+    get:
+      tags: [Projects]
+      summary: Danh sách dự án theo phạm vi người dùng
+      responses:
+        '200':
+          description: Thành công
+        '401':
+          $ref: '#/components/responses/Unauthorized401'
+    post:
+      tags: [Projects]
+      summary: Tạo dự án mới (ADMIN / MANAGER)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProjectRequest'
+      responses:
+        '201':
+          description: Tạo dự án thành công
+        '400':
+          $ref: '#/components/responses/BadRequest400'
+        '401':
+          $ref: '#/components/responses/Unauthorized401'
+        '403':
+          $ref: '#/components/responses/Forbidden403'
+
+  /api/projects/{id}:
+    get:
+      tags: [Projects]
+      summary: Chi tiết dự án
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Thành công
+        '401':
+          $ref: '#/components/responses/Unauthorized401'
+        '403':
+          $ref: '#/components/responses/Forbidden403'
+        '404':
+          $ref: '#/components/responses/NotFound404'
+
+  /api/projects/{projectId}/gantt:
+    get:
+      tags: [Projects]
+      summary: Dữ liệu biểu đồ Gantt, phụ thuộc và đường găng CPM (Critical Path)
+      parameters:
+        - in: path
+          name: projectId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Danh sách task kèm ES, EF, LS, LF, slackDays và criticalPathIds
+        '401':
+          $ref: '#/components/responses/Unauthorized401'
+        '403':
+          $ref: '#/components/responses/Forbidden403'
+        '404':
+          $ref: '#/components/responses/NotFound404'
+
+  /api/projects/{projectId}/risks:
+    get:
+      tags: [Projects]
+      summary: Tính điểm rủi ro trễ hạn (0–100) cho toàn bộ task chưa hoàn thành của dự án
+      parameters:
+        - in: path
+          name: projectId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Điểm rủi ro và phân loại LOW/MEDIUM/HIGH/CRITICAL kèm các yếu tố cấu thành
+        '401':
+          $ref: '#/components/responses/Unauthorized401'
+        '403':
+          $ref: '#/components/responses/Forbidden403'
+        '404':
+          $ref: '#/components/responses/NotFound404'
+
+  # ================= TASKS =================
+  /api/tasks:
+    post:
+      tags: [Tasks]
+      summary: Tạo công việc mới
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTaskRequest'
+      responses:
+        '201':
+          description: Tạo công việc thành công
+        '400':
+          $ref: '#/components/responses/BadRequest400'
+        '401':
+          $ref: '#/components/responses/Unauthorized401'
+        '403':
+          $ref: '#/components/responses/Forbidden403'
+
+  /api/tasks/project/{projectId}:
+    get:
+      tags: [Tasks]
+      summary: Lấy danh sách công việc (Kanban) theo dự án
+      parameters:
+        - in: path
+          name: projectId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Danh sách công việc
+        '401':
+          $ref: '#/components/responses/Unauthorized401'
+        '403':
+          $ref: '#/components/responses/Forbidden403'
+        '404':
+          $ref: '#/components/responses/NotFound404'
+
+  /api/tasks/{id}/status:
+    patch:
+      tags: [Tasks]
+      summary: Cập nhật trạng thái công việc (kiểm tra ràng buộc phụ thuộc & checklist DoD)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [TODO, IN_PROGRESS, REVIEW, DONE]
+      responses:
+        '200':
+          description: Cập nhật trạng thái thành công
+        '400':
+          $ref: '#/components/responses/BadRequest400'
+        '401':
+          $ref: '#/components/responses/Unauthorized401'
+        '403':
+          $ref: '#/components/responses/Forbidden403'
+        '404':
+          $ref: '#/components/responses/NotFound404'
+
+  /api/tasks/{id}/dependencies:
+    get:
+      tags: [Tasks]
+      summary: Lấy danh sách phụ thuộc tiền đề/kế tiếp của công việc
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Thành công
+        '401':
+          $ref: '#/components/responses/Unauthorized401'
+        '404':
+          $ref: '#/components/responses/NotFound404'
+    post:
+      tags: [Tasks]
+      summary: Thêm liên kết phụ thuộc (kiểm tra chống chu trình DAG)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDependencyRequest'
+      responses:
+        '201':
+          description: Thêm phụ thuộc thành công
+        '400':
+          $ref: '#/components/responses/BadRequest400'
+        '401':
+          $ref: '#/components/responses/Unauthorized401'
+        '403':
+          $ref: '#/components/responses/Forbidden403'
+
+  /api/tasks/dependencies/{dependencyId}:
+    delete:
+      tags: [Tasks]
+      summary: Xóa liên kết phụ thuộc
+      parameters:
+        - in: path
+          name: dependencyId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Đã xóa
+        '401':
+          $ref: '#/components/responses/Unauthorized401'
+        '403':
+          $ref: '#/components/responses/Forbidden403'
+        '404':
+          $ref: '#/components/responses/NotFound404'
+
+  /api/tasks/{id}/checklists:
+    get:
+      tags: [Tasks]
+      summary: Danh sách tiêu chí nghiệm thu (DoD)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Thành công
+        '401':
+          $ref: '#/components/responses/Unauthorized401'
+    post:
+      tags: [Tasks]
+      summary: Thêm mục checklist DoD
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateChecklistRequest'
+      responses:
+        '201':
+          description: Thành công
+        '400':
+          $ref: '#/components/responses/BadRequest400'
+
+  /api/tasks/checklists/{checklistId}/toggle:
+    put:
+      tags: [Tasks]
+      summary: Đánh dấu hoàn thành / chưa hoàn thành mục checklist
+      parameters:
+        - in: path
+          name: checklistId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Thành công
+        '404':
+          $ref: '#/components/responses/NotFound404'
+
+  /api/tasks/{id}/worklogs:
+    get:
+      tags: [Tasks]
+      summary: Lịch sử ghi nhận giờ công (WorkLogs)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Thành công
+    post:
+      tags: [Tasks]
+      summary: Ghi nhận giờ công thực tế cho công việc
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogWorkRequest'
+      responses:
+        '201':
+          description: Ghi nhận giờ làm thành công
+        '400':
+          $ref: '#/components/responses/BadRequest400'
+        '401':
+          $ref: '#/components/responses/Unauthorized401'
+        '403':
+          $ref: '#/components/responses/Forbidden403'
+
+  # ================= APPROVALS =================
+  /api/approvals:
+    get:
+      tags: [Approvals]
+      summary: Danh sách đề xuất phê duyệt (lọc theo vai trò)
+      responses:
+        '200':
+          description: Thành công
+        '401':
+          $ref: '#/components/responses/Unauthorized401'
+    post:
+      tags: [Approvals]
+      summary: Tạo đề xuất mới (xin lùi hạn, nghỉ phép, chi phí...)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateApprovalRequest'
+      responses:
+        '201':
+          description: Tạo đề xuất thành công
+        '400':
+          $ref: '#/components/responses/BadRequest400'
+        '401':
+          $ref: '#/components/responses/Unauthorized401'
+
+  /api/approvals/{id}/review:
+    patch:
+      tags: [Approvals]
+      summary: Duyệt hoặc từ chối đề xuất (ADMIN / MANAGER)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewApprovalRequest'
+      responses:
+        '200':
+          description: Đã xử lý đề xuất
+        '400':
+          $ref: '#/components/responses/BadRequest400'
+        '403':
+          $ref: '#/components/responses/Forbidden403'
+        '404':
+          $ref: '#/components/responses/NotFound404'
+
+  /api/approvals/{id}/ai-analyze:
+    post:
+      tags: [Approvals]
+      summary: Thẩm định tác động đề xuất bằng AI
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Phân tích tác động từ AI hoặc fallback
+        '429':
+          $ref: '#/components/responses/TooManyRequests429'
+
+  # ================= KPI & PAYROLL =================
+  /api/kpi:
+    get:
+      tags: [KPI & Payroll]
+      summary: Danh sách điểm KPI theo kỳ (EMPLOYEE chỉ xem được của chính mình)
+      parameters:
+        - in: query
+          name: month
+          schema:
+            type: integer
+        - in: query
+          name: year
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Thành công
+        '401':
+          $ref: '#/components/responses/Unauthorized401'
+
+  /api/kpi/calculate:
+    post:
+      tags: [KPI & Payroll]
+      summary: Tính toán và chốt điểm KPI theo chu kỳ (ADMIN / MANAGER)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PayrollPeriodRequest'
+      responses:
+        '200':
+          description: Đã tính KPI thành công
+        '403':
+          $ref: '#/components/responses/Forbidden403'
+
+  /api/kpi/payroll-what-if:
+    post:
+      tags: [KPI & Payroll]
+      summary: Mô phỏng What-if lương 3P theo điểm KPI & giờ công giả định (không ghi DB)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PayrollWhatIfRequest'
+      responses:
+        '200':
+          description: Kết quả mô phỏng lương 3P kèm so sánh chênh lệch
+        '400':
+          $ref: '#/components/responses/BadRequest400'
+        '401':
+          $ref: '#/components/responses/Unauthorized401'
+
+  /api/payroll:
+    get:
+      tags: [KPI & Payroll]
+      summary: Bảng lương 3P toàn doanh nghiệp theo kỳ
+      parameters:
+        - in: query
+          name: month
+          schema:
+            type: integer
+        - in: query
+          name: year
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Thành công
+        '401':
+          $ref: '#/components/responses/Unauthorized401'
+
+  /api/payroll/lock-period:
+    post:
+      tags: [KPI & Payroll]
+      summary: Khóa kỳ lương toàn công ty (ADMIN / MANAGER)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PayrollPeriodRequest'
+      responses:
+        '200':
+          description: Đã khóa kỳ lương
+        '403':
+          $ref: '#/components/responses/Forbidden403'
+
+  # ================= REPORTS =================
+  /api/reports/my-payroll:
+    get:
+      tags: [Reports]
+      summary: Phiếu lương 3P cá nhân của người dùng hiện tại
+      responses:
+        '200':
+          description: Thành công
+        '401':
+          $ref: '#/components/responses/Unauthorized401'
+
+  /api/reports/projects/{projectId}/burndown:
+    get:
+      tags: [Reports]
+      summary: Dữ liệu biểu đồ Burndown dự án (giờ kế hoạch vs thực tế theo ngày)
+      parameters:
+        - in: path
+          name: projectId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Thành công
+        '403':
+          $ref: '#/components/responses/Forbidden403'
+        '404':
+          $ref: '#/components/responses/NotFound404'
+
+  /api/reports/projects/{projectId}/evm:
+    get:
+      tags: [Reports]
+      summary: Chỉ số Earned Value Management (BAC, PV, EV, AC, SPI, CPI, EAC, VAC)
+      parameters:
+        - in: path
+          name: projectId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Thành công
+        '403':
+          $ref: '#/components/responses/Forbidden403'
+        '404':
+          $ref: '#/components/responses/NotFound404'
+
+  /api/reports/company-analytics:
+    get:
+      tags: [Reports]
+      summary: Báo cáo phân tích tổng hợp toàn doanh nghiệp (ADMIN / MANAGER)
+      responses:
+        '200':
+          description: Thành công
+        '403':
+          $ref: '#/components/responses/Forbidden403'
+
+  # ================= AI =================
+  /api/ai/chat:
+    post:
+      tags: [AI]
+      summary: Trợ lý AI hỏi đáp dữ liệu dự án trực tiếp (kèm fallback & telemetry X-AI-Source)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AiChatRequest'
+      responses:
+        '200':
+          description: Phản hồi từ Gemini hoặc bộ trả lời dự phòng
+        '400':
+          $ref: '#/components/responses/BadRequest400'
+        '429':
+          $ref: '#/components/responses/TooManyRequests429'
+
+  /api/ai/task-breakdown:
+    post:
+      tags: [AI]
+      summary: Phân rã công việc WBS & tiêu chí nghiệm thu DoD bằng AI
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                taskId:
+                  type: string
+                title:
+                  type: string
+                description:
+                  type: string
+      responses:
+        '200':
+          description: Danh sách subtask và checklist gợi ý
+        '429':
+          $ref: '#/components/responses/TooManyRequests429'
+
+  /api/ai/voice-command:
+    post:
+      tags: [AI]
+      summary: Phân tích câu lệnh giọng nói tiếng Việt (Gemini + Local Regex Fallback)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AiVoiceRequest'
+      responses:
+        '200':
+          description: Kết quả phân tích intent và thực thể
+        '400':
+          $ref: '#/components/responses/BadRequest400'
+        '429':
+          $ref: '#/components/responses/TooManyRequests429'
+
+  /api/ai/risks:
+    post:
+      tags: [AI]
+      summary: Phát hiện rủi ro dự án bằng AI
+      responses:
+        '200':
+          description: Thành công
+        '429':
+          $ref: '#/components/responses/TooManyRequests429'
+
+  # ================= ADMIN JOBS =================
+  /api/admin/jobs/deadline-reminder/run:
+    post:
+      tags: [Admin Jobs]
+      summary: Kích hoạt thủ công job quét và nhắc nhở deadline (ADMIN)
+      responses:
+        '200':
+          description: Đã chạy job nhắc deadline và trả về số thông báo đã tạo
+        '401':
+          $ref: '#/components/responses/Unauthorized401'
+        '403':
+          $ref: '#/components/responses/Forbidden403'
