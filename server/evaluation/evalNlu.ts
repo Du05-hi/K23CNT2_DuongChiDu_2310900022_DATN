@@ -34,11 +34,13 @@ interface SampleEvalRow {
   actualIntent: string;
   intentOk: boolean;
   titleOk: boolean;
+  titleSoftOk: boolean;
   assigneeOk: boolean;
   dateOk: boolean;
   timeOk: boolean;
   priorityOk: boolean;
   exactMatch: boolean;
+  exactMatchSoft: boolean;
   latencyMs: number;
   actualTitle: string;
   actualAssignee: string;
@@ -58,6 +60,48 @@ function normalizeTitle(s?: string | null): string {
     .trim();
 }
 
+function normalizeTitleSoft(s?: string | null): string {
+  if (!s) return '';
+  return s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isSoftTitleMatch(actual?: string | null, expected?: string | null): boolean {
+  const a = normalizeTitleSoft(actual);
+  const b = normalizeTitleSoft(expected);
+  if (!a || !b) return a === b;
+  if (a === b) return true;
+  if (a.includes(b) || b.includes(a)) return true;
+
+  const tokensA = a.split(' ').filter(Boolean);
+  const tokensB = b.split(' ').filter(Boolean);
+  if (tokensA.length === 0 || tokensB.length === 0) return false;
+
+  const freqB = new Map<string, number>();
+  for (const t of tokensB) {
+    freqB.set(t, (freqB.get(t) || 0) + 1);
+  }
+  let overlap = 0;
+  for (const t of tokensA) {
+    const count = freqB.get(t) || 0;
+    if (count > 0) {
+      overlap++;
+      freqB.set(t, count - 1);
+    }
+  }
+  if (overlap === 0) return false;
+  const precision = overlap / tokensA.length;
+  const recall = overlap / tokensB.length;
+  const f1 = (2 * precision * recall) / (precision + recall);
+  return f1 >= 0.7;
+}
+
 function evaluateResult(
   datasetName: string,
   sample: NluSample,
@@ -72,9 +116,11 @@ function evaluateResult(
   if (!intentOk) errors.push(`intent(${exp.intent}!=${res.intent})`);
 
   let titleOk = true;
+  let titleSoftOk = true;
   if (exp.title !== null) {
     titleOk = normalizeTitle(res.data?.title) === normalizeTitle(exp.title);
-    if (!titleOk) errors.push(`title("${exp.title}"!="${res.data?.title || ''}")`);
+    titleSoftOk = isSoftTitleMatch(res.data?.title, exp.title);
+    if (!titleOk) errors.push(`title("${exp.title}"!="${res.data?.title || ''}"${titleSoftOk ? ' [soft ok]' : ''})`);
   }
 
   let assigneeOk = true;
@@ -103,6 +149,7 @@ function evaluateResult(
   }
 
   const exactMatch = intentOk && titleOk && assigneeOk && dateOk && timeOk && priorityOk;
+  const exactMatchSoft = intentOk && titleSoftOk && assigneeOk && dateOk && timeOk && priorityOk;
 
   return {
     dataset: datasetName,
@@ -113,11 +160,13 @@ function evaluateResult(
     actualIntent: res.intent,
     intentOk,
     titleOk,
+    titleSoftOk,
     assigneeOk,
     dateOk,
     timeOk,
     priorityOk,
     exactMatch,
+    exactMatchSoft,
     latencyMs,
     actualTitle: res.data?.title || '',
     actualAssignee: (res.data as any)?.assignee || '',
@@ -135,6 +184,7 @@ function summarize(rows: SampleEvalRow[], samples: NluSample[]) {
 
   const titleTotal = samples.filter((s) => s.expected.title !== null).length;
   const titleCorrect = rows.filter((r, i) => samples[i].expected.title !== null && r.titleOk).length;
+  const titleSoftCorrect = rows.filter((r, i) => samples[i].expected.title !== null && r.titleSoftOk).length;
 
   const assigneeTotal = samples.filter((s) => s.expected.assignee !== null).length;
   const assigneeCorrect = rows.filter((r, i) => samples[i].expected.assignee !== null && r.assigneeOk).length;
@@ -149,6 +199,7 @@ function summarize(rows: SampleEvalRow[], samples: NluSample[]) {
   const priorityCorrect = rows.filter((r, i) => samples[i].expected.priority !== null && r.priorityOk).length;
 
   const exactCount = rows.filter((r) => r.exactMatch).length;
+  const exactSoftCount = rows.filter((r) => r.exactMatchSoft).length;
   const avgLatencyMs = rows.reduce((sum, r) => sum + r.latencyMs, 0) / Math.max(1, total);
 
   const pct = (a: number, b: number) => (b === 0 ? 'N/A' : `${((a / b) * 100).toFixed(1)}% (${a}/${b})`);
@@ -157,13 +208,16 @@ function summarize(rows: SampleEvalRow[], samples: NluSample[]) {
     total,
     intent: pct(intentCorrect, total),
     title: pct(titleCorrect, titleTotal),
+    titleSoft: pct(titleSoftCorrect, titleTotal),
     assignee: pct(assigneeCorrect, assigneeTotal),
     date: pct(dateCorrect, dateTotal),
     time: pct(timeCorrect, timeTotal),
     priority: pct(priorityCorrect, priorityTotal),
     exactMatch: pct(exactCount, total),
+    exactMatchSoft: pct(exactSoftCount, total),
     avgLatencyMs: avgLatencyMs.toFixed(3),
     exactCount,
+    exactSoftCount,
     wrongRows: rows.filter((r) => !r.exactMatch),
   };
 }
@@ -207,12 +261,14 @@ async function evaluateDataset(
   const fbSummary = summarize(fallbackRows, samples);
   console.log(`[Fallback Regex - ${label}]`, {
     intent: fbSummary.intent,
-    title: fbSummary.title,
+    titleExact: fbSummary.title,
+    titleSoft: fbSummary.titleSoft,
     assignee: fbSummary.assignee,
     date: fbSummary.date,
     time: fbSummary.time,
     priority: fbSummary.priority,
-    exactMatch: fbSummary.exactMatch,
+    exactMatchStrict: fbSummary.exactMatch,
+    exactMatchSoft: fbSummary.exactMatchSoft,
     avgLatencyMs: `${fbSummary.avgLatencyMs} ms`,
   });
 
@@ -312,11 +368,13 @@ async function run() {
     'actual_intent',
     'intent_ok',
     'title_ok',
+    'title_soft_ok',
     'assignee_ok',
     'date_ok',
     'time_ok',
     'priority_ok',
     'exact_match',
+    'exact_match_soft',
     'latency_ms',
     'errors',
   ].join(',');
@@ -333,11 +391,13 @@ async function run() {
         r.actualIntent,
         r.intentOk,
         r.titleOk,
+        r.titleSoftOk,
         r.assigneeOk,
         r.dateOk,
         r.timeOk,
         r.priorityOk,
         r.exactMatch,
+        r.exactMatchSoft,
         r.latencyMs.toFixed(3),
         r.errors.join('; '),
       ]
@@ -361,12 +421,14 @@ async function run() {
     md.push('| Chỉ số | `fallbackParseVoiceCommand` (Regex) | `parseVoiceIntent` (Gemini) |');
     md.push('|---|---:|---:|');
     md.push(`| Độ chính xác Ý định (\`intent\`) | ${ds.fbSummary.intent} | ${ds.geminiSummary ? ds.geminiSummary.intent : 'Chưa chạy'} |`);
-    md.push(`| Độ chính xác Tiêu đề (\`title\`) | ${ds.fbSummary.title} | ${ds.geminiSummary ? ds.geminiSummary.title : 'Chưa chạy'} |`);
+    md.push(`| Độ chính xác Tiêu đề — Exact (\`title\`) | ${ds.fbSummary.title} | ${ds.geminiSummary ? ds.geminiSummary.title : 'Chưa chạy'} |`);
+    md.push(`| Độ chính xác Tiêu đề — Soft (F1 >= 0.7 / chứa nhau) | ${ds.fbSummary.titleSoft} | ${ds.geminiSummary ? ds.geminiSummary.titleSoft : 'Chưa chạy'} |`);
     md.push(`| Độ chính xác Người thực hiện (\`assignee\`) | ${ds.fbSummary.assignee} | ${ds.geminiSummary ? ds.geminiSummary.assignee : 'Chưa chạy'} |`);
     md.push(`| Độ chính xác Ngày (\`date\`) | ${ds.fbSummary.date} | ${ds.geminiSummary ? ds.geminiSummary.date : 'Chưa chạy'} |`);
     md.push(`| Độ chính xác Giờ (\`time\`) | ${ds.fbSummary.time} | ${ds.geminiSummary ? ds.geminiSummary.time : 'Chưa chạy'} |`);
     md.push(`| Độ chính xác Độ ưu tiên (\`priority\`) | ${ds.fbSummary.priority} | ${ds.geminiSummary ? ds.geminiSummary.priority : 'Chưa chạy'} |`);
-    md.push(`| **Khớp toàn phần (Exact Match)** | **${ds.fbSummary.exactMatch}** | **${ds.geminiSummary ? ds.geminiSummary.exactMatch : 'Chưa chạy'}** |`);
+    md.push(`| **Khớp toàn phần — Strict** | **${ds.fbSummary.exactMatch}** | **${ds.geminiSummary ? ds.geminiSummary.exactMatch : 'Chưa chạy'}** |`);
+    md.push(`| **Khớp toàn phần — Soft** | **${ds.fbSummary.exactMatchSoft}** | **${ds.geminiSummary ? ds.geminiSummary.exactMatchSoft : 'Chưa chạy'}** |`);
     md.push(`| Thời gian xử lý trung bình | ${ds.fbSummary.avgLatencyMs} ms/câu | ${ds.geminiSummary ? `${ds.geminiSummary.avgLatencyMs} ms/câu` : 'Chưa chạy'} |`);
     md.push('');
     md.push(`> **Ghi chú Gemini (${ds.name})**: ${ds.geminiNote}`);
