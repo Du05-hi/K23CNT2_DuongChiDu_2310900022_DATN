@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  buildReferenceDateInfo,
   fallbackParseVoiceCommand,
   fallbackProcessVoiceCommand,
   calculateFallbackProjectRisks,
@@ -168,5 +169,42 @@ describe('geminiService fallbacks (không gọi API thật)', () => {
       totalTasksCount: 10,
     });
     expect(dReview).toContain('Hạng D');
+  });
+
+  it('buildReferenceDateInfo tính đúng thứ, ngày, tháng, năm theo múi giờ Asia/Ho_Chi_Minh', () => {
+    const fri = buildReferenceDateInfo('2026-10-23T10:00:00.000Z');
+    expect(fri.year).toBe(2026);
+    expect(fri.month).toBe(10);
+    expect(fri.day).toBe(23);
+    expect(fri.dayOfWeek).toBe('Thứ Sáu');
+    expect(fri.dayOfWeekIndex).toBe(5);
+    expect(fri.isoDate).toBe('2026-10-23');
+    expect(fri.tomorrowIsoDate).toBe('2026-10-24');
+    expect(fri.dayAfterTomorrowIsoDate).toBe('2026-10-25');
+    expect(fri.time).toBe('17:00');
+    expect(fri.promptSentence).toBe('Hôm nay là Thứ Sáu, ngày 23 tháng 10 năm 2026');
+
+    // Kiểm tra lệch ngày qua 00:00 theo UTC+7 (18:30Z ngày 23 -> 01:30 ngày 24 tại VN)
+    const vnNextDay = buildReferenceDateInfo('2026-10-23T18:30:00.000Z');
+    expect(vnNextDay.isoDate).toBe('2026-10-24');
+    expect(vnNextDay.dayOfWeek).toBe('Thứ Bảy');
+    expect(vnNextDay.time).toBe('01:30');
+    expect(vnNextDay.promptSentence).toBe('Hôm nay là Thứ Bảy, ngày 24 tháng 10 năm 2026');
+
+    // Kiểm tra Chủ Nhật và chuyển năm
+    const sunday = buildReferenceDateInfo('2026-11-29T10:00:00+07:00');
+    expect(sunday.dayOfWeek).toBe('Chủ Nhật');
+    expect(sunday.dayOfWeekIndex).toBe(0);
+
+    const yearEnd = buildReferenceDateInfo('2026-12-31T10:00:00+07:00');
+    expect(yearEnd.tomorrowIsoDate).toBe('2027-01-01');
+    expect(yearEnd.dayAfterTomorrowIsoDate).toBe('2027-01-02');
+
+    const dynamicCreate = fallbackParseVoiceCommand(
+      'Tạo task họp đầu năm vào ngày mai',
+      undefined,
+      '2026-12-31T10:00:00+07:00'
+    );
+    expect(dynamicCreate.data.date).toBe('2027-01-01');
   });
 });

@@ -1595,11 +1595,101 @@ function extractAssigneeFromText(
   return { textWithoutAssignee: rawText };
 }
 
+const VIETNAM_TIMEZONE = 'Asia/Ho_Chi_Minh';
+
+const WEEKDAY_MAP: Record<string, { index: number; label: string }> = {
+  Sun: { index: 0, label: 'Chủ Nhật' },
+  Mon: { index: 1, label: 'Thứ Hai' },
+  Tue: { index: 2, label: 'Thứ Ba' },
+  Wed: { index: 3, label: 'Thứ Tư' },
+  Thu: { index: 4, label: 'Thứ Năm' },
+  Fri: { index: 5, label: 'Thứ Sáu' },
+  Sat: { index: 6, label: 'Thứ Bảy' },
+};
+
+export interface ReferenceDateInfo {
+  year: number;
+  month: number;
+  day: number;
+  dayOfWeekIndex: number;
+  dayOfWeek: string;
+  isoDate: string;
+  tomorrowIsoDate: string;
+  dayAfterTomorrowIsoDate: string;
+  time: string;
+  formattedVi: string;
+  promptSentence: string;
+}
+
+function addDaysToIsoDate(year: number, month: number, day: number, offsetDays: number): string {
+  const dt = new Date(Date.UTC(year, month - 1, day + offsetDays));
+  const y = dt.getUTCFullYear();
+  const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(dt.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Dựng thông tin ngày tham chiếu theo múi giờ Việt Nam (Asia/Ho_Chi_Minh)
+ * phục vụ prompt AI và bộ phân tích fallback.
+ */
+export function buildReferenceDateInfo(referenceDate?: Date | string): ReferenceDateInfo {
+  let targetDate = referenceDate ? new Date(referenceDate) : new Date();
+  if (isNaN(targetDate.getTime())) {
+    targetDate = new Date();
+  }
+
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: VIETNAM_TIMEZONE,
+    weekday: 'short',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(targetDate);
+
+  const getPart = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((p) => p.type === type)?.value || '';
+
+  const weekdayInfo = WEEKDAY_MAP[getPart('weekday')] || WEEKDAY_MAP.Mon;
+  const year = parseInt(getPart('year'), 10);
+  const month = parseInt(getPart('month'), 10);
+  const day = parseInt(getPart('day'), 10);
+  const hour = getPart('hour').padStart(2, '0');
+  const minute = getPart('minute').padStart(2, '0');
+
+  const monthStr = String(month).padStart(2, '0');
+  const dayStr = String(day).padStart(2, '0');
+  const isoDate = `${year}-${monthStr}-${dayStr}`;
+  const formattedVi = `${weekdayInfo.label}, ngày ${dayStr} tháng ${monthStr} năm ${year}`;
+
+  return {
+    year,
+    month,
+    day,
+    dayOfWeekIndex: weekdayInfo.index,
+    dayOfWeek: weekdayInfo.label,
+    isoDate,
+    tomorrowIsoDate: addDaysToIsoDate(year, month, day, 1),
+    dayAfterTomorrowIsoDate: addDaysToIsoDate(year, month, day, 2),
+    time: `${hour}:${minute}`,
+    formattedVi,
+    promptSentence: `Hôm nay là ${formattedVi}`,
+  };
+}
+
 /**
  * Helper dự phòng bóc tách bằng Regex tiếng Việt khi Gemini API bận hoặc offline
  */
-export function fallbackParseVoiceCommand(text: string, userNames?: string[]): VoiceParsedResult {
+export function fallbackParseVoiceCommand(
+  text: string,
+  userNames?: string[],
+  referenceDate?: Date | string
+): VoiceParsedResult {
   markAiFallback();
+  const ref = buildReferenceDateInfo(referenceDate);
   const rawText = text.trim();
   const lower = rawText.toLowerCase();
   const folded = stripVietnameseDiacritics(rawText);
@@ -1623,7 +1713,7 @@ export function fallbackParseVoiceCommand(text: string, userNames?: string[]): V
       folded.includes('lich trinh'));
 
   if (isSummary) {
-    let summaryDate = '2026-10-23';
+    let summaryDate = ref.isoDate;
     const sSlashMatch = folded.match(/(?:ngay\s+)?(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?/i);
     const sWordMatch = folded.match(/ngay\s+(\d{1,2})\s+thang\s+(\d{1,2})(?:\s+nam\s+(\d{4}))?/i);
     const sDayOnlyMatch = folded.match(/ngay\s+(\d{1,2})(?!\s*[\/:])(?!\s*thang)/i);
@@ -1631,20 +1721,20 @@ export function fallbackParseVoiceCommand(text: string, userNames?: string[]): V
     if (sSlashMatch) {
       const d = parseInt(sSlashMatch[1], 10);
       const m = parseInt(sSlashMatch[2], 10);
-      const y = sSlashMatch[3] ? parseInt(sSlashMatch[3], 10) : 2026;
+      const y = sSlashMatch[3] ? parseInt(sSlashMatch[3], 10) : ref.year;
       summaryDate = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
     } else if (sWordMatch) {
       const d = parseInt(sWordMatch[1], 10);
       const m = parseInt(sWordMatch[2], 10);
-      const y = sWordMatch[3] ? parseInt(sWordMatch[3], 10) : 2026;
+      const y = sWordMatch[3] ? parseInt(sWordMatch[3], 10) : ref.year;
       summaryDate = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
     } else if (sDayOnlyMatch) {
       const d = parseInt(sDayOnlyMatch[1], 10);
-      summaryDate = `2026-10-${String(d).padStart(2, '0')}`;
+      summaryDate = `${ref.year}-${String(ref.month).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
     } else if (/\b(ngay mai|hom sau|sang mai|trua mai|chieu mai|toi mai)\b/i.test(folded)) {
-      summaryDate = '2026-10-24';
+      summaryDate = ref.tomorrowIsoDate;
     } else if (folded.includes('ngay kia') || folded.includes('ngay mot')) {
-      summaryDate = '2026-10-25';
+      summaryDate = ref.dayAfterTomorrowIsoDate;
     }
 
     return {
@@ -1696,8 +1786,9 @@ export function fallbackParseVoiceCommand(text: string, userNames?: string[]): V
   }
 
   // 3. Mặc định hoặc nhận diện Ý ĐỊNH: CREATE_TASK (Tạo/Thêm công việc/Lịch hẹn)
-  const currentYear = 2026;
-  const now = new Date(2026, 9, 23, 17, 0, 0); // Mốc chuẩn hệ thống 23/10/2026 (Thứ Sáu)
+  const currentYear = ref.year;
+  const currentMonthIndex = ref.month - 1;
+  const now = new Date(ref.year, currentMonthIndex, ref.day, 17, 0, 0);
 
   let targetDate = new Date(now);
   let hasExplicitDate = false;
@@ -1721,7 +1812,7 @@ export function fallbackParseVoiceCommand(text: string, userNames?: string[]): V
     hasExplicitDate = true;
   } else if (dayOnlyMatch) {
     const day = parseInt(dayOnlyMatch[1], 10);
-    targetDate = new Date(currentYear, 9, day);
+    targetDate = new Date(currentYear, currentMonthIndex, day);
     hasExplicitDate = true;
   } else if (/\b(hom nay|toi nay|chieu nay|sang nay)\b/i.test(folded)) {
     targetDate = new Date(now);
@@ -1927,8 +2018,12 @@ export function normalizeVoiceParsedResult(
 /**
  * 8. Phân tích câu lệnh giọng nói thông minh bằng Gemini AI với Fallback tự động
  */
-export async function parseVoiceIntent(text: string): Promise<VoiceParsedResult> {
-  const fallback = fallbackParseVoiceCommand(text);
+export async function parseVoiceIntent(
+  text: string,
+  referenceDate?: Date | string
+): Promise<VoiceParsedResult> {
+  const ref = buildReferenceDateInfo(referenceDate);
+  const fallback = fallbackParseVoiceCommand(text, undefined, referenceDate);
   const apiKey = getGeminiApiKey();
 
   if (!apiKey) {
@@ -1936,9 +2031,14 @@ export async function parseVoiceIntent(text: string): Promise<VoiceParsedResult>
   }
 
   try {
+    const nextFridayDiff = 5 - ref.dayOfWeekIndex <= 0 ? 5 - ref.dayOfWeekIndex + 7 : 5 - ref.dayOfWeekIndex;
+    const nextFridayIso = addDaysToIsoDate(ref.year, ref.month, ref.day, nextFridayDiff);
+    const sampleSummaryIso = addDaysToIsoDate(ref.year, ref.month, ref.day, 6);
+    const sampleSummaryDm = `${sampleSummaryIso.slice(8, 10)}/${sampleSummaryIso.slice(5, 7)}`;
+
     const prompt = `
-Bạn là Trợ lý AI phân tích ngôn ngữ tự nhiên (NLP Voice Parser) cho hệ thống lịch làm việc công ty năm 2026.
-Thời điểm hiện tại của hệ thống: Thứ Sáu, ngày 23 tháng 10 năm 2026.
+Bạn là Trợ lý AI phân tích ngôn ngữ tự nhiên (NLP Voice Parser) cho hệ thống lịch làm việc công ty.
+Thời điểm hiện tại của hệ thống: ${ref.promptSentence} (múi giờ Asia/Ho_Chi_Minh).
 
 Hãy phân tích câu lệnh bằng giọng nói tiếng Việt sau của người dùng:
 "${text}"
@@ -1947,21 +2047,21 @@ YÊU CẦU PHÂN LOẠI Ý ĐỊNH (INTENT) VÀ TRÍCH XUẤT ĐỦ TRƯỜNG:
 1. "CREATE_TASK": Người dùng muốn tạo việc, thêm lịch hẹn, nhắc nhở, giao việc, nộp bài, deadline...
    - title: Tên công việc chính ngắn gọn, đã loại bỏ tiền tố lệnh ("tạo việc", "nhắc tôi", "giao cho [tên]..."), thời gian và từ khóa độ ưu tiên.
    - assignee: Tên người thực hiện (ví dụ "Minh", "Lan", "Nguyễn Văn Minh") nếu câu có giao/nhờ/phân công cho ai đó; nếu không có thì trả về null.
-   - dueDate & date: Ngày thực hiện định dạng "YYYY-MM-DD". Nếu "hôm nay" -> "2026-10-23", "ngày mai" -> "2026-10-24", "ngày mốt/kia" -> "2026-10-25", không nêu ngày -> "2026-10-23".
+   - dueDate & date: Ngày thực hiện định dạng "YYYY-MM-DD". Nếu "hôm nay" -> "${ref.isoDate}", "ngày mai" -> "${ref.tomorrowIsoDate}", "ngày mốt/kia" -> "${ref.dayAfterTomorrowIsoDate}", không nêu ngày -> "${ref.isoDate}".
    - time: Giờ định dạng "HH:mm". Nếu không nêu giờ, mặc định "09:00".
-   - deadline: ISO 8601 theo date và time (ví dụ "2026-10-24T15:00:00").
+   - deadline: ISO 8601 theo date và time (ví dụ "${ref.tomorrowIsoDate}T15:00:00").
    - priority: "URGENT" (gấp, khẩn cấp, quan trọng), "HIGH" (ưu tiên cao, mức cao), "LOW" (mức thấp, ưu tiên thấp), mặc định "MEDIUM".
-2. "SUMMARY": Người dùng muốn xem tóm tắt, báo cáo lịch trình ("tóm tắt công việc ngày 29", "ngày mai có việc gì", "hôm nay làm gì"). Điền date & dueDate tương ứng, assignee/time/priority để null.
+2. "SUMMARY": Người dùng muốn xem tóm tắt, báo cáo lịch trình ("tóm tắt công việc ngày ${sampleSummaryIso.slice(8, 10)}", "ngày mai có việc gì", "hôm nay làm gì"). Điền date & dueDate tương ứng, assignee/time/priority để null.
 3. "FILTER": Người dùng muốn tìm kiếm hoặc lọc công việc/dự án ("tìm...", "lọc...", "các việc quá hạn", "chưa xong").
    - filterTarget: "PENDING" | "PROJECTS" | "TASKS" | "ALL", searchQuery: từ khóa tìm kiếm sạch.
 
 VÍ DỤ MẪU (FEW-SHOT):
 - Input: "Giao cho Lan viết báo cáo tổng kết sprint vào ngày mai lúc 15:00 ưu tiên cao"
-  Output: {"intent":"CREATE_TASK","confidence":0.98,"data":{"title":"Viết báo cáo tổng kết sprint","assignee":"Lan","dueDate":"2026-10-24","date":"2026-10-24","time":"15:00","deadline":"2026-10-24T15:00:00","priority":"HIGH","filterTarget":null,"searchQuery":null}}
+  Output: {"intent":"CREATE_TASK","confidence":0.98,"data":{"title":"Viết báo cáo tổng kết sprint","assignee":"Lan","dueDate":"${ref.tomorrowIsoDate}","date":"${ref.tomorrowIsoDate}","time":"15:00","deadline":"${ref.tomorrowIsoDate}T15:00:00","priority":"HIGH","filterTarget":null,"searchQuery":null}}
 - Input: "Tạo việc kiểm tra bảo mật OAuth vào thứ sáu tuần sau gấp"
-  Output: {"intent":"CREATE_TASK","confidence":0.97,"data":{"title":"Kiểm tra bảo mật OAuth","assignee":null,"dueDate":"2026-10-30","date":"2026-10-30","time":"09:00","deadline":"2026-10-30T09:00:00","priority":"URGENT","filterTarget":null,"searchQuery":null}}
-- Input: "Ngày 29/10 có việc gì"
-  Output: {"intent":"SUMMARY","confidence":0.97,"data":{"title":"Tóm tắt lịch trình ngày 2026-10-29","assignee":null,"dueDate":"2026-10-29","date":"2026-10-29","time":null,"deadline":null,"priority":null,"filterTarget":null,"searchQuery":null}}
+  Output: {"intent":"CREATE_TASK","confidence":0.97,"data":{"title":"Kiểm tra bảo mật OAuth","assignee":null,"dueDate":"${nextFridayIso}","date":"${nextFridayIso}","time":"09:00","deadline":"${nextFridayIso}T09:00:00","priority":"URGENT","filterTarget":null,"searchQuery":null}}
+- Input: "Ngày ${sampleSummaryDm} có việc gì"
+  Output: {"intent":"SUMMARY","confidence":0.97,"data":{"title":"Tóm tắt lịch trình ngày ${sampleSummaryIso}","assignee":null,"dueDate":"${sampleSummaryIso}","date":"${sampleSummaryIso}","time":null,"deadline":null,"priority":null,"filterTarget":null,"searchQuery":null}}
 
 TRẢ VỀ DUY NHẤT 1 ĐỐI TƯỢNG JSON THEO ĐỊNH DẠNG SAU:
 {
@@ -2185,17 +2285,16 @@ export function fallbackProcessVoiceCommand(
     lower.includes('xem lịch');
 
   if (isQuerySchedule) {
-    let targetD = new Date(now);
+    const ref = buildReferenceDateInfo(currentDateInput);
+    let dateStr = ref.isoDate;
     if (lower.includes('ngày mai') || lower.includes('mai')) {
-      targetD.setDate(targetD.getDate() + 1);
+      dateStr = ref.tomorrowIsoDate;
     } else if (lower.includes('ngày kia') || lower.includes('ngày mốt')) {
-      targetD.setDate(targetD.getDate() + 2);
+      dateStr = ref.dayAfterTomorrowIsoDate;
     }
 
-    const y = targetD.getFullYear();
-    const m = String(targetD.getMonth() + 1).padStart(2, '0');
-    const d = String(targetD.getDate()).padStart(2, '0');
-    const dateStr = `${y}-${m}-${d}`;
+    const m = dateStr.slice(5, 7);
+    const d = dateStr.slice(8, 10);
 
     const matchingTasks = userTasks.filter((t) => t.dueDate && t.dueDate.startsWith(dateStr));
     let speechResponse = '';
@@ -2220,7 +2319,7 @@ export function fallbackProcessVoiceCommand(
   }
 
   // 5. Ý định CREATE_TASK (Thêm việc / Lên lịch hẹn)
-  const legacy = fallbackParseVoiceCommand(text);
+  const legacy = fallbackParseVoiceCommand(text, undefined, currentDateInput);
   const taskTitle = legacy.data.title || 'Công việc thêm bằng giọng nói';
   const taskDeadline = legacy.data.deadline || now.toISOString();
   const taskPriority = legacy.data.priority || 'MEDIUM';
@@ -2258,12 +2357,9 @@ export async function processMultiIntentVoiceCommand(
   }
 
   try {
-    const baseDate = currentDate ? new Date(currentDate) : new Date();
-    const dateObj = isNaN(baseDate.getTime()) ? new Date() : baseDate;
-    const days = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
-    const dayOfWeek = days[dateObj.getDay()];
-    const dateFormatted = `${dateObj.getFullYear()}-${String(dateObj.getMonth() + 1).padStart(2, '0')}-${String(dateObj.getDate()).padStart(2, '0')}`;
-    const timeFormatted = `${String(dateObj.getHours()).padStart(2, '0')}:${String(dateObj.getMinutes()).padStart(2, '0')}`;
+    const ref = buildReferenceDateInfo(currentDate);
+    const dateFormatted = ref.isoDate;
+    const timeFormatted = ref.time;
 
     const tasksBrief = userTasks.slice(0, 40).map((t) => ({
       id: t.id,
@@ -2274,8 +2370,8 @@ export async function processMultiIntentVoiceCommand(
     }));
 
     const prompt = `
-Bạn là Trợ lý AI Voice NLU tiếng Việt chuyên sâu cho nền tảng quản trị công việc & lịch trình TaskFlow năm 2026.
-Thời điểm hiện tại của hệ thống: ${dayOfWeek}, ngày ${dateFormatted} lúc ${timeFormatted}. Múi giờ Việt Nam (UTC+7).
+Bạn là Trợ lý AI Voice NLU tiếng Việt chuyên sâu cho nền tảng quản trị công việc & lịch trình TaskFlow.
+Thời điểm hiện tại của hệ thống: ${ref.promptSentence} lúc ${timeFormatted} (${dateFormatted}). Múi giờ Việt Nam (Asia/Ho_Chi_Minh, UTC+7).
 
 CÂU NÓI CỦA NGƯỜI DÙNG:
 "${transcript}"

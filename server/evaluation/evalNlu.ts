@@ -11,6 +11,9 @@ import {
   VoiceParsedResult,
 } from '../src/services/geminiService';
 
+// Giữ ngày tham chiếu cố định để đảm bảo tính tái lập của benchmark NLU
+const EVAL_REFERENCE_DATE = new Date('2026-10-23T17:00:00+07:00');
+
 interface NluSample {
   id: number;
   category: string;
@@ -261,7 +264,7 @@ async function evaluateDataset(
   const fallbackRows: SampleEvalRow[] = [];
   for (const sample of samples) {
     const t0 = performance.now();
-    const res = fallbackParseVoiceCommand(sample.text);
+    const res = fallbackParseVoiceCommand(sample.text, undefined, EVAL_REFERENCE_DATE);
     const t1 = performance.now();
     fallbackRows.push(evaluateResult(name, sample, res, t1 - t0));
   }
@@ -293,17 +296,19 @@ async function evaluateDataset(
     for (let i = 0; i < samples.length; i++) {
       const sample = samples[i];
       const t0 = performance.now();
-      let res: VoiceParsedResult = fallbackParseVoiceCommand(sample.text);
+      let res: VoiceParsedResult = fallbackParseVoiceCommand(sample.text, undefined, EVAL_REFERENCE_DATE);
       let fellBack = true;
 
       for (let attempt = 1; attempt <= 2; attempt++) {
         try {
-          const tracked = await runWithAiMetaTracking(() => parseVoiceIntent(sample.text));
+          const tracked = await runWithAiMetaTracking(() =>
+            parseVoiceIntent(sample.text, EVAL_REFERENCE_DATE)
+          );
           res = tracked.result;
           fellBack = tracked.meta.source !== 'gemini';
           if (!fellBack) break;
         } catch {
-          res = fallbackParseVoiceCommand(sample.text);
+          res = fallbackParseVoiceCommand(sample.text, undefined, EVAL_REFERENCE_DATE);
           fellBack = true;
         }
         if (attempt < 2) {
@@ -431,7 +436,7 @@ async function run() {
   md.push('');
   md.push(`- **Bộ Development (\`nluDataset.json\`)**: ${devResult.samples.length} câu lệnh tiếng Việt.`);
   md.push(`- **Bộ Held-out (\`nluHeldout.json\`)**: ${heldoutResult.samples.length} câu lệnh tiếng Việt độc lập mới (không dùng để tinh chỉnh bộ fallback).`);
-  md.push('- **Mốc thời gian tham chiếu**: `2026-10-23` (khớp với hằng số tham chiếu trong `fallbackParseVoiceCommand` và prompt `parseVoiceIntent`).');
+  md.push('- **Mốc thời gian tham chiếu**: `2026-10-23` (truyền cố định vào `fallbackParseVoiceCommand` và `parseVoiceIntent` để đảm bảo tính tái lập).');
   md.push('- **Cách tính khớp tiêu đề**: `Exact` (khớp chuỗi sau chuẩn hóa chữ thường + bỏ dấu câu) và `Soft` (bỏ dấu tiếng Việt, bỏ dấu câu, khớp nếu một chuỗi chứa chuỗi kia hoặc F1 token ≥ 0.7).');
   md.push('');
   md.push('## Bảng tổng hợp so sánh: Development vs Held-out | Strict vs Soft | Fallback vs Gemini');
