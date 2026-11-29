@@ -4,6 +4,7 @@ import {
   fallbackProcessVoiceCommand,
   calculateFallbackProjectRisks,
   generateKpiFallbackReview,
+  normalizeVoiceParsedResult,
 } from '../src/services/geminiService';
 
 describe('geminiService fallbacks (không gọi API thật)', () => {
@@ -48,6 +49,52 @@ describe('geminiService fallbacks (không gọi API thật)', () => {
     expect(c4.intent).toBe('CREATE_TASK');
     expect(c4.data.assignee).toBe('Phạm Thu Hương');
     expect(c4.data.title).toBe('Chuẩn bị dữ liệu demo');
+  });
+
+  it('normalizeVoiceParsedResult đọc đủ các trường title, assignee, dueDate, time, priority, intent từ Gemini JSON', () => {
+    const fallback = fallbackParseVoiceCommand('Giao cho Minh kiểm thử API ngày mai lúc 14:00 ưu tiên cao');
+
+    const withAssignee = normalizeVoiceParsedResult(
+      {
+        intent: 'CREATE_TASK',
+        confidence: 0.96,
+        data: {
+          title: 'Kiểm thử API',
+          assignee: 'Minh',
+          dueDate: '2026-10-24',
+          time: '14:00',
+          priority: 'HIGH',
+        },
+      },
+      fallback
+    );
+
+    expect(withAssignee.intent).toBe('CREATE_TASK');
+    expect(withAssignee.data.title).toBe('Kiểm thử API');
+    expect(withAssignee.data.assignee).toBe('Minh');
+    expect(withAssignee.data.dueDate).toBe('2026-10-24');
+    expect(withAssignee.data.date).toBe('2026-10-24');
+    expect(withAssignee.data.time).toBe('14:00');
+    expect(withAssignee.data.priority).toBe('HIGH');
+
+    const withoutAssignee = normalizeVoiceParsedResult(
+      {
+        intent: 'CREATE_TASK',
+        confidence: 0.95,
+        data: {
+          title: 'Họp sprint',
+          assignee: null as any,
+          date: '2026-10-25',
+          time: '09:00',
+          priority: 'medium' as any,
+        },
+      },
+      fallback
+    );
+
+    expect(withoutAssignee.data.assignee).toBeUndefined();
+    expect(withoutAssignee.data.dueDate).toBe('2026-10-25');
+    expect(withoutAssignee.data.priority).toBe('MEDIUM');
   });
 
   it('fallbackProcessVoiceCommand xử lý NAVIGATE, COMPLETE_TASK và CREATE_TASK', () => {

@@ -1477,6 +1477,7 @@ export interface VoiceParsedResult {
     assignee?: string;
     deadline?: string; // ISO 8601 string
     date?: string; // YYYY-MM-DD
+    dueDate?: string; // YYYY-MM-DD (alias cho date)
     time?: string; // HH:mm
     priority?: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
     filterTarget?: 'ALL' | 'PENDING' | 'PROJECTS' | 'TASKS';
@@ -1874,6 +1875,55 @@ export function fallbackParseVoiceCommand(text: string, userNames?: string[]): V
   };
 }
 
+const VALID_VOICE_PRIORITIES = new Set(['LOW', 'MEDIUM', 'HIGH', 'URGENT']);
+
+export function normalizeVoiceParsedResult(
+  parsed: Partial<VoiceParsedResult> | null | undefined,
+  fallback: VoiceParsedResult
+): VoiceParsedResult {
+  if (!parsed || !parsed.intent) {
+    return fallback;
+  }
+
+  const rawData = (parsed.data || {}) as Record<string, any>;
+  const resolvedDate =
+    (typeof rawData.dueDate === 'string' && rawData.dueDate.trim()) ||
+    (typeof rawData.date === 'string' && rawData.date.trim()) ||
+    fallback.data.date;
+
+  const rawAssignee = typeof rawData.assignee === 'string' ? rawData.assignee.trim() : '';
+  const resolvedAssignee =
+    rawAssignee && rawAssignee.toLowerCase() !== 'null' && rawAssignee.toLowerCase() !== 'none'
+      ? rawAssignee
+      : undefined;
+
+  const rawPriority = typeof rawData.priority === 'string' ? rawData.priority.trim().toUpperCase() : '';
+  const resolvedPriority = VALID_VOICE_PRIORITIES.has(rawPriority)
+    ? (rawPriority as 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT')
+    : fallback.data.priority;
+
+  const resolvedTitle =
+    typeof rawData.title === 'string' && rawData.title.trim() ? rawData.title.trim() : fallback.data.title;
+
+  const resolvedTime =
+    typeof rawData.time === 'string' && rawData.time.trim() ? rawData.time.trim() : fallback.data.time;
+
+  return {
+    intent: parsed.intent,
+    confidence: typeof parsed.confidence === 'number' ? parsed.confidence : fallback.confidence,
+    data: {
+      ...fallback.data,
+      ...rawData,
+      title: resolvedTitle,
+      assignee: resolvedAssignee,
+      date: resolvedDate,
+      dueDate: resolvedDate,
+      time: resolvedTime,
+      priority: resolvedPriority,
+    },
+  };
+}
+
 /**
  * 8. Phân tích câu lệnh giọng nói thông minh bằng Gemini AI với Fallback tự động
  */
@@ -1888,36 +1938,45 @@ export async function parseVoiceIntent(text: string): Promise<VoiceParsedResult>
   try {
     const prompt = `
 Bạn là Trợ lý AI phân tích ngôn ngữ tự nhiên (NLP Voice Parser) cho hệ thống lịch làm việc công ty năm 2026.
-Thời điểm hiện tại của hệ thống: Thứ Năm, ngày 23 tháng 10 năm 2026.
+Thời điểm hiện tại của hệ thống: Thứ Sáu, ngày 23 tháng 10 năm 2026.
 
 Hãy phân tích câu lệnh bằng giọng nói tiếng Việt sau của người dùng:
 "${text}"
 
-YÊU CẦU PHÂN LOẠI Ý ĐỊNH (INTENT):
-1. "CREATE_TASK": Người dùng muốn tạo việc, thêm lịch hẹn, nhắc nhở, nộp bài, deadline...
-   Ví dụ: "thêm vào ngày 29 tháng 10 nộp bài và lúc 21:00", "tạo việc kiểm tra báo cáo vào ngày mai lúc 15 giờ", "deadline đồ án ngày 30 tháng 10 gấp".
-   - date: format "YYYY-MM-DD". Nếu người nói "ngày 29 tháng 10" -> "2026-10-29". Nếu "ngày mai" -> "2026-10-24". Nếu không nói ngày -> "2026-10-23".
-   - time: format "HH:mm". Nếu "21:00", "21 giờ" -> "21:00". Nếu không nói giờ, mặc định là "09:00".
-   - deadline: format ISO 8601 string theo giờ địa phương của date và time.
-   - title: Tên công việc chính sau khi đã loại bỏ các từ chỉ thời gian và tiền tố ("thêm vào ngày...", "lúc...", "tạo việc..."). Ví dụ "Nộp bài", "Kiểm tra báo cáo".
-   - priority: "URGENT" nếu có từ "gấp", "khẩn cấp", "quan trọng"; còn lại "MEDIUM".
-2. "SUMMARY": Người dùng muốn xem tóm tắt, báo cáo lịch trình, "tóm tắt công việc ngày 29", "ngày 29 có việc gì", "hôm nay có việc gì", "tuần này có gì", "tổng quan công việc". Điền date tương ứng (ví dụ nếu nói "ngày 29", "ngày 29 tháng 10", "29/10" -> "2026-10-29").
-3. "FILTER": Người dùng muốn tìm kiếm hoặc lọc lịch: "tìm...", "lọc...", "các việc quá hạn", "việc cần xử lý", "tất cả", "dự án".
-   - filterTarget: "PENDING" (cho việc quá hạn/cần xử lý), "PROJECTS", "TASKS", "ALL".
-   - searchQuery: từ khóa tìm kiếm sạch.
+YÊU CẦU PHÂN LOẠI Ý ĐỊNH (INTENT) VÀ TRÍCH XUẤT ĐỦ TRƯỜNG:
+1. "CREATE_TASK": Người dùng muốn tạo việc, thêm lịch hẹn, nhắc nhở, giao việc, nộp bài, deadline...
+   - title: Tên công việc chính ngắn gọn, đã loại bỏ tiền tố lệnh ("tạo việc", "nhắc tôi", "giao cho [tên]..."), thời gian và từ khóa độ ưu tiên.
+   - assignee: Tên người thực hiện (ví dụ "Minh", "Lan", "Nguyễn Văn Minh") nếu câu có giao/nhờ/phân công cho ai đó; nếu không có thì trả về null.
+   - dueDate & date: Ngày thực hiện định dạng "YYYY-MM-DD". Nếu "hôm nay" -> "2026-10-23", "ngày mai" -> "2026-10-24", "ngày mốt/kia" -> "2026-10-25", không nêu ngày -> "2026-10-23".
+   - time: Giờ định dạng "HH:mm". Nếu không nêu giờ, mặc định "09:00".
+   - deadline: ISO 8601 theo date và time (ví dụ "2026-10-24T15:00:00").
+   - priority: "URGENT" (gấp, khẩn cấp, quan trọng), "HIGH" (ưu tiên cao, mức cao), "LOW" (mức thấp, ưu tiên thấp), mặc định "MEDIUM".
+2. "SUMMARY": Người dùng muốn xem tóm tắt, báo cáo lịch trình ("tóm tắt công việc ngày 29", "ngày mai có việc gì", "hôm nay làm gì"). Điền date & dueDate tương ứng, assignee/time/priority để null.
+3. "FILTER": Người dùng muốn tìm kiếm hoặc lọc công việc/dự án ("tìm...", "lọc...", "các việc quá hạn", "chưa xong").
+   - filterTarget: "PENDING" | "PROJECTS" | "TASKS" | "ALL", searchQuery: từ khóa tìm kiếm sạch.
+
+VÍ DỤ MẪU (FEW-SHOT):
+- Input: "Giao cho Lan viết báo cáo tổng kết sprint vào ngày mai lúc 15:00 ưu tiên cao"
+  Output: {"intent":"CREATE_TASK","confidence":0.98,"data":{"title":"Viết báo cáo tổng kết sprint","assignee":"Lan","dueDate":"2026-10-24","date":"2026-10-24","time":"15:00","deadline":"2026-10-24T15:00:00","priority":"HIGH","filterTarget":null,"searchQuery":null}}
+- Input: "Tạo việc kiểm tra bảo mật OAuth vào thứ sáu tuần sau gấp"
+  Output: {"intent":"CREATE_TASK","confidence":0.97,"data":{"title":"Kiểm tra bảo mật OAuth","assignee":null,"dueDate":"2026-10-30","date":"2026-10-30","time":"09:00","deadline":"2026-10-30T09:00:00","priority":"URGENT","filterTarget":null,"searchQuery":null}}
+- Input: "Ngày 29/10 có việc gì"
+  Output: {"intent":"SUMMARY","confidence":0.97,"data":{"title":"Tóm tắt lịch trình ngày 2026-10-29","assignee":null,"dueDate":"2026-10-29","date":"2026-10-29","time":null,"deadline":null,"priority":null,"filterTarget":null,"searchQuery":null}}
 
 TRẢ VỀ DUY NHẤT 1 ĐỐI TƯỢNG JSON THEO ĐỊNH DẠNG SAU:
 {
   "intent": "CREATE_TASK" | "SUMMARY" | "FILTER",
   "confidence": 0.98,
   "data": {
-    "title": "Nộp bài",
-    "date": "2026-10-29",
-    "time": "21:00",
-    "deadline": "2026-10-29T21:00:00",
-    "priority": "URGENT" | "HIGH" | "MEDIUM" | "LOW",
-    "filterTarget": "ALL" | "PENDING" | "PROJECTS" | "TASKS",
-    "searchQuery": "chuỗi tìm kiếm"
+    "title": "string | null",
+    "assignee": "string | null",
+    "dueDate": "YYYY-MM-DD | null",
+    "date": "YYYY-MM-DD | null",
+    "time": "HH:mm | null",
+    "deadline": "YYYY-MM-DDTHH:mm:ss | null",
+    "priority": "URGENT" | "HIGH" | "MEDIUM" | "LOW" | null,
+    "filterTarget": "ALL" | "PENDING" | "PROJECTS" | "TASKS" | null,
+    "searchQuery": "string | null"
   }
 }
 `;
@@ -1927,16 +1986,7 @@ TRẢ VỀ DUY NHẤT 1 ĐỐI TƯỢNG JSON THEO ĐỊNH DẠNG SAU:
     });
     const parsed = cleanAndParseJSON<VoiceParsedResult>(textRes);
 
-    if (parsed && parsed.intent) {
-      return {
-        ...parsed,
-        data: {
-          ...fallback.data,
-          ...parsed.data,
-        },
-      };
-    }
-    return fallback;
+    return normalizeVoiceParsedResult(parsed, fallback);
   } catch (error: any) {
     console.warn('[Gemini][parseVoiceIntent] Lỗi gọi Gemini API, sử dụng Local Regex Parser:', error?.message);
     return fallback;

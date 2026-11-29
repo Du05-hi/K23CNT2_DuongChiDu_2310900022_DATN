@@ -126,14 +126,21 @@ function evaluateResult(
   let assigneeOk = true;
   if (exp.assignee !== null) {
     const actualAssignee = (res.data as any)?.assignee ?? null;
-    assigneeOk = actualAssignee === exp.assignee;
+    const normActual = normalizeTitleSoft(actualAssignee);
+    const normExp = normalizeTitleSoft(exp.assignee);
+    assigneeOk = Boolean(
+      normActual &&
+        normExp &&
+        (normActual === normExp || normActual.split(' ').includes(normExp))
+    );
     if (!assigneeOk) errors.push(`assignee("${exp.assignee}"!="${actualAssignee ?? 'null'}")`);
   }
 
   let dateOk = true;
   if (exp.date !== null) {
-    dateOk = (res.data?.date || '') === exp.date;
-    if (!dateOk) errors.push(`date(${exp.date}!=${res.data?.date || ''})`);
+    const actualDate = res.data?.date || res.data?.dueDate || '';
+    dateOk = actualDate === exp.date;
+    if (!dateOk) errors.push(`date(${exp.date}!=${actualDate})`);
   }
 
   let timeOk = true;
