@@ -324,9 +324,13 @@ async function main() {
   const priorities: TaskPriority[] = [TaskPriority.LOW, TaskPriority.MEDIUM, TaskPriority.HIGH, TaskPriority.URGENT];
   const categories: TaskCategory[] = [TaskCategory.CORE_PROJECT, TaskCategory.RD, TaskCategory.OPERATIONS];
 
+  const projectMemberPool = [admins[0], ...managers, ...employees.slice(0, 12)];
+
   for (let pIdx = 0; pIdx < projects.length; pIdx++) {
     const proj = projects[pIdx];
     const msIds = milestonesByProject.get(proj.id)!;
+    const taskAssigneePool = pIdx === 0 ? projectMemberPool : users;
+    const childEmployeePool = pIdx === 0 ? employees.slice(0, 12) : employees;
 
     // 2 task cha mỗi dự án, mỗi task cha có 3 task con
     for (let parentIdx = 0; parentIdx < 2; parentIdx++) {
@@ -351,7 +355,7 @@ async function main() {
         const sDate = addDays(now, -25 + Math.floor(rand() * 20));
         const dDate = addDays(sDate, 4 + Math.floor(rand() * 8));
         const compAt = st === TaskStatus.DONE ? addDays(dDate, rand() > 0.2 ? -1 : 2) : null;
-        const assignee = pick(employees);
+        const assignee = pick(childEmployeePool);
 
         const child = await prisma.task.create({
           data: {
@@ -403,7 +407,7 @@ async function main() {
       const sDate = isOverdueDemo ? addDays(now, -20) : addDays(now, -35 + Math.floor(rand() * 30));
       const dDate = isOverdueDemo ? addDays(now, -5 - tIdx) : addDays(sDate, 5 + Math.floor(rand() * 10));
       const compAt = st === TaskStatus.DONE ? addDays(dDate, rand() > 0.25 ? -1 : 1) : null;
-      const assignee = isOverloadTask ? overloadedEmployee : pick(users);
+      const assignee = isOverloadTask ? overloadedEmployee : pick(taskAssigneePool);
 
       const task = await prisma.task.create({
         data: {
