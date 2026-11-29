@@ -1,4 +1,4 @@
-import api from '@/services/apiClient';
+import api, { unwrap } from '@/services/apiClient';
 
 export type TaskStatus = 'TODO' | 'IN_PROGRESS' | 'REVIEW' | 'DONE';
 export type TaskCategory = 'CORE_PROJECT' | 'RD' | 'OPERATIONS';
@@ -320,12 +320,12 @@ export const taskService = {
 
   async getTaskWorkLogs(taskId: string): Promise<WorkLog[]> {
     const response = await api.get<{ success: boolean; data: WorkLog[] }>(`/tasks/${taskId}/worklogs`);
-    return response.data.data;
+    return unwrap<WorkLog[]>(response) || [];
   },
 
   async getTaskActivities(taskId: string): Promise<TaskActivityItem[]> {
     const response = await api.get<{ success: boolean; data: TaskActivityItem[] }>(`/tasks/${taskId}/activities`);
-    return response.data.data;
+    return unwrap<TaskActivityItem[]>(response) || [];
   },
 
   // --- MILESTONES ---

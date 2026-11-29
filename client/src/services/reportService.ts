@@ -1,4 +1,4 @@
-import apiClient from './apiClient';
+import apiClient, { unwrap } from './apiClient';
 
 export interface CompanyInfo {
   name: string;
@@ -232,7 +232,7 @@ export const reportService = {
       '/reports/my-payroll-pdf',
       { params: { period } }
     );
-    return res.data.data;
+    return unwrap<MyPayrollPdfResponse>(res);
   },
 
   // 2. Thẻ tổng hợp hiệu suất cá nhân
@@ -241,7 +241,7 @@ export const reportService = {
       '/reports/my-performance',
       { params: { period } }
     );
-    return res.data.data;
+    return unwrap<MyPerformanceResponse>(res);
   },
 
   // 3. Tiến độ dự án & năng suất nhóm của Manager
@@ -250,7 +250,7 @@ export const reportService = {
       '/reports/manager-summary',
       { params: { projectId } }
     );
-    return res.data.data;
+    return unwrap<ManagerSummaryResponse>(res);
   },
 
   // 4. Chỉ số cấp cao toàn doanh nghiệp của Admin
@@ -259,7 +259,7 @@ export const reportService = {
       '/reports/enterprise-summary',
       { params: { period } }
     );
-    return res.data.data;
+    return unwrap<EnterpriseSummaryResponse>(res);
   },
 
   // 5. Xuất file Excel tiến độ WBS dự án (.xlsx)

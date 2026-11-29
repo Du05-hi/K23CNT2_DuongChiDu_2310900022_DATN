@@ -1,4 +1,4 @@
-import api from '@/services/apiClient';
+import api, { unwrap } from '@/services/apiClient';
 import { Task } from './taskService';
 
 export type RiskLevel = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
@@ -50,11 +50,8 @@ export const aiService = {
         description,
         projectId,
       });
-      const raw = Array.isArray(response.data)
-        ? response.data
-        : Array.isArray(response.data?.data)
-        ? response.data.data
-        : [];
+      const unwrapped = unwrap<any>(response);
+      const raw = Array.isArray(unwrapped) ? unwrapped : [];
       return raw;
     } catch (error) {
       console.warn('Lỗi khi phân tách task AI:', error);
@@ -82,11 +79,8 @@ export const aiService = {
   async detectRisks(): Promise<RiskWarning[]> {
     try {
       const response = await api.post<any>('/ai/risks');
-      const raw = Array.isArray(response.data)
-        ? response.data
-        : Array.isArray(response.data?.data)
-        ? response.data.data
-        : [];
+      const unwrapped = unwrap<any>(response);
+      const raw = Array.isArray(unwrapped) ? unwrapped : [];
 
       return raw.map((risk: any) => ({
         id: risk.projectId || String(Math.random()),
@@ -114,11 +108,8 @@ export const aiService = {
   async getDepartmentRisks(): Promise<RiskWarning[]> {
     try {
       const response = await api.get<any>('/ai/department-risk');
-      const raw = Array.isArray(response.data)
-        ? response.data
-        : Array.isArray(response.data?.data)
-        ? response.data.data
-        : [];
+      const unwrapped = unwrap<any>(response);
+      const raw = Array.isArray(unwrapped) ? unwrapped : [];
 
       return raw.map((risk: any) => ({
         id: risk.projectId || String(Math.random()),
@@ -146,11 +137,8 @@ export const aiService = {
   async searchTasksNL(query: string, projectId?: string): Promise<Task[]> {
     try {
       const response = await api.post<any>('/ai/search', { query, projectId });
-      const raw = Array.isArray(response.data)
-        ? response.data
-        : Array.isArray(response.data?.data)
-        ? response.data.data
-        : [];
+      const unwrapped = unwrap<any>(response);
+      const raw = Array.isArray(unwrapped) ? unwrapped : [];
       return raw;
     } catch (error) {
       console.warn('Lỗi khi tìm kiếm công việc bằng AI:', error);

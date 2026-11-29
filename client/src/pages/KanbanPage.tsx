@@ -65,7 +65,7 @@ import { useAuth } from '@/hooks/useAuth';
 import TaskDetailsModal from '@/components/TaskDetailsModal';
 import CountdownBadge from '@/components/ui/CountdownBadge';
 import { formatDateTime, fromDatetimeLocalToIso } from '@/utils/deadline';
-import { apiClient } from '@/services/apiClient';
+import { apiClient, unwrap } from '@/services/apiClient';
 import type { User } from '@/types';
 import VoiceCommandModal, { type ParsedVoiceCommand } from '@/components/calendar/VoiceCommandModal';
 import WorkloadHeatmapModal from '@/components/workload/WorkloadHeatmapModal';
@@ -252,24 +252,29 @@ export const KanbanPage: React.FC = () => {
       });
 
     apiClient.get<{
-      success: boolean;
-      data: {
-        tasks: Array<{
-          taskId: string;
-          score: number;
-          level: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
-          factors: Array<{ key: string; label: string; points: number; detail: string }>;
-        }>;
-      };
+      tasks: Array<{
+        taskId: string;
+        score: number;
+        level: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+        factors: Array<{ key: string; label: string; points: number; detail: string }>;
+      }>;
     }>(`/projects/${projectId}/risks`)
-      .then(({ data }) => {
+      .then((res) => {
         if (!active) return;
+        const payload = unwrap<{
+          tasks?: Array<{
+            taskId: string;
+            score: number;
+            level: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+            factors: Array<{ key: string; label: string; points: number; detail: string }>;
+          }>;
+        }>(res);
         const nextMap: Record<string, {
           score: number;
           level: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
           factors: Array<{ key: string; label: string; points: number; detail: string }>;
         }> = {};
-        for (const item of data?.data?.tasks || []) {
+        for (const item of payload?.tasks || []) {
           nextMap[item.taskId] = {
             score: item.score,
             level: item.level,
@@ -278,7 +283,8 @@ export const KanbanPage: React.FC = () => {
         }
         setRiskMap(nextMap);
       })
-      .catch(() => {
+      .catch((err) => {
+        console.warn('Không thể tải điểm rủi ro công việc:', err);
         if (active) setRiskMap({});
       });
 

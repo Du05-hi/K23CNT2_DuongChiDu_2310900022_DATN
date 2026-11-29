@@ -1,4 +1,4 @@
-import api from '@/services/apiClient';
+import api, { unwrap } from '@/services/apiClient';
 
 export type ProjectStatus = 'PLANNING' | 'ACTIVE' | 'ON_HOLD' | 'COMPLETED' | 'CANCELLED';
 export type ProjectMemberRole = 'OWNER' | 'MANAGER' | 'MEMBER' | 'VIEWER';
@@ -173,17 +173,17 @@ export const projectService = {
 
   async getProjectWorkload(projectId: string, capacity: number = 40): Promise<ProjectWorkloadResponse> {
     const response = await api.get<{ success: boolean; data: ProjectWorkloadResponse }>(`/projects/${projectId}/workload?capacity=${capacity}`);
-    return response.data.data;
+    return unwrap<ProjectWorkloadResponse>(response);
   },
 
   async getAiRebalanceRecommendations(projectId: string, capacity: number = 40): Promise<AiRebalanceResponse> {
     const response = await api.post<{ success: boolean; data: AiRebalanceResponse }>(`/projects/${projectId}/workload/ai-rebalance`, { capacity });
-    return response.data.data;
+    return unwrap<AiRebalanceResponse>(response);
   },
 
   async applyWorkloadRebalance(projectId: string, reallocations: Array<{ taskId: string; toUserId: string }>): Promise<{ appliedCount: number }> {
     const response = await api.post<{ success: boolean; message: string; data: { appliedCount: number } }>(`/projects/${projectId}/workload/apply-rebalance`, { reallocations });
-    return response.data.data;
+    return unwrap<{ appliedCount: number }>(response);
   },
 };
 

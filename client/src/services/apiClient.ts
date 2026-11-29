@@ -111,7 +111,7 @@ apiClient.interceptors.response.use(
         refreshToken,
       });
 
-      const { accessToken, refreshToken: newRefreshToken, user } = response.data.data || response.data;
+      const { accessToken, refreshToken: newRefreshToken, user } = unwrap(response);
 
       if (accessToken) {
         localStorage.setItem('accessToken', accessToken);
@@ -147,4 +147,31 @@ apiClient.interceptors.response.use(
 );
 
 export { apiClient };
+/**
+ * Chuẩn hóa bóc dữ liệu từ response của apiClient.
+ * Interceptor đã bóc `response.data = body.data` cho hầu hết endpoint,
+ * nhưng vẫn giữ `{ success, data, ... }` ở `/auth/` hoặc response có metadata.
+ */
+export function unwrap<T = any>(res: any): T {
+  const payload =
+    res &&
+    typeof res === 'object' &&
+    'data' in res &&
+    ('status' in res || 'headers' in res || 'config' in res)
+      ? res.data
+      : res;
+
+  if (
+    payload &&
+    typeof payload === 'object' &&
+    !Array.isArray(payload) &&
+    'success' in payload &&
+    'data' in payload
+  ) {
+    return payload.data as T;
+  }
+
+  return payload as T;
+}
+
 export default apiClient;

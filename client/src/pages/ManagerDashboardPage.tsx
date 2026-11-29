@@ -26,7 +26,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { apiClient } from '@/services/apiClient';
+import { apiClient, unwrap } from '@/services/apiClient';
 import TaskDetailsModal from '@/components/TaskDetailsModal';
 import DashboardAiResponse from '@/components/DashboardAiResponse';
 import { useAuth } from '@/hooks/useAuth';
@@ -192,26 +192,31 @@ const ManagerDashboardPage: React.FC = () => {
       const settled = await Promise.allSettled(
         targetProjects.map((p) =>
           apiClient.get<{
-            success: boolean;
-            data: {
-              tasks: Array<{
-                taskId: string;
-                title: string;
-                status: string;
-                score: number;
-                level: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
-                projectId: string;
-                projectName: string;
-                assignee?: { id: string; name: string } | null;
-                factors?: Array<{ label: string; points: number; detail: string }>;
-              }>;
-            };
+            tasks: Array<{
+              taskId: string;
+              title: string;
+              status: string;
+              score: number;
+              level: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+              projectId: string;
+              projectName: string;
+              assignee?: { id: string; name: string } | null;
+              factors?: Array<{ label: string; points: number; detail: string }>;
+            }>;
           }>(`/projects/${p.id}/risks`)
         )
       );
+      settled.forEach((r, idx) => {
+        if (r.status === 'rejected') {
+          console.warn(
+            `Không thể tải điểm rủi ro cho dự án ${targetProjects[idx]?.name || targetProjects[idx]?.id}:`,
+            r.reason
+          );
+        }
+      });
       const merged = settled
         .filter((r): r is PromiseFulfilledResult<any> => r.status === 'fulfilled')
-        .flatMap((r) => r.value?.data?.data?.tasks ?? [])
+        .flatMap((r) => unwrap<{ tasks?: any[] }>(r.value)?.tasks ?? [])
         .filter((t) => t.status !== 'DONE');
       merged.sort((a, b) => b.score - a.score);
       return merged.slice(0, 5);

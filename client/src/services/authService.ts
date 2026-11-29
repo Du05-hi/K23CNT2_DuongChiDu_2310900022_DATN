@@ -1,4 +1,4 @@
-import apiClient from './apiClient';
+import apiClient, { unwrap } from './apiClient';
 import type { User } from '@/types';
 
 export interface LoginRequest {
@@ -108,7 +108,7 @@ export const authService = {
       '/auth/refresh-token',
       { refreshToken }
     );
-    return response.data.data;
+    return unwrap(response);
   },
 
   /**

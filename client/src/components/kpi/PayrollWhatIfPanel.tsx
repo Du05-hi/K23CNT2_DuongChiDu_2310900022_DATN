@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import api from '@/services/apiClient';
+import api, { unwrap } from '@/services/apiClient';
 import type { EnterprisePayrollRecord } from '@/services/kpiService';
 import { Info, Sliders, Sparkles, TrendingDown, TrendingUp } from 'lucide-react';
 
@@ -107,10 +107,20 @@ export const PayrollWhatIfPanel: React.FC<PayrollWhatIfPanelProps> = ({
           seniorityLevel,
           kpiRank,
         });
-        if (res.data?.data) {
-          setSimResult(res.data.data);
+        const simData = unwrap<{
+          p1Salary: number;
+          p2Salary: number;
+          p3Salary: number;
+          performanceBonus: number;
+          kpiMultiplier: number;
+          kpiRank: string;
+          totalWithP3Salary: number;
+        }>(res);
+        if (simData && typeof simData.totalWithP3Salary === 'number') {
+          setSimResult(simData);
         }
-      } catch {
+      } catch (err) {
+        console.warn('Lỗi mô phỏng lương 3P:', err);
         // Giữ kết quả trước đó nếu lỗi tạm thời
       } finally {
         setCalculating(false);
