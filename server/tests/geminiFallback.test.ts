@@ -23,6 +23,33 @@ describe('geminiService fallbacks (không gọi API thật)', () => {
     expect(filter.confidence).toBeGreaterThan(0);
   });
 
+  it('fallbackParseVoiceCommand bóc tách người thực hiện và làm sạch tiêu đề với nhiều mẫu câu', () => {
+    const users = ['Nguyễn Văn Minh', 'Trần Thị Lan', 'Lê Quốc Hùng', 'Phạm Thu Hương'];
+
+    const c1 = fallbackParseVoiceCommand('Tạo việc thiết kế dashboard giao cho Minh vào ngày 26/10 gấp', users);
+    expect(c1.intent).toBe('CREATE_TASK');
+    expect(c1.data.assignee).toBe('Nguyễn Văn Minh');
+    expect(c1.data.title).toBe('Thiết kế dashboard');
+    expect(c1.data.priority).toBe('URGENT');
+
+    const c2 = fallbackParseVoiceCommand('Giao cho chị Lan viết báo cáo sprint ngày mai lúc 15:00', users);
+    expect(c2.intent).toBe('CREATE_TASK');
+    expect(c2.data.assignee).toBe('Trần Thị Lan');
+    expect(c2.data.title).toBe('Viết báo cáo sprint');
+    expect(c2.data.time).toBe('15:00');
+
+    const c3 = fallbackParseVoiceCommand('Thêm task kiểm tra log cho anh Hung lam ngày 28/10 ưu tiên cao', users);
+    expect(c3.intent).toBe('CREATE_TASK');
+    expect(c3.data.assignee).toBe('Lê Quốc Hùng');
+    expect(c3.data.title).toBe('Kiểm tra log');
+    expect(c3.data.priority).toBe('HIGH');
+
+    const c4 = fallbackParseVoiceCommand('Assign cho Huong chuẩn bị dữ liệu demo ngày 29/10 lúc 14:00', users);
+    expect(c4.intent).toBe('CREATE_TASK');
+    expect(c4.data.assignee).toBe('Phạm Thu Hương');
+    expect(c4.data.title).toBe('Chuẩn bị dữ liệu demo');
+  });
+
   it('fallbackProcessVoiceCommand xử lý NAVIGATE, COMPLETE_TASK và CREATE_TASK', () => {
     const nav = fallbackProcessVoiceCommand('Mở trang KPI hiệu suất', '2026-11-28');
     expect(nav.intent).toBe('NAVIGATE');

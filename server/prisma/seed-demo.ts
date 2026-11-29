@@ -446,6 +446,117 @@ async function main() {
     }
   }
 
+  // 5c. Thêm 1 dự án mẫu "Khỏe" đúng tiến độ (SPI ~ 1.00, CPI ~ 0.97, không task quá hạn, có milestone & dependency)
+  const healthyProjName = 'Cổng Dịch vụ Nội bộ & Tối ưu Quy trình (Demo Khỏe)';
+  const existingHealthy = await prisma.project.findFirst({ where: { name: healthyProjName } });
+  const healthyProj = existingHealthy
+    ? existingHealthy
+    : await prisma.project.create({
+        data: {
+          name: healthyProjName,
+          description: 'Dự án đối chứng đạt chuẩn tiến độ và ngân sách (SPI ~ 1.00, CPI ~ 0.97)',
+          status: ProjectStatus.IN_PROGRESS,
+          startDate: addDays(now, -30),
+          endDate: addDays(now, 30),
+          departmentId: departments[0].id,
+          createdById: managers[0].id,
+        },
+      });
+  projects.push(healthyProj);
+
+  for (const m of [admins[0], managers[0], ...employees.slice(0, 6)]) {
+    await prisma.projectMember.upsert({
+      where: { projectId_userId: { projectId: healthyProj.id, userId: m.id } },
+      update: {},
+      create: {
+        projectId: healthyProj.id,
+        userId: m.id,
+        role: m.role === Role.EMPLOYEE ? ProjectMemberRole.MEMBER : ProjectMemberRole.PROJECT_MANAGER,
+      },
+    });
+  }
+
+  const healthyM1 = await prisma.milestone.create({
+    data: {
+      projectId: healthyProj.id,
+      title: 'Giai đoạn 1 - Phân tích & Lõi nghiệp vụ',
+      startDate: addDays(now, -30),
+      dueDate: addDays(now, -5),
+      status: MilestoneStatus.COMPLETED,
+    },
+  });
+  const healthyM2 = await prisma.milestone.create({
+    data: {
+      projectId: healthyProj.id,
+      title: 'Giai đoạn 2 - Tích hợp & Kiểm thử UAT',
+      startDate: addDays(now, -5),
+      dueDate: addDays(now, 30),
+      status: MilestoneStatus.IN_PROGRESS,
+    },
+  });
+
+  const healthyTaskSpecs = [
+    { title: 'Khảo sát yêu cầu cổng dịch vụ nội bộ', status: TaskStatus.DONE, s: -28, d: -23, c: -24, est: 20, act: 19, ms: healthyM1.id },
+    { title: 'Thiết kế kiến trúc & API chuẩn hóa', status: TaskStatus.DONE, s: -23, d: -18, c: -19, est: 20, act: 19, ms: healthyM1.id },
+    { title: 'Xây dựng module xác thực & phân quyền', status: TaskStatus.DONE, s: -18, d: -13, c: -14, est: 20, act: 19, ms: healthyM1.id },
+    { title: 'Phát triển luồng tiếp nhận yêu cầu tự động', status: TaskStatus.DONE, s: -13, d: -8, c: -9, est: 20, act: 19, ms: healthyM1.id },
+    { title: 'Hoàn thiện kiểm thử đơn vị giai đoạn 1', status: TaskStatus.DONE, s: -10, d: -5, c: -6, est: 20, act: 19, ms: healthyM1.id },
+    { title: 'Tích hợp thông báo realtime & dashboard', status: TaskStatus.IN_PROGRESS, s: -4, d: 8, c: null, est: 20, act: 4, ms: healthyM2.id },
+    { title: 'Xây dựng báo cáo SLA & xuất Excel', status: TaskStatus.IN_PROGRESS, s: -3, d: 12, c: null, est: 20, act: 4, ms: healthyM2.id },
+    { title: 'Kiểm thử hiệu năng & tải hệ thống', status: TaskStatus.TODO, s: 5, d: 18, c: null, est: 20, act: 0, ms: healthyM2.id },
+    { title: 'Đào tạo vận hành cho đội ngũ nội bộ', status: TaskStatus.TODO, s: 12, d: 24, c: null, est: 20, act: 0, ms: healthyM2.id },
+    { title: 'Nghiệm thu & bàn giao chính thức', status: TaskStatus.TODO, s: 20, d: 29, c: null, est: 20, act: 0, ms: healthyM2.id },
+  ];
+
+  const healthyTaskIds: string[] = [];
+  for (let i = 0; i < healthyTaskSpecs.length; i++) {
+    const sp = healthyTaskSpecs[i];
+    const ht = await prisma.task.create({
+      data: {
+        title: sp.title,
+        description: 'Công việc thuộc dự án đối chứng đúng tiến độ (Demo Khỏe)',
+        status: sp.status,
+        category: TaskCategory.CORE_PROJECT,
+        priority: i < 4 ? TaskPriority.HIGH : TaskPriority.MEDIUM,
+        startDate: addDays(now, sp.s),
+        dueDate: addDays(now, sp.d),
+        completedAt: sp.c !== null ? addDays(now, sp.c) : null,
+        estimatedHours: sp.est,
+        actualHours: sp.act,
+        projectId: healthyProj.id,
+        milestoneId: sp.ms,
+        assigneeId: employees[(i + 2) % 6].id,
+        createdById: managers[0].id,
+        reviewerId: managers[0].id,
+      },
+    });
+    healthyTaskIds.push(ht.id);
+    createdTasks.push({
+      id: ht.id,
+      projectId: ht.projectId,
+      assigneeId: ht.assigneeId,
+      status: ht.status,
+      title: ht.title,
+      estimatedHours: sp.est,
+      actualHours: sp.act,
+      dueDate: ht.dueDate,
+      completedAt: ht.completedAt,
+      updatedAt: ht.updatedAt,
+      priority: ht.priority,
+    });
+  }
+
+  // Tạo chuỗi phụ thuộc (dependency) cho dự án khỏe
+  for (let i = 1; i <= 5; i++) {
+    await prisma.taskDependency.create({
+      data: {
+        taskId: healthyTaskIds[i],
+        dependsOnTaskId: healthyTaskIds[i - 1],
+        type: DependencyType.BLOCKS,
+      },
+    });
+  }
+
   // 6. Tạo WorkLog nhất quán với actualHours của từng task (tổng WorkLog theo task === actualHours)
   let totalWorkLogsCreated = 0;
   for (let i = 0; i < createdTasks.length; i++) {

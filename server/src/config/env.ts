@@ -17,8 +17,8 @@ const envSchema = z.object({
   JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
   JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
   GEMINI_API_KEY: z.string().optional().default(''),
-  GEMINI_MODELS: z.string().optional().default('gemini-flash-latest,gemini-2.0-flash'),
-  GEMINI_DEFAULT_MODEL: z.string().optional().default('gemini-flash-latest'),
+  GEMINI_MODELS: z.string().optional().default(''),
+  GEMINI_DEFAULT_MODEL: z.string().optional().default(''),
   GOOGLE_CLIENT_ID: z.string().optional().default(''),
   GOOGLE_CLIENT_SECRET: z.string().optional().default(''),
   GOOGLE_CALLBACK_URL: z

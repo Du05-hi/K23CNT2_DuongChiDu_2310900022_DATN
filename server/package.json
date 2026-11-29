@@ -19,6 +19,7 @@
     "eval:risk": "ts-node evaluation/evalRisk.ts",
     "eval:api": "ts-node evaluation/evalApi.ts",
     "eval:all": "npm run eval:nlu && npm run eval:risk && npm run eval:api",
+    "gemini:models": "ts-node scripts/listGeminiModels.ts",
     "db:sync-names": "ts-node prisma/sync-names.ts"
   },
   "dependencies": {

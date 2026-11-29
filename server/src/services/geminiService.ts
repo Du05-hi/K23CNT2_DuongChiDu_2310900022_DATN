@@ -1,7 +1,11 @@
+import dns from 'dns';
 import { GoogleGenerativeAI, GenerationConfig } from '@google/generative-ai';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'crypto';
 import { env, geminiModels } from '../config/env';
+
+// Ưu tiên IPv4 để tránh lỗi UND_ERR_CONNECT_TIMEOUT của Node fetch trên Windows
+dns.setDefaultResultOrder('ipv4first');
 
 export interface AiMeta {
   source: 'gemini' | 'fallback';
@@ -20,6 +24,53 @@ export async function runWithAiMetaTracking<T>(
 
 export function getCurrentAiMeta(): AiMeta {
   return aiMetaStorage.getStore()?.meta || { source: 'fallback' };
+}
+
+/**
+ * Kiểm tra kết nối Gemini khi server khởi động (không chặn khởi động).
+ */
+export async function verifyGeminiOnStartup(): Promise<void> {
+  const apiKey = getGeminiApiKey();
+  if (!apiKey) {
+    console.warn('⚠️  Gemini chưa sẵn sàng: thiếu GEMINI_API_KEY.');
+    return;
+  }
+
+  const defaultModel = env.GEMINI_DEFAULT_MODEL?.trim() || geminiModels[0];
+  if (!defaultModel) {
+    console.warn('⚠️  Gemini chưa sẵn sàng: chưa cấu hình GEMINI_DEFAULT_MODEL hoặc GEMINI_MODELS.');
+    return;
+  }
+
+  try {
+    const genAI = new GoogleGenerativeAI(apiKey);
+    const model = genAI.getGenerativeModel({
+      model: defaultModel,
+      generationConfig: { maxOutputTokens: 8, temperature: 0 },
+    });
+    const result = await callWithTimeout(model.generateContent('OK'), 8_000);
+    const text = result.response.text()?.trim();
+    if (text) {
+      console.log(`✅ Gemini sẵn sàng (model ${defaultModel})`);
+      return;
+    }
+    console.warn(`⚠️  Gemini cảnh báo (model ${defaultModel}): phản hồi rỗng.`);
+  } catch (err: any) {
+    const status = Number(err?.status || err?.statusCode || 0);
+    const msg = String(err?.message || err || '');
+    const lower = msg.toLowerCase();
+
+    if (status === 404 || lower.includes('404') || lower.includes('not found')) {
+      console.warn(`⚠️  Gemini lỗi 404 (sai tên model ${defaultModel}).`);
+    } else if (status === 429 || status === 503 || lower.includes('429') || lower.includes('503') || lower.includes('overloaded') || lower.includes('high demand')) {
+      console.warn(`⚠️  Gemini lỗi ${status || '429/503'} (model ${defaultModel} đang quá tải hoặc hết hạn mức).`);
+    } else if (status === 401 || status === 403 || lower.includes('api key')) {
+      console.warn(`⚠️  Gemini lỗi xác thực (${status || '401/403'}): khóa API không hợp lệ hoặc bị từ chối.`);
+    } else {
+      const shortMsg = msg.split(/\r?\n/)[0].slice(0, 140);
+      console.warn(`⚠️  Gemini chưa sẵn sàng (model ${defaultModel}): ${shortMsg}`);
+    }
+  }
 }
 
 export function markAiFallback(): void {
@@ -1423,6 +1474,7 @@ export interface VoiceParsedResult {
   confidence: number;
   data: {
     title?: string;
+    assignee?: string;
     deadline?: string; // ISO 8601 string
     date?: string; // YYYY-MM-DD
     time?: string; // HH:mm
@@ -1433,47 +1485,147 @@ export interface VoiceParsedResult {
 }
 
 /**
+ * Chuẩn hóa chuỗi tiếng Việt về không dấu chữ thường để đối chiếu từ khóa/tên người dùng.
+ */
+function stripVietnameseDiacritics(input: string): string {
+  return input
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase();
+}
+
+const NON_ASSIGNEE_WORDS = new Set([
+  'toi', 'minh', 'em', 'anh', 'chi', 'ban', 'team', 'nhom', 'doi',
+  'cong ty', 'toan cong ty', 'khach hang', 'doi tac', 'he thong', 'pm', 'kh',
+]);
+
+function matchUserFromList(candidate: string, userNames?: string[]): string {
+  const trimmed = candidate.trim();
+  if (!trimmed || !userNames || userNames.length === 0) return trimmed;
+  const candFold = stripVietnameseDiacritics(trimmed);
+
+  // 1. Khớp toàn bộ tên (có hoặc không dấu)
+  const exact = userNames.find((u) => stripVietnameseDiacritics(u) === candFold);
+  if (exact) return exact;
+
+  // 2. Khớp theo tên riêng (từ cuối cùng trong họ tên)
+  const byLastToken = userNames.find((u) => {
+    const tokens = stripVietnameseDiacritics(u).trim().split(/\s+/);
+    return tokens[tokens.length - 1] === candFold;
+  });
+  return byLastToken || trimmed;
+}
+
+function extractAssigneeFromText(
+  rawText: string,
+  userNames?: string[]
+): { assignee?: string; textWithoutAssignee: string } {
+  // Các mẫu gán người thực hiện rõ ràng (ưu tiên cụm có động từ giao/phân công/nhờ/assign hoặc hậu tố làm/phụ trách/xử lý)
+  const patterns: Array<{ regex: RegExp; stripFullMatch: boolean }> = [
+    // "giao cho (anh/chị/bạn) X", "phân công cho (anh/chị/bạn) X", "assign cho X"
+    {
+      regex: /(?:^|\s)(?:giao\s+cho|phân\s+công\s+cho|phan\s+cong\s+cho|phân\s+công|phan\s+cong|assign\s+cho|assign)\s+(?:(?:anh|chị|chi|bạn|ban)\s+)?(\p{L}+)(?=\s|$|[,.])/iu,
+      stripFullMatch: true,
+    },
+    // "giao (anh/chị/bạn) X (xử lý|làm|phụ trách|cập nhật...)" - yêu cầu tên riêng viết hoa nếu không có "cho"
+    {
+      regex: /(?:^|\s)[Gg]iao\s+(?:(?:anh|chị|chi|bạn|ban)\s+)?(\p{Lu}\p{Ll}+)(?:\s+(?:xử\s+lý|xu\s+ly|phụ\s+trách|phu\s+trach|làm|lam))?(?=\s|$|[,.])/u,
+      stripFullMatch: true,
+    },
+    // "cho (anh/chị/bạn) X (phụ trách|làm|xử lý)"
+    {
+      regex: /\s+cho\s+(?:(?:anh|chị|chi|bạn|ban)\s+)?(\p{L}+)\s+(?:phụ\s+trách|phu\s+trach|làm|lam|xử\s+lý|xu\s+ly)(?=\s|$|[,.])/iu,
+      stripFullMatch: true,
+    },
+    // "cho (anh/chị/bạn) X" trước ngày/ưu tiên/cuối câu (vd: "... cho Khoa mức thấp ngày 27/10")
+    {
+      regex: /\s+cho\s+(?:(?:anh|chị|chi|bạn|ban)\s+)?(\p{Lu}\p{Ll}+)(?=\s+(?:mức|muc|ưu\s+tiên|uu\s+tien|ngày|ngay|vào|vao|lúc|luc|hôm|hom|thứ|thu|gấp|gap|khẩn|khan|quan\s+trọng|quan\s+trong)|$)/u,
+      stripFullMatch: true,
+    },
+    // "nhắc X <động từ>" hoặc "nhờ X <động từ>" ở đầu câu (vd: "Nhắc Hùng sửa lỗi...", "Nhờ Linh gửi...")
+    {
+      regex: /^(?:[Nn]hắc|[Nn]hac|[Nn]hờ|[Nn]ho)\s+(?:(?:anh|chị|chi|bạn|ban)\s+)?(\p{Lu}\p{Ll}+)(?=\s+\p{Ll})/u,
+      stripFullMatch: false,
+    },
+  ];
+
+  for (const { regex, stripFullMatch } of patterns) {
+    const match = rawText.match(regex);
+    if (!match || match.index === undefined) continue;
+
+    const rawCandidate = match[1];
+    const candFold = stripVietnameseDiacritics(rawCandidate);
+    const isCapitalizedName = /^\p{Lu}/u.test(rawCandidate);
+    if (
+      candFold.length < 2 ||
+      (NON_ASSIGNEE_WORDS.has(candFold) && !(candFold === 'minh' && isCapitalizedName))
+    ) {
+      continue;
+    }
+
+    const matchedName = matchUserFromList(rawCandidate, userNames);
+    let cleaned = rawText;
+    if (stripFullMatch) {
+      cleaned = (rawText.slice(0, match.index) + ' ' + rawText.slice(match.index + match[0].length)).trim();
+    } else {
+      cleaned = rawText.slice(match.index + match[0].length).trim();
+    }
+    return { assignee: matchedName, textWithoutAssignee: cleaned };
+  }
+
+  // Nếu có danh sách userNames nhưng không khớp mẫu rõ ràng, thử khớp trực tiếp tên trong câu
+  if (userNames && userNames.length > 0) {
+    const folded = stripVietnameseDiacritics(rawText);
+    for (const fullName of userNames) {
+      const nameFold = stripVietnameseDiacritics(fullName).trim();
+      if (!nameFold) continue;
+      const escaped = nameFold.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const re = new RegExp(`(?:giao|cho|nho|assign)\\s+(?:(?:anh|chi|ban)\\s+)?${escaped}\\b`, 'i');
+      const m = folded.match(re);
+      if (m && m.index !== undefined) {
+        const cleaned = (rawText.slice(0, m.index) + ' ' + rawText.slice(m.index + m[0].length)).trim();
+        return { assignee: fullName, textWithoutAssignee: cleaned };
+      }
+    }
+  }
+
+  return { textWithoutAssignee: rawText };
+}
+
+/**
  * Helper dự phòng bóc tách bằng Regex tiếng Việt khi Gemini API bận hoặc offline
  */
-export function fallbackParseVoiceCommand(text: string): VoiceParsedResult {
+export function fallbackParseVoiceCommand(text: string, userNames?: string[]): VoiceParsedResult {
   markAiFallback();
-  const lower = text.toLowerCase().trim();
   const rawText = text.trim();
+  const lower = rawText.toLowerCase();
+  const folded = stripVietnameseDiacritics(rawText);
 
-  // Nhận diện từ khóa tạo việc
+  // Nhận diện từ khóa tạo việc (hỗ trợ cả có dấu, không dấu và viết tắt)
   const hasCreateKeywords =
-    lower.includes('thêm') ||
-    lower.includes('tạo') ||
-    lower.includes('lập') ||
-    lower.includes('nhắc') ||
-    lower.includes('hẹn') ||
-    lower.includes('nộp') ||
-    lower.includes('deadline') ||
-    lower.includes('đặt lịch') ||
-    lower.includes('lên lịch') ||
-    lower.includes('ghi chú lịch');
+    /\b(them|tao|lap|nhac|hen|nop|deadline|dl|dat lich|len lich|ghi chu|add|giao|phan cong|nho)\b/i.test(folded) &&
+    (!folded.startsWith('bao cao') || /\b(tao|them|lap)\b/i.test(folded));
 
   // 1. Kiểm tra Ý ĐỊNH: SUMMARY (Tóm tắt, báo cáo lịch trình, ngày X có việc gì)
-  // Chỉ kích hoạt khi KHÔNG phải là lệnh tạo việc
   const isSummary =
     !hasCreateKeywords &&
-    (lower.includes('tóm tắt') ||
-      lower.includes('báo cáo') ||
-      lower.includes('có việc gì') ||
-      lower.includes('có task gì') ||
-      lower.includes('tuần này có gì') ||
-      lower.includes('hôm nay có gì') ||
-      lower.includes('tổng quan công việc') ||
-      lower.includes('hôm nay làm gì') ||
-      lower.includes('lịch trình') ||
-      lower.includes('xem tóm tắt'));
+    (folded.includes('tom tat') ||
+      folded.includes('bao cao') ||
+      folded.includes('co viec gi') ||
+      folded.includes('co task gi') ||
+      folded.includes('tuan nay co gi') ||
+      folded.includes('hom nay co gi') ||
+      folded.includes('tong quan cong viec') ||
+      folded.includes('hom nay lam gi') ||
+      folded.includes('lich trinh'));
 
   if (isSummary) {
-    // Trích xuất ngày nếu có
     let summaryDate = '2026-10-23';
-    const sSlashMatch = lower.match(/(?:ngày\s+)?(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?/i);
-    const sWordMatch = lower.match(/ngày\s+(\d{1,2})\s+tháng\s+(\d{1,2})(?:\s+năm\s+(\d{4}))?/i);
-    const sDayOnlyMatch = lower.match(/ngày\s+(\d{1,2})(?!\s*[\/:])(?!\s*tháng)/i);
+    const sSlashMatch = folded.match(/(?:ngay\s+)?(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?/i);
+    const sWordMatch = folded.match(/ngay\s+(\d{1,2})\s+thang\s+(\d{1,2})(?:\s+nam\s+(\d{4}))?/i);
+    const sDayOnlyMatch = folded.match(/ngay\s+(\d{1,2})(?!\s*[\/:])(?!\s*thang)/i);
 
     if (sSlashMatch) {
       const d = parseInt(sSlashMatch[1], 10);
@@ -1488,9 +1640,9 @@ export function fallbackParseVoiceCommand(text: string): VoiceParsedResult {
     } else if (sDayOnlyMatch) {
       const d = parseInt(sDayOnlyMatch[1], 10);
       summaryDate = `2026-10-${String(d).padStart(2, '0')}`;
-    } else if (lower.includes('ngày mai')) {
+    } else if (/\b(ngay mai|hom sau|sang mai|trua mai|chieu mai|toi mai)\b/i.test(folded)) {
       summaryDate = '2026-10-24';
-    } else if (lower.includes('ngày kia') || lower.includes('ngày mốt')) {
+    } else if (folded.includes('ngay kia') || folded.includes('ngay mot')) {
       summaryDate = '2026-10-25';
     }
 
@@ -1507,22 +1659,23 @@ export function fallbackParseVoiceCommand(text: string): VoiceParsedResult {
   // 2. Kiểm tra Ý ĐỊNH: FILTER (Tìm kiếm, lọc)
   const isPureSearch =
     !hasCreateKeywords &&
-    (lower.startsWith('tìm') ||
-      lower.startsWith('lọc') ||
-      lower.startsWith('tra cứu') ||
-      lower.includes('quá hạn') ||
-      lower.includes('cần xử lý') ||
-      lower.includes('trễ hạn') ||
-      (lower.includes('tất cả') && !lower.includes('tạo') && !lower.includes('thêm')) ||
-      ((lower === 'dự án' || lower === 'công việc') && !lower.includes('tạo') && !lower.includes('thêm')));
+    (folded.startsWith('tim') ||
+      folded.startsWith('loc') ||
+      folded.startsWith('tra cuu') ||
+      folded.includes('qua han') ||
+      folded.includes('can xu ly') ||
+      folded.includes('tre han') ||
+      folded.includes('chua xong') ||
+      (folded.includes('tat ca') && !folded.includes('tao') && !folded.includes('them')) ||
+      ((folded === 'du an' || folded === 'cong viec') && !folded.includes('tao') && !folded.includes('them')));
 
   if (isPureSearch) {
     let filterTarget: 'ALL' | 'PENDING' | 'PROJECTS' | 'TASKS' = 'ALL';
-    if (lower.includes('quá hạn') || lower.includes('cần xử lý') || lower.includes('trễ hạn') || lower.includes('chưa xong')) {
+    if (folded.includes('qua han') || folded.includes('can xu ly') || folded.includes('tre han') || folded.includes('chua xong')) {
       filterTarget = 'PENDING';
-    } else if (lower.includes('dự án')) {
+    } else if (folded.includes('du an')) {
       filterTarget = 'PROJECTS';
-    } else if (lower.includes('công việc') || lower.includes('task')) {
+    } else if (folded.includes('cong viec') || folded.includes('task')) {
       filterTarget = 'TASKS';
     }
 
@@ -1542,20 +1695,16 @@ export function fallbackParseVoiceCommand(text: string): VoiceParsedResult {
   }
 
   // 3. Mặc định hoặc nhận diện Ý ĐỊNH: CREATE_TASK (Tạo/Thêm công việc/Lịch hẹn)
-  // Các từ khóa: "thêm", "tạo", "lập", "nhắc", "hẹn", "nộp", "deadline"
   const currentYear = 2026;
-  const now = new Date(2026, 9, 23, 17, 0, 0); // Mốc chuẩn hệ thống 23/10/2026
+  const now = new Date(2026, 9, 23, 17, 0, 0); // Mốc chuẩn hệ thống 23/10/2026 (Thứ Sáu)
 
   let targetDate = new Date(now);
   let hasExplicitDate = false;
 
-  // Bóc tách ngày tháng
-  const slashRegex = /(?:vào\s+)?(?:ngày\s+)?(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?/i;
-  const slashMatch = lower.match(slashRegex);
-  const dateMonthRegex = /(?:vào\s+)?ngày\s+(\d{1,2})\s+tháng\s+(\d{1,2})(?:\s+năm\s+(\d{4}))?/i;
-  const dmMatch = lower.match(dateMonthRegex);
-  const dayOnlyRegex = /(?:vào\s+)?ngày\s+(\d{1,2})(?!\s*[\/:])(?!\s*tháng)/i;
-  const dayOnlyMatch = lower.match(dayOnlyRegex);
+  // Bóc tách ngày tháng trên bản không dấu (folded) để hỗ trợ cả có dấu và không dấu
+  const slashMatch = folded.match(/(?:vao\s+)?(?:ngay\s+)?(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?/i);
+  const dmMatch = folded.match(/(?:vao\s+)?ngay\s+(\d{1,2})\s+thang\s+(\d{1,2})(?:\s+nam\s+(\d{4}))?/i);
+  const dayOnlyMatch = folded.match(/(?:vao\s+)?ngay\s+(\d{1,2})(?!\s*[\/:])(?!\s*thang)/i);
 
   if (slashMatch) {
     const day = parseInt(slashMatch[1], 10);
@@ -1571,34 +1720,37 @@ export function fallbackParseVoiceCommand(text: string): VoiceParsedResult {
     hasExplicitDate = true;
   } else if (dayOnlyMatch) {
     const day = parseInt(dayOnlyMatch[1], 10);
-    targetDate = new Date(currentYear, 9, day); // Tháng 10 năm 2026
+    targetDate = new Date(currentYear, 9, day);
     hasExplicitDate = true;
-  } else if (lower.includes('hôm nay')) {
+  } else if (/\b(hom nay|toi nay|chieu nay|sang nay)\b/i.test(folded)) {
     targetDate = new Date(now);
     hasExplicitDate = true;
-  } else if (lower.includes('ngày mai') || lower.includes('hôm sau')) {
+  } else if (/\b(ngay mai|hom sau|sang mai|trua mai|chieu mai|toi mai)\b|\bmai\s+\d{1,2}/i.test(folded)) {
     targetDate = new Date(now);
     targetDate.setDate(targetDate.getDate() + 1);
     hasExplicitDate = true;
-  } else if (lower.includes('ngày kia') || lower.includes('ngày mốt')) {
+  } else if (/\b(ngay kia|ngay mot)\b/i.test(folded)) {
     targetDate = new Date(now);
     targetDate.setDate(targetDate.getDate() + 2);
     hasExplicitDate = true;
   } else {
-    // Thứ trong tuần
-    const dayOfWeekMatch = lower.match(/thứ\s+(2|3|4|5|6|7|hai|ba|bốn|năm|sáu|bảy|chủ nhật)(?:\s+(tuần sau|tuần tới))?/i);
+    // Thứ trong tuần (hỗ trợ cả "thứ tư", "chủ nhật", "T6 tuần sau", không dấu; đặt "bay" trước "ba" để không khớp nhầm)
+    const dayOfWeekMatch = folded.match(
+      /(?:thu\s+(2|3|4|5|6|7|hai|bay|ba|tu|bon|nam|sau)\b|\b(chu nhat|cn)\b|\bt([2-7])\b)(?:\s+(tuan sau|tuan toi))?/i
+    );
     if (dayOfWeekMatch) {
       const dayMap: Record<string, number> = {
-        '2': 1, 'hai': 1,
-        '3': 2, 'ba': 2,
-        '4': 3, 'bốn': 3,
-        '5': 4, 'năm': 4,
-        '6': 5, 'sáu': 5,
-        '7': 6, 'bảy': 6,
-        'chủ nhật': 0, 'cn': 0,
+        '2': 1, hai: 1,
+        '3': 2, ba: 2,
+        '4': 3, tu: 3, bon: 3,
+        '5': 4, nam: 4,
+        '6': 5, sau: 5,
+        '7': 6, bay: 6,
+        'chu nhat': 0, cn: 0,
       };
-      const targetDow = dayMap[dayOfWeekMatch[1].toLowerCase()] ?? 1;
-      const isNextWeek = !!dayOfWeekMatch[2];
+      const key = (dayOfWeekMatch[1] || dayOfWeekMatch[2] || dayOfWeekMatch[3] || '').toLowerCase();
+      const targetDow = dayMap[key] ?? 1;
+      const isNextWeek = !!dayOfWeekMatch[4];
       const currentDow = now.getDay();
       let diff = targetDow - currentDow;
       if (diff <= 0 || isNextWeek) {
@@ -1610,27 +1762,34 @@ export function fallbackParseVoiceCommand(text: string): VoiceParsedResult {
     }
   }
 
-  // Bóc tách giờ (Time): lúc HH:mm, HH giờ mm, 21:00, 21 giờ... Nếu không nói giờ, mặc định là "09:00"
+  // Bóc tách giờ (Time): hỗ trợ "4h rưỡi", "10 gio", "12 giờ trưa", "chiều mai 4h rưỡi"
   let targetTime = '09:00';
   let hasExplicitTime = false;
+  const leadingPeriodMatch = folded.match(/\b(sang|trua|chieu|toi)\s+(?:mai|hom nay|thu\s+\w+)/i);
+  const leadingPeriod = leadingPeriodMatch ? leadingPeriodMatch[1].toLowerCase() : '';
 
   const timePatterns = [
-    /(?:vào\s+lúc|lúc|hồi)\s*(\d{1,2})(?::|h| giờ |g)(\d{1,2})?(?:\s*(phút|sáng|chiều|tối))?/i,
-    /(\d{1,2}):(\d{2})(?:\s*(phút|sáng|chiều|tối))?/i,
-    /(?:vào\s+lúc|lúc)\s*(\d{1,2})\s*(?:giờ)?(?:\s*(sáng|chiều|tối))?/i,
-    /(\d{1,2})\s*(?:giờ|h)(?:\s*(\d{1,2}))?(?:\s*(sáng|chiều|tối))?/i,
+    /(?:vao\s+luc|luc|hoi)\s*(\d{1,2})\s*(?::|h|gio|g)\s*(\d{1,2}|ruoi)?(?:\s*(phut|sang|trua|chieu|toi))?/i,
+    /(\d{1,2}):(\d{2})(?:\s*(phut|sang|trua|chieu|toi))?/i,
+    /(?:vao\s+luc|luc)\s*(\d{1,2})\s*(?:gio)?(?:\s*(sang|trua|chieu|toi))?/i,
+    /(\d{1,2})\s*(?:gio|h)\s*(\d{1,2}|ruoi)?(?:\s*(phut|sang|trua|chieu|toi))?/i,
   ];
 
   for (const pat of timePatterns) {
-    const tMatch = lower.match(pat);
+    const tMatch = folded.match(pat);
     if (tMatch) {
       let h = parseInt(tMatch[1], 10);
-      let m = tMatch[2] ? parseInt(tMatch[2], 10) : 0;
-      const period = (tMatch[3] || '').toLowerCase();
+      const minRaw = (tMatch[2] || '').toLowerCase();
+      let m = minRaw === 'ruoi' ? 30 : minRaw ? parseInt(minRaw, 10) : 0;
+      const trailingPeriod = (tMatch[3] || '').toLowerCase();
+      const period = ['sang', 'trua', 'chieu', 'toi'].includes(trailingPeriod)
+        ? trailingPeriod
+        : leadingPeriod;
 
-      if (period === 'chiều' && h < 12) h += 12;
-      if (period === 'tối' && h < 12 && h !== 12) h += 12;
-      if (period === 'sáng' && h === 12) h = 0;
+      if (period === 'chieu' && h < 12) h += 12;
+      if (period === 'toi' && h < 12) h += 12;
+      if (period === 'trua' && h < 11) h += 12;
+      if (period === 'sang' && h === 12) h = 0;
 
       if (h >= 0 && h <= 23 && m >= 0 && m <= 59) {
         targetTime = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
@@ -1640,55 +1799,56 @@ export function fallbackParseVoiceCommand(text: string): VoiceParsedResult {
     }
   }
 
-  // Bóc tách Mức độ ưu tiên (Priority):
-  // "gấp", "khẩn cấp", "quan trọng" -> URGENT; còn lại -> MEDIUM
+  // Bóc tách Mức độ ưu tiên (Priority) - phân biệt "gấp" (urgent) với "gặp" (meet)
   let priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT' = 'MEDIUM';
-  if (lower.includes('khẩn cấp') || lower.includes('gấp') || lower.includes('quan trọng') || lower.includes('urgent')) {
+  const hasGapUrgent = /\bgấp\b/i.test(lower) || (/\bgap\b/i.test(folded) && !/\bgặp\b/i.test(lower));
+  if (hasGapUrgent || /\b(khan cap|quan trong|qtrong|urgent)\b/i.test(folded)) {
     priority = 'URGENT';
-  } else if (lower.includes('ưu tiên cao') || lower.includes('mức cao') || lower.includes('high')) {
+  } else if (/\b(uu tien cao|muc cao|high)\b/i.test(folded)) {
     priority = 'HIGH';
-  } else if (lower.includes('ưu tiên thấp') || lower.includes('mức thấp') || lower.includes('low')) {
+  } else if (/\b(uu tien thap|muc thap|low)\b/i.test(folded)) {
     priority = 'LOW';
   }
 
-  // Bóc tách Tiêu đề (Title):
-  // Loại bỏ các từ khóa thời gian và tiền tố ("thêm vào ngày...", "lúc...", "tạo việc...") để lấy phần nội dung chính
-  let cleanTitle = rawText
-    // Bỏ cụm lúc + giờ đầy đủ trước
-    .replace(/(?:và\s+)?(?:vào\s+)?(?:lúc|hồi)\s*\d{1,2}(?::|h|\s*giờ\s*|g)\d{0,2}(?:\s*(?:phút|sáng|chiều|tối))?/gi, '')
-    .replace(/(?:và\s+)?(?:vào\s+)?(?:lúc|hồi)\s*\d{1,2}(?:\s*giờ|\s*h)?(?:\s*\d{1,2}(?:\s*phút)?)?(?:\s*(?:sáng|chiều|tối))?/gi, '')
-    .replace(/(?:và\s+)?(?:vào\s+)?lúc\s*\d{1,2}:\d{2}(?:\s*(?:sáng|chiều|tối))?/gi, '')
-    .replace(/(?:và\s+)?\d{1,2}:\d{2}/gi, '')
-    .replace(/(?:và\s+)?\d{1,2}\s*(?:giờ|h)(?:\s*\d{1,2}(?:\s*phút)?)?(?:\s*(?:sáng|chiều|tối))?/gi, '')
-    // Bỏ ngày dạng slash (29/10/2026, 29/10)
-    .replace(/(?:vào\s+)?(?:ngày\s+)?\d{1,2}\/\d{1,2}(?:\/\d{4})?/gi, '')
-    // Bỏ ngày dạng chữ (ngày 29 tháng 10 năm 2026, ngày 29 tháng 10)
-    .replace(/(?:vào\s+)?ngày\s+\d{1,2}\s+tháng\s+\d{1,2}(?:\s+năm\s+\d{4})?/gi, '')
-    // Bỏ ngày DD (ngày 29, ngày 28)
-    .replace(/(?:vào\s+)?ngày\s+\d{1,2}(?!\s*[\/:])(?!\s*tháng)/gi, '')
-    // Bỏ từ chỉ ngày tương đối
-    .replace(/(?:vào\s+)?(?:hôm nay|ngày mai|ngày kia|ngày mốt|hôm sau)/gi, '')
-    .replace(/(?:vào\s+)?thứ\s+(?:\d+|hai|ba|bốn|năm|sáu|bảy|chủ nhật)(?:\s+(?:tuần sau|tuần tới))?/gi, '')
-    // Bỏ độ ưu tiên
-    .replace(/(?:mức\s+)?(?:khẩn cấp|gấp|quan trọng|urgent|ưu tiên cao|mức cao|high|ưu tiên thấp|mức thấp|low)/gi, '')
-    // Bỏ tiền tố hành động
-    .replace(/^(?:hãy\s+)?(?:thêm|tạo|lập|nhắc|hẹn|lên lịch|đặt lịch|deadline|ghi chú)\s+(?:cho tôi\s+|tôi\s+|mình\s+)?(?:vào|công việc|việc|task|lịch hẹn|sự kiện)?\s*/gi, '')
-    // Bỏ các từ nhân xưng hoặc liên từ thừa
-    .replace(/^(?:tôi\s+|mình\s+|hãy\s+)/gi, '')
-    .replace(/^(?:vào\s+ngày\s+|vào\s+|và\s+|là\s+|rằng\s+|về\s+|cần\s+)/gi, '')
-    // Bỏ các từ nối thừa ở cuối câu
-    .replace(/(?:\s+vào|\s+và|\s+lúc|\s+hạn chót|\s+deadline)+$/gi, '')
-    // Thu gọn khoảng trắng
+  // Bóc tách Người thực hiện (Assignee)
+  const { assignee, textWithoutAssignee } = extractAssigneeFromText(rawText, userNames);
+
+  // Bóc tách Tiêu đề (Title): loại bỏ vế ý định phụ, thời gian, độ ưu tiên, cụm động từ mở đầu
+  let cleanTitle = textWithoutAssignee
+    // Loại bỏ vế phụ của câu đa ý định ở đầu/cuối câu
+    .replace(/^(?:xem\s+tóm\s+tắt[^,.;]*?\s+rồi|tìm[^,.;]*?(?:và|sau đó)|tra\s+cứu[^,.;]*?\s+và)\s+/gi, '')
+    .replace(/\s+(?:và|đồng thời)\s+(?:tóm tắt|lọc|xem tổng quan|tìm)[^]*$/gi, '')
+    // Bỏ cụm thời gian (giờ, phút, buổi, rưỡi)
+    .replace(/(?:và\s+)?(?:vào\s+)?(?:lúc|lúc\s+|hồi)\s*\d{1,2}\s*(?::|h|giờ|gio|g)\s*(?:\d{1,2}|rưỡi|ruoi)?(?:\s*(?:phút|phut|sáng|sang|trưa|trua|chiều|chieu|tối|toi))?/gi, '')
+    .replace(/(?:và\s+)?\d{1,2}:\d{2}(?:\s*(?:phút|phut|sáng|sang|trưa|trua|chiều|chieu|tối|toi))?/gi, '')
+    .replace(/(?:và\s+)?\d{1,2}\s*(?:giờ|gio|h)\s*(?:\d{1,2}|rưỡi|ruoi)?(?:\s*(?:phút|phut|sáng|sang|trưa|trua|chiều|chieu|tối|toi))?/gi, '')
+    // Bỏ ngày dạng slash, chữ, ngày DD
+    .replace(/(?:trước\s+|vào\s+)?(?:ngày|ngay)\s+\d{1,2}\/\d{1,2}(?:\/\d{4})?/gi, '')
+    .replace(/(?:trước\s+|vào\s+)?\d{1,2}\/\d{1,2}(?:\/\d{4})?/gi, '')
+    .replace(/(?:trước\s+|vào\s+)?(?:ngày|ngay)\s+\d{1,2}\s+(?:tháng|thang)\s+\d{1,2}(?:\s+(?:năm|nam)\s+\d{4})?/gi, '')
+    .replace(/(?:trước\s+|vào\s+)?(?:ngày|ngay)\s+\d{1,2}(?!\s*[\/:])(?!\s*(?:tháng|thang))/gi, '')
+    // Bỏ từ chỉ ngày tương đối & thứ trong tuần
+    .replace(/(?:ngay\s+)?(?:hôm nay|hom nay|tối nay|toi nay|chiều nay|chieu nay|sáng nay|sang nay|ngày mai|ngay mai|ngày kia|ngay kia|ngày mốt|ngay mot|hôm sau|hom sau|(?:sáng|sang|trưa|trua|chiều|chieu|tối|toi)\s+mai)/gi, '')
+    .replace(/(?:sáng|sang|trưa|trua|chiều|chieu|tối|toi)?\s*(?:vào\s+)?(?:(?:thứ|thu)\s+(?:\d+|hai|ba|tư|tu|bốn|bon|năm|nam|sáu|sau|bảy|bay)|chủ nhật|chu nhat|\bt[2-7]\b)(?:\s+(?:tuần sau|tuan sau|tuần tới|tuan toi))?/gi, '')
+    .replace(/\bmai\b/gi, '')
+    // Bỏ độ ưu tiên (dùng ranh giới khoảng trắng thay cho \b để hỗ trợ đúng tiếng Việt có dấu)
+    .replace(/(?:^|\s)(?:ưu tiên cao|uu tien cao|mức cao|muc cao|ưu tiên thấp|uu tien thap|mức thấp|muc thap|khẩn cấp|khan cap|gấp lắm rồi|gấp|quan trọng|quan trong|qtrong|urgent|high|low)(?=\s|$|[,.])/gi, '')
+    .replace(/(?<!\bgặp\s)\bgap(?=\s|$|[,.])/gi, '')
+    // Bỏ tiền tố hành động mở đầu
+    .replace(/^(?:hãy|hay|cần|can|nhớ|nho|vui lòng)\s+/gi, '')
+    .replace(/^(?:thêm|them|tạo|tao|add|lập|lap|nhắc|nhac|hẹn|hen|lên|len|đặt|dat|ghi chú|ghi chu|deadline|dl)\s+(?:giùm\s+|hộ\s+|giúp\s+|cho\s+tôi\s+|cho\s+mình\s+|tôi\s+|mình\s+|thêm\s+|cái\s+|hai\s+|nhắc\s+nhở\s+)?(?:lịch\s+hẹn|lịch|lich|công\s+việc|cong\s+viec|việc|viec|task|cv|hẹn|hen|sự\s+kiện|kh)?\s*/gi, '')
+    .replace(/^(?:cái\s+task|có\s+buổi|tôi|toi|mình|minh|hãy|hay|cần|can|nhớ|nho|vào\s+ngày|vào|vao|trước|truoc|ngày|ngay|lúc|luc|sáng(?=\s+chạy)|và|là|rằng|về)\s+/gi, '')
     .replace(/\s+/g, ' ')
+    .trim()
+    // Bỏ các từ nối thừa ở cuối câu (chạy sau trim để bắt chính xác cuối chuỗi)
+    .replace(/(?:\s+(?:vào|vao|và|va|lúc|luc|trước|truoc|ngay|nay|luôn nhé|nhé|nhe|nha|hạn chót|deadline))+$/gi, '')
     .trim();
 
-  // Làm sạch dấu phẩy hoặc chấm thừa
-  cleanTitle = cleanTitle.replace(/^[,.\s-]+|[,.\s-]+$/g, '').trim();
+  cleanTitle = cleanTitle.replace(/^[,.\s:-]+|[,.\s:-]+$/g, '').trim();
 
   if (!cleanTitle) {
     cleanTitle = 'Công việc thêm bằng giọng nói';
   } else {
-    // Viết hoa chữ cái đầu
     cleanTitle = cleanTitle.charAt(0).toUpperCase() + cleanTitle.slice(1);
   }
 
@@ -1705,6 +1865,7 @@ export function fallbackParseVoiceCommand(text: string): VoiceParsedResult {
     confidence: hasExplicitDate || hasExplicitTime ? 0.95 : 0.85,
     data: {
       title: cleanTitle,
+      ...(assignee ? { assignee } : {}),
       date: dateFormatted,
       time: targetTime,
       deadline: exactDeadline.toISOString(),

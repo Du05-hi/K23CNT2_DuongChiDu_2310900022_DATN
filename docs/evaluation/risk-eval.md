@@ -22,6 +22,21 @@
 | Precision | **100.00%** |
 | Recall | **68.00%** |
 | F1-Score | **80.95%** |
+| ROC-AUC (theo toàn dải điểm số) | **0.9999** |
+
+## 2b. Bảng phân tích đa ngưỡng (Threshold Sweep) & ROC
+
+> **Lưu ý minh họa**: Các nhãn `actualDelayed` là dữ liệu mô phỏng có kiểm soát (không phải dữ liệu lịch sử thực tế), do đó bảng ngưỡng và chỉ số AUC dưới đây mang tính minh họa cho đặc tính phân tách của hàm tính điểm.
+
+| Ngưỡng (`score >= T`) | Accuracy | Precision | Recall (TPR) | FPR | F1-Score |
+|---|---:|---:|---:|---:|---:|
+| `>= 35` ⭐ (Tốt nhất) | 92.67% | 100.00% | 85.33% | 0.00% | **92.09%** |
+| `>= 45` | 88.67% | 100.00% | 77.33% | 0.00% | **87.22%** |
+| `>= 55` (Mặc định) | 84.00% | 100.00% | 68.00% | 0.00% | **80.95%** |
+| `>= 65` | 78.33% | 100.00% | 56.67% | 0.00% | **72.34%** |
+| `>= 75` | 71.33% | 100.00% | 42.67% | 0.00% | **59.81%** |
+
+- **Nhận xét ngưỡng**: Ngưỡng đạt F1 cao nhất trên tập mô phỏng là `>= 35` (F1 = **92.09%**, Recall = **85.33%**, Precision = **100.00%**). Hệ thống vẫn giữ nguyên ngưỡng mặc định `55` cho mức `HIGH`; ngưỡng `35` chỉ mang tính **đề xuất** cân nhắc hiệu chỉnh khi có dữ liệu thực tế.
 
 ## 3. Phân bố mức độ rủi ro (RiskLevel)
 
