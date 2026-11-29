@@ -281,6 +281,45 @@ function run() {
   const recall = tp + fn > 0 ? tp / (tp + fn) : 0;
   const f1 = precision + recall > 0 ? (2 * precision * recall) / (precision + recall) : 0;
 
+  // Đánh giá đa ngưỡng (35, 45, 55, 65, 75) và tính ROC-AUC
+  const evalAtThreshold = (threshold: number) => {
+    let tTp = 0;
+    let tFp = 0;
+    let tTn = 0;
+    let tFn = 0;
+    for (const r of rows) {
+      const pred = r.score >= threshold;
+      if (r.actualDelayed && pred) tTp++;
+      else if (!r.actualDelayed && pred) tFp++;
+      else if (!r.actualDelayed && !pred) tTn++;
+      else tFn++;
+    }
+    const acc = (tTp + tTn) / total;
+    const prec = tTp + tFp > 0 ? tTp / (tTp + tFp) : 0;
+    const rec = tTp + tFn > 0 ? tTp / (tTp + tFn) : 0;
+    const f1Score = prec + rec > 0 ? (2 * prec * rec) / (prec + rec) : 0;
+    const tpr = rec;
+    const fpr = tFp + tTn > 0 ? tFp / (tFp + tTn) : 0;
+    return { threshold, tp: tTp, fp: tFp, tn: tTn, fn: tFn, accuracy: acc, precision: prec, recall: rec, f1: f1Score, tpr, fpr };
+  };
+
+  const thresholds = [35, 45, 55, 65, 75];
+  const thresholdResults = thresholds.map(evalAtThreshold);
+  const bestThreshold = thresholdResults.reduce((best, cur) => (cur.f1 > best.f1 ? cur : best), thresholdResults[0]);
+
+  // Tính ROC-AUC theo quy tắc hình thang trên toàn bộ điểm số phân biệt (0..101)
+  const uniqueScores = Array.from(new Set([0, ...rows.map((r) => r.score), 101])).sort((a, b) => b - a);
+  const rocPoints = uniqueScores.map((th) => {
+    const m = evalAtThreshold(th);
+    return { fpr: m.fpr, tpr: m.tpr };
+  });
+  let rocAuc = 0;
+  for (let i = 1; i < rocPoints.length; i++) {
+    const prev = rocPoints[i - 1];
+    const curr = rocPoints[i];
+    rocAuc += (curr.fpr - prev.fpr) * ((curr.tpr + prev.tpr) / 2);
+  }
+
   console.log({
     total,
     tp,
@@ -291,6 +330,8 @@ function run() {
     precision: `${(precision * 100).toFixed(2)}%`,
     recall: `${(recall * 100).toFixed(2)}%`,
     f1: `${(f1 * 100).toFixed(2)}%`,
+    rocAuc: rocAuc.toFixed(4),
+    bestThreshold: `${bestThreshold.threshold} (F1=${(bestThreshold.f1 * 100).toFixed(2)}%)`,
     levelCounts,
   });
 
@@ -333,6 +374,30 @@ function run() {
   md.push(`| Precision | **${(precision * 100).toFixed(2)}%** |`);
   md.push(`| Recall | **${(recall * 100).toFixed(2)}%** |`);
   md.push(`| F1-Score | **${(f1 * 100).toFixed(2)}%** |`);
+  md.push(`| ROC-AUC (theo toàn dải điểm số) | **${rocAuc.toFixed(4)}** |`);
+  md.push('');
+  md.push('## 2b. Bảng phân tích đa ngưỡng (Threshold Sweep) & ROC');
+  md.push('');
+  md.push('> **Lưu ý minh họa**: Các nhãn `actualDelayed` là dữ liệu mô phỏng có kiểm soát (không phải dữ liệu lịch sử thực tế), do đó bảng ngưỡng và chỉ số AUC dưới đây mang tính minh họa cho đặc tính phân tách của hàm tính điểm.');
+  md.push('');
+  md.push('| Ngưỡng (`score >= T`) | Accuracy | Precision | Recall (TPR) | FPR | F1-Score |');
+  md.push('|---|---:|---:|---:|---:|---:|');
+  for (const t of thresholdResults) {
+    const mark = t.threshold === bestThreshold.threshold ? ' ⭐ (Tốt nhất)' : t.threshold === 55 ? ' (Mặc định)' : '';
+    md.push(
+      `| \`>= ${t.threshold}\`${mark} | ${(t.accuracy * 100).toFixed(2)}% | ${(t.precision * 100).toFixed(2)}% | ${(t.recall * 100).toFixed(2)}% | ${(t.fpr * 100).toFixed(2)}% | **${(t.f1 * 100).toFixed(2)}%** |`
+    );
+  }
+  md.push('');
+  if (bestThreshold.threshold !== 55) {
+    md.push(
+      `- **Nhận xét ngưỡng**: Ngưỡng đạt F1 cao nhất trên tập mô phỏng là \`>= ${bestThreshold.threshold}\` (F1 = **${(bestThreshold.f1 * 100).toFixed(2)}%**, Recall = **${(bestThreshold.recall * 100).toFixed(2)}%**, Precision = **${(bestThreshold.precision * 100).toFixed(2)}%**). Hệ thống vẫn giữ nguyên ngưỡng mặc định \`55\` cho mức \`HIGH\`; ngưỡng \`${bestThreshold.threshold}\` chỉ mang tính **đề xuất** cân nhắc hiệu chỉnh khi có dữ liệu thực tế.`
+    );
+  } else {
+    md.push(
+      `- **Nhận xét ngưỡng**: Ngưỡng mặc định \`>= 55\` cũng là ngưỡng đạt F1 cao nhất (**${(bestThreshold.f1 * 100).toFixed(2)}%**) trên tập mô phỏng.`
+    );
+  }
   md.push('');
   md.push('## 3. Phân bố mức độ rủi ro (RiskLevel)');
   md.push('');
