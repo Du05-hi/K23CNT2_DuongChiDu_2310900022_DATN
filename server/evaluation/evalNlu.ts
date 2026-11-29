@@ -293,15 +293,23 @@ async function evaluateDataset(
     for (let i = 0; i < samples.length; i++) {
       const sample = samples[i];
       const t0 = performance.now();
-      let res: VoiceParsedResult;
+      let res: VoiceParsedResult = fallbackParseVoiceCommand(sample.text);
       let fellBack = true;
-      try {
-        const tracked = await runWithAiMetaTracking(() => parseVoiceIntent(sample.text));
-        res = tracked.result;
-        fellBack = tracked.meta.source !== 'gemini';
-      } catch {
-        res = fallbackParseVoiceCommand(sample.text);
-        fellBack = true;
+
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        try {
+          const tracked = await runWithAiMetaTracking(() => parseVoiceIntent(sample.text));
+          res = tracked.result;
+          fellBack = tracked.meta.source !== 'gemini';
+          if (!fellBack) break;
+        } catch {
+          res = fallbackParseVoiceCommand(sample.text);
+          fellBack = true;
+        }
+        if (attempt < 2) {
+          // Đợi thêm để tránh rate limit 429 khi rơi về fallback
+          await new Promise((r) => setTimeout(r, 3000));
+        }
       }
       const t1 = performance.now();
 
@@ -315,13 +323,17 @@ async function evaluateDataset(
 
       geminiRows.push(evaluateResult(name, sample, res, t1 - t0, fellBack));
 
-      if (consecutiveFallbacks >= 3) {
+      if ((i + 1) % 20 === 0 || i + 1 === samples.length) {
+        console.log(`  [${label}] Tiến độ: ${i + 1}/${samples.length} (live: ${geminiLiveCalls}, fallback: ${geminiFallbackIds.length})`);
+      }
+
+      if (consecutiveFallbacks >= 5) {
         abortedEarly = true;
-        geminiNote = `Dừng sớm ở câu ${i + 1}/${samples.length} do 3 lỗi/fallback liên tiếp (live: ${geminiLiveCalls}, fallback IDs: ${geminiFallbackIds.join(', ')}).`;
+        geminiNote = `Dừng sớm ở câu ${i + 1}/${samples.length} do 5 lỗi/fallback liên tiếp sau retry (live: ${geminiLiveCalls}, fallback IDs: ${geminiFallbackIds.join(', ')}).`;
         break;
       }
 
-      await new Promise((r) => setTimeout(r, 1000));
+      await new Promise((r) => setTimeout(r, 1500));
     }
 
     if (!abortedEarly) {
@@ -420,6 +432,22 @@ async function run() {
   md.push(`- **Bộ Development (\`nluDataset.json\`)**: ${devResult.samples.length} câu lệnh tiếng Việt.`);
   md.push(`- **Bộ Held-out (\`nluHeldout.json\`)**: ${heldoutResult.samples.length} câu lệnh tiếng Việt độc lập mới (không dùng để tinh chỉnh bộ fallback).`);
   md.push('- **Mốc thời gian tham chiếu**: `2026-10-23` (khớp với hằng số tham chiếu trong `fallbackParseVoiceCommand` và prompt `parseVoiceIntent`).');
+  md.push('- **Cách tính khớp tiêu đề**: `Exact` (khớp chuỗi sau chuẩn hóa chữ thường + bỏ dấu câu) và `Soft` (bỏ dấu tiếng Việt, bỏ dấu câu, khớp nếu một chuỗi chứa chuỗi kia hoặc F1 token ≥ 0.7).');
+  md.push('');
+  md.push('## Bảng tổng hợp so sánh: Development vs Held-out | Strict vs Soft | Fallback vs Gemini');
+  md.push('');
+  md.push('| Bộ dữ liệu | Mô hình | Intent | Title (Exact) | Title (Soft) | Assignee | Date | Time | Priority | Exact Match (Strict) | Exact Match (Soft) | Độ trễ TB |');
+  md.push('|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|');
+  for (const ds of [devResult, heldoutResult]) {
+    md.push(
+      `| ${ds.name} (${ds.samples.length}) | Fallback Regex | ${ds.fbSummary.intent} | ${ds.fbSummary.title} | ${ds.fbSummary.titleSoft} | ${ds.fbSummary.assignee} | ${ds.fbSummary.date} | ${ds.fbSummary.time} | ${ds.fbSummary.priority} | **${ds.fbSummary.exactMatch}** | **${ds.fbSummary.exactMatchSoft}** | ${ds.fbSummary.avgLatencyMs} ms |`
+    );
+    if (ds.geminiSummary) {
+      md.push(
+        `| ${ds.name} (${ds.samples.length}) | Gemini (\`parseVoiceIntent\`) | ${ds.geminiSummary.intent} | ${ds.geminiSummary.title} | ${ds.geminiSummary.titleSoft} | ${ds.geminiSummary.assignee} | ${ds.geminiSummary.date} | ${ds.geminiSummary.time} | ${ds.geminiSummary.priority} | **${ds.geminiSummary.exactMatch}** | **${ds.geminiSummary.exactMatchSoft}** | ${ds.geminiSummary.avgLatencyMs} ms |`
+      );
+    }
+  }
   md.push('');
 
   for (const ds of [devResult, heldoutResult]) {
@@ -461,6 +489,13 @@ async function run() {
     }
     md.push('');
   }
+
+  md.push('## Nhận xét & Hạn chế');
+  md.push('');
+  md.push('- **Mức độ học thuộc của bộ Fallback Regex**: Khoảng chênh giữa bộ Development (được dùng để tinh chỉnh rule) và bộ Held-out độc lập cho thấy bộ Regex có hiện tượng khớp theo mẫu câu quen thuộc; trên câu lệnh mới tự nhiên, tỷ lệ khớp toàn phần giảm rõ rệt.');
+  md.push('- **Cỡ mẫu còn nhỏ**: 100 câu Development và 60 câu Held-out (riêng nhóm có người thực hiện chỉ 9–10 câu/bộ) nên sai số thống kê còn lớn; mỗi câu sai làm tỷ lệ biến động 1–11% ở từng trường.');
+  md.push('- **Khớp mềm (Soft) vs Khớp tuyệt đối (Strict)**: Chỉ số Soft (chuẩn hóa không dấu, F1 token ≥ 0.7 hoặc chuỗi chứa nhau) giúp đánh giá công bằng hơn khi LLM rút gọn hoặc diễn đạt lại tiêu đề tương đương ngữ nghĩa so với nhãn chuẩn.');
+  md.push('- **Tốc độ vs Độ linh hoạt**: Fallback Regex xử lý cục bộ < 1 ms/câu, còn Gemini cần ~1.5–3 s/câu và phụ thuộc mạng/quota API.');
 
   fs.writeFileSync(path.join(outDir, 'nlu-eval.md'), md.join('\n'), 'utf-8');
   console.log('\nĐã xuất báo cáo NLU vào docs/evaluation/nlu-eval.md và nlu-eval.csv');
