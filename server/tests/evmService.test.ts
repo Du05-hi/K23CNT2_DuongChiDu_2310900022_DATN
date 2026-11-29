@@ -65,6 +65,56 @@ describe('evmService', () => {
 
     const bdEmpty = computeBurndown([], '2026-11-01', '2026-11-11');
     expect(bdEmpty.hasEnoughData).toBe(false);
+    expect(bdEmpty.insufficientData).toBe(true);
+    expect(bdEmpty.reasons.length).toBeGreaterThan(0);
     expect(bdEmpty.series).toEqual([]);
+  });
+
+  it('suy ra ngày dự án và đưa đường thực tế về 0 khi 100% task DONE thiếu ngày dự án', () => {
+    const tasks = [
+      {
+        id: '1',
+        title: 'Done 1',
+        status: 'DONE',
+        estimatedHours: 20,
+        actualHours: 18,
+        createdAt: '2026-10-14T00:00:00.000Z',
+        completedAt: '2026-10-20T00:00:00.000Z',
+      },
+      {
+        id: '2',
+        title: 'Done 2',
+        status: 'DONE',
+        estimatedHours: 20,
+        actualHours: 22,
+        createdAt: '2026-10-15T00:00:00.000Z',
+        completedAt: '2026-10-25T00:00:00.000Z',
+      },
+    ];
+    const bd = computeBurndown(tasks, null, null, '2026-11-01');
+    expect(bd.hasEnoughData).toBe(true);
+    expect(bd.currentRemainingHours).toBe(0);
+    const lastActual = bd.series.filter((p) => p.actualRemaining !== null).pop();
+    expect(lastActual?.actualRemaining).toBe(0);
+
+    const evm = computeEvm(tasks, [], null, null, '2026-11-01');
+    expect(evm.hasEnoughData).toBe(true);
+    expect(evm.SPI).toBe(1);
+    expect(evm.CPI).toBe(1);
+    expect(Number.isFinite(evm.SPI)).toBe(true);
+    expect(Number.isFinite(evm.CPI)).toBe(true);
+  });
+
+  it('dùng actualHours làm cơ sở thay thế cho Burndown khi thiếu estimatedHours', () => {
+    const tasks = [
+      { id: '1', title: 'T1', status: 'DONE', estimatedHours: null, actualHours: 10, completedAt: '2026-11-03' },
+      { id: '2', title: 'T2', status: 'IN_PROGRESS', estimatedHours: 0, actualHours: 10 },
+    ];
+    const bd = computeBurndown(tasks, '2026-11-01', '2026-11-11', '2026-11-05');
+    expect(bd.hasEnoughData).toBe(true);
+    expect(bd.insufficientData).toBe(true);
+    expect(bd.totalEstimatedHours).toBe(20);
+    expect(bd.currentRemainingHours).toBe(10);
+    expect(bd.reasons.length).toBeGreaterThan(0);
   });
 });

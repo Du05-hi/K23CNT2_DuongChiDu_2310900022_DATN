@@ -33,6 +33,30 @@ import {
 } from 'lucide-react';
 import { GanttChart } from '@/components/GanttChart';
 import { BurndownEvmPanel } from '@/components/BurndownEvmPanel';
+
+class PanelErrorBoundary extends React.Component<
+  { fallbackTitle: string; children: React.ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { fallbackTitle: string; children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error?.message || 'Lỗi hiển thị thành phần.' };
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="p-6 rounded-2xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 text-sm space-y-2">
+          <p className="font-semibold">{this.props.fallbackTitle}</p>
+          <p className="text-xs opacity-90">{this.state.message}</p>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 import { useSocket } from '@/hooks/useSocket';
 import taskService, { type Task, type Milestone } from '@/services/taskService';
 import projectService from '@/services/projectService';
@@ -724,11 +748,15 @@ export const KanbanPage: React.FC = () => {
       </div>
 
       {activeView === 'gantt' && projectId && (
-        <GanttChart projectId={projectId} />
+        <PanelErrorBoundary fallbackTitle="Không thể hiển thị biểu đồ Gantt">
+          <GanttChart projectId={projectId} />
+        </PanelErrorBoundary>
       )}
 
       {activeView === 'evm' && projectId && (
-        <BurndownEvmPanel projectId={projectId} canViewEvm={canManageTasks} />
+        <PanelErrorBoundary fallbackTitle="Không thể hiển thị bảng Burndown & EVM">
+          <BurndownEvmPanel projectId={projectId} canViewEvm={canManageTasks} />
+        </PanelErrorBoundary>
       )}
 
       {activeView === 'kanban' && (

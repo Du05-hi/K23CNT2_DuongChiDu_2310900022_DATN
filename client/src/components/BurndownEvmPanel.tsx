@@ -10,7 +10,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Activity, AlertTriangle, CheckCircle2, Info, Loader2, TrendingDown } from 'lucide-react';
+import { Activity, AlertTriangle, CheckCircle2, Info, Loader2, RefreshCw, TrendingDown } from 'lucide-react';
 
 interface BurndownPoint {
   date: string;
@@ -22,6 +22,8 @@ interface BurndownPoint {
 
 interface BurndownData {
   hasEnoughData: boolean;
+  insufficientData?: boolean;
+  reasons?: string[];
   message?: string;
   startDate: string;
   endDate: string;
@@ -34,6 +36,8 @@ interface BurndownData {
 
 interface EvmData {
   hasEnoughData: boolean;
+  insufficientData?: boolean;
+  reasons?: string[];
   message?: string;
   hourlyRate: number;
   plannedPercent: number;
@@ -71,6 +75,7 @@ export const BurndownEvmPanel: React.FC<BurndownEvmPanelProps> = ({ projectId, c
   const [burndown, setBurndown] = useState<BurndownData | null>(null);
   const [evm, setEvm] = useState<EvmData | null>(null);
   const [evmForbidden, setEvmForbidden] = useState(false);
+  const [retryTick, setRetryTick] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -79,19 +84,21 @@ export const BurndownEvmPanel: React.FC<BurndownEvmPanelProps> = ({ projectId, c
       setError(null);
       setEvmForbidden(false);
       try {
-        const bdRes = await api.get<{ success: boolean; data: { burndown: BurndownData } }>(
+        const bdRes = await api.get<{ project?: unknown; burndown: BurndownData }>(
           `/reports/projects/${projectId}/burndown`
         );
+        const bdPayload = (bdRes.data as any)?.data ?? bdRes.data;
         if (active) {
-          setBurndown(bdRes.data.data.burndown);
+          setBurndown(bdPayload?.burndown ?? null);
         }
 
         if (canViewEvm) {
           try {
-            const evmRes = await api.get<{ success: boolean; data: { evm: EvmData } }>(
+            const evmRes = await api.get<{ project?: unknown; evm: EvmData }>(
               `/reports/projects/${projectId}/evm`
             );
-            if (active) setEvm(evmRes.data.data.evm);
+            const evmPayload = (evmRes.data as any)?.data ?? evmRes.data;
+            if (active) setEvm(evmPayload?.evm ?? null);
           } catch (evmErr: any) {
             if (evmErr?.response?.status === 403) {
               if (active) setEvmForbidden(true);
@@ -100,7 +107,7 @@ export const BurndownEvmPanel: React.FC<BurndownEvmPanelProps> = ({ projectId, c
         }
       } catch (err: any) {
         if (active) {
-          setError(err?.response?.data?.message || 'Không thể tải dữ liệu Burndown & EVM.');
+          setError(err?.response?.data?.message || err?.message || 'Không thể tải dữ liệu Burndown & EVM.');
         }
       } finally {
         if (active) setLoading(false);
@@ -110,7 +117,7 @@ export const BurndownEvmPanel: React.FC<BurndownEvmPanelProps> = ({ projectId, c
     return () => {
       active = false;
     };
-  }, [projectId, canViewEvm]);
+  }, [projectId, canViewEvm, retryTick]);
 
   if (loading) {
     return (
@@ -123,8 +130,16 @@ export const BurndownEvmPanel: React.FC<BurndownEvmPanelProps> = ({ projectId, c
 
   if (error) {
     return (
-      <div className="p-6 rounded-2xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 text-sm">
-        {error}
+      <div className="p-6 rounded-2xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <span>{error}</span>
+        <button
+          type="button"
+          onClick={() => setRetryTick((t) => t + 1)}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shrink-0 cursor-pointer"
+        >
+          <RefreshCw className="w-3.5 h-3.5" />
+          <span>Thử lại</span>
+        </button>
       </div>
     );
   }
@@ -161,12 +176,42 @@ export const BurndownEvmPanel: React.FC<BurndownEvmPanelProps> = ({ projectId, c
         </div>
 
         {!burndown?.hasEnoughData ? (
-          <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/40 p-6 flex items-center gap-3 text-sm text-slate-600 dark:text-slate-300">
-            <Info className="w-5 h-5 text-indigo-500 shrink-0" />
-            <span>{burndown?.message || 'Dự án chưa đủ dữ liệu để vẽ biểu đồ Burndown.'}</span>
+          <div className="rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/30 p-5 space-y-2 text-sm text-amber-900 dark:text-amber-200">
+            <div className="flex items-center gap-2 font-bold">
+              <Info className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span>Chưa đủ dữ liệu để vẽ biểu đồ Burndown</span>
+            </div>
+            {burndown?.reasons && burndown.reasons.length > 0 ? (
+              <ul className="list-disc pl-5 space-y-1 text-xs text-amber-800 dark:text-amber-300">
+                {burndown.reasons.map((r, i) => (
+                  <li key={i}>{r}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-amber-800 dark:text-amber-300">
+                {burndown?.message || 'Dự án chưa đủ dữ liệu để vẽ biểu đồ Burndown.'}
+              </p>
+            )}
+            <p className="text-xs font-medium text-amber-700 dark:text-amber-300/90">
+              Gợi ý: Nhập ngày bắt đầu/hạn chót và giờ ước lượng cho task.
+            </p>
           </div>
         ) : (
-          <div className="h-80 w-full">
+          <>
+            {burndown.insufficientData && burndown.reasons && burndown.reasons.length > 0 && (
+              <div className="rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/30 p-3.5 text-xs text-amber-800 dark:text-amber-200 space-y-1">
+                <p className="font-semibold flex items-center gap-1.5">
+                  <Info className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>Dữ liệu được suy ra/tạm tính một phần:</span>
+                </p>
+                <ul className="list-disc pl-5 space-y-0.5">
+                  {burndown.reasons.map((r, i) => (
+                    <li key={i}>{r}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <div className="h-80 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={burndown.series} margin={{ top: 10, right: 20, left: 0, bottom: 5 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
@@ -208,6 +253,7 @@ export const BurndownEvmPanel: React.FC<BurndownEvmPanelProps> = ({ projectId, c
               </LineChart>
             </ResponsiveContainer>
           </div>
+          </>
         )}
       </section>
 
@@ -229,12 +275,41 @@ export const BurndownEvmPanel: React.FC<BurndownEvmPanelProps> = ({ projectId, c
           </div>
 
           {!evm?.hasEnoughData ? (
-            <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/40 p-6 flex items-center gap-3 text-sm text-slate-600 dark:text-slate-300">
-              <Info className="w-5 h-5 text-indigo-500 shrink-0" />
-              <span>{evm?.message || 'Dự án chưa đủ dữ liệu để tính chỉ số EVM.'}</span>
+            <div className="rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/30 p-5 space-y-2 text-sm text-amber-900 dark:text-amber-200">
+              <div className="flex items-center gap-2 font-bold">
+                <Info className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span>Chưa đủ dữ liệu để tính chỉ số EVM</span>
+              </div>
+              {evm?.reasons && evm.reasons.length > 0 ? (
+                <ul className="list-disc pl-5 space-y-1 text-xs text-amber-800 dark:text-amber-300">
+                  {evm.reasons.map((r, i) => (
+                    <li key={i}>{r}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-amber-800 dark:text-amber-300">
+                  {evm?.message || 'Dự án chưa đủ dữ liệu để tính chỉ số EVM.'}
+                </p>
+              )}
+              <p className="text-xs font-medium text-amber-700 dark:text-amber-300/90">
+                Gợi ý: Nhập ngày bắt đầu/hạn chót và giờ ước lượng cho task.
+              </p>
             </div>
           ) : (
             <>
+              {evm.reasons && evm.reasons.length > 0 && (
+                <div className="rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/30 p-3.5 text-xs text-amber-800 dark:text-amber-200 space-y-1">
+                  <p className="font-semibold flex items-center gap-1.5">
+                    <Info className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span>Lưu ý dữ liệu EVM:</span>
+                  </p>
+                  <ul className="list-disc pl-5 space-y-0.5">
+                    {evm.reasons.map((r, i) => (
+                      <li key={i}>{r}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
                 <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-3.5">
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">PV (Giá trị kế hoạch)</p>

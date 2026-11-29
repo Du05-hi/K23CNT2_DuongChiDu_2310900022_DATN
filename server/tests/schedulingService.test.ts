@@ -94,4 +94,44 @@ describe('schedulingService - CPM', () => {
     expect(parent.durationDays).toBe(5);
     expect(parent.unscheduled).toBe(false);
   });
+
+  it('xử lý dự án toàn task DONE thiếu startDate (suy ra từ createdAt) và không có dependency', () => {
+    const tasks = [
+      {
+        id: 'D1',
+        title: 'Done 1',
+        status: 'DONE',
+        startDate: null,
+        dueDate: '2026-10-22T00:00:00.000Z',
+        createdAt: '2026-10-14T00:00:00.000Z',
+        estimatedHours: 16,
+      },
+      {
+        id: 'D2',
+        title: 'Done 2',
+        status: 'DONE',
+        startDate: null,
+        dueDate: null,
+        createdAt: '2026-10-15T00:00:00.000Z',
+        estimatedHours: null,
+      },
+    ];
+    const res = computeCriticalPath(tasks, [], '2026-10-14');
+    expect(res.insufficientData).toBe(false);
+    const d1 = res.tasks.find((t) => t.id === 'D1')!;
+    const d2 = res.tasks.find((t) => t.id === 'D2')!;
+    expect(d1.unscheduled).toBe(false);
+    expect(d1.inferred).toBe(true);
+    expect(d1.durationDays).toBe(8);
+    expect(d2.unscheduled).toBe(true);
+    expect(res.reasons.length).toBeGreaterThan(0);
+  });
+
+  it('xử lý dự án rỗng trả về insufficientData = true và reasons rõ ràng', () => {
+    const res = computeCriticalPath([], []);
+    expect(res.tasks).toEqual([]);
+    expect(res.projectDurationDays).toBe(0);
+    expect(res.insufficientData).toBe(true);
+    expect(res.reasons.length).toBeGreaterThan(0);
+  });
 });

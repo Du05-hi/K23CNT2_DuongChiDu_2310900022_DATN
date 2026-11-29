@@ -43,6 +43,7 @@ export const getProjectGantt = async (req: AuthenticatedRequest, res: Response):
           priority: true,
           startDate: true,
           dueDate: true,
+          createdAt: true,
           estimatedHours: true,
           parentId: true,
           isParent: true,

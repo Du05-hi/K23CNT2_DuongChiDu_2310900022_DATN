@@ -13,6 +13,9 @@ export interface EvmTaskInput {
   id: string;
   title: string;
   status: string;
+  startDate?: Date | string | null;
+  dueDate?: Date | string | null;
+  createdAt?: Date | string | null;
   estimatedHours?: number | null;
   actualHours?: number | null;
   isParent?: boolean;
@@ -35,6 +38,8 @@ export interface BurndownPoint {
 
 export interface BurndownResult {
   hasEnoughData: boolean;
+  insufficientData: boolean;
+  reasons: string[];
   message?: string;
   startDate: string;
   endDate: string;
@@ -47,6 +52,8 @@ export interface BurndownResult {
 
 export interface EvmResult {
   hasEnoughData: boolean;
+  insufficientData: boolean;
+  reasons: string[];
   message?: string;
   hourlyRate: number;
   plannedPercent: number;
@@ -96,7 +103,48 @@ function formatShortLabel(ms: number): string {
 }
 
 function round2(n: number): number {
+  if (!Number.isFinite(n)) return 0;
   return Math.round(n * 100) / 100;
+}
+
+function resolveProjectDates(
+  tasks: EvmTaskInput[],
+  startDateInput?: Date | string | null,
+  endDateInput?: Date | string | null,
+  today: Date = new Date()
+): { start: Date | null; end: Date | null; inferredReasons: string[] } {
+  const inferredReasons: string[] = [];
+  let start = toValidDate(startDateInput);
+  let end = toValidDate(endDateInput);
+
+  if (tasks.length > 0) {
+    if (!start) {
+      const startCandidates = tasks
+        .flatMap((t) => [toValidDate(t.startDate), toValidDate(t.createdAt)])
+        .filter((d): d is Date => Boolean(d))
+        .map((d) => d.getTime());
+      if (startCandidates.length > 0) {
+        start = new Date(Math.min(...startCandidates));
+        inferredReasons.push('Ngày bắt đầu dự án được suy ra từ ngày tạo/bắt đầu sớm nhất của công việc.');
+      }
+    }
+
+    if (!end) {
+      const endCandidates = tasks
+        .flatMap((t) => [toValidDate(t.dueDate), toValidDate(t.completedAt)])
+        .filter((d): d is Date => Boolean(d))
+        .map((d) => d.getTime());
+      if (endCandidates.length > 0) {
+        end = new Date(Math.max(...endCandidates));
+        inferredReasons.push('Ngày kết thúc dự án được suy ra từ hạn chót/hoàn thành muộn nhất của công việc.');
+      } else if (start) {
+        end = today;
+        inferredReasons.push('Ngày kết thúc dự án tạm tính đến hôm nay do chưa có hạn chót.');
+      }
+    }
+  }
+
+  return { start, end, inferredReasons };
 }
 
 /**
@@ -115,16 +163,42 @@ export function computeBurndown(
   const totalEstimatedHours = round2(
     leafTasks.reduce((sum, t) => sum + Math.max(0, t.estimatedHours ?? 0), 0)
   );
+  const totalActualHours = round2(
+    leafTasks.reduce((sum, t) => sum + Math.max(0, t.actualHours ?? 0), 0)
+  );
 
-  const parsedStart = toValidDate(startDateInput);
-  const parsedEnd = toValidDate(endDateInput);
+  const { start: parsedStart, end: parsedEnd, inferredReasons } = resolveProjectDates(
+    tasks,
+    startDateInput,
+    endDateInput,
+    today
+  );
 
-  if (!parsedStart || !parsedEnd || totalEstimatedHours <= 0) {
+  const reasons: string[] = [...inferredReasons];
+  const useActualFallback = totalEstimatedHours <= 0 && totalActualHours > 0;
+  const totalHoursBasis = totalEstimatedHours > 0 ? totalEstimatedHours : totalActualHours;
+
+  if (leafTasks.length === 0) {
+    reasons.push('Dự án chưa có công việc nào để vẽ biểu đồ Burndown.');
+  } else if (totalEstimatedHours <= 0) {
+    if (useActualFallback) {
+      reasons.push('Các công việc chưa có giờ ước lượng (estimatedHours), đang tạm tính theo giờ thực tế (actualHours).');
+    } else {
+      reasons.push('Các công việc trong dự án chưa có giờ ước lượng (estimatedHours) hoặc giờ thực tế.');
+    }
+  }
+
+  if (!parsedStart || !parsedEnd) {
+    reasons.push('Dự án chưa thiết lập ngày bắt đầu và ngày kết thúc.');
+  }
+
+  if (leafTasks.length === 0 || !parsedStart || !parsedEnd || totalHoursBasis <= 0) {
+    const message = reasons[0] || 'Dự án chưa đủ dữ liệu để vẽ biểu đồ Burndown.';
     return {
       hasEnoughData: false,
-      message: !parsedStart || !parsedEnd
-        ? 'Dự án chưa thiết lập đầy đủ ngày bắt đầu và ngày kết thúc để vẽ Burndown.'
-        : 'Các công việc trong dự án chưa có giờ ước lượng (estimatedHours) để tính Burndown.',
+      insufficientData: true,
+      reasons,
+      message,
       startDate: (parsedStart ?? today).toISOString(),
       endDate: (parsedEnd ?? today).toISOString(),
       totalEstimatedHours,
@@ -141,24 +215,29 @@ export function computeBurndown(
     endMs = startMs + 7 * MS_PER_DAY;
   }
 
-  const totalDays = Math.min(365, Math.max(1, Math.round((endMs - startMs) / MS_PER_DAY)));
+  const totalPlanDays = Math.min(365, Math.max(1, Math.round((endMs - startMs) / MS_PER_DAY)));
 
   // Chuẩn bị mốc hoàn thành của từng task DONE
   const doneEvents = leafTasks
-    .filter((t) => t.status === 'DONE' && (t.estimatedHours ?? 0) > 0)
+    .filter((t) => t.status === 'DONE' && ((useActualFallback ? t.actualHours : t.estimatedHours) ?? 0) > 0)
     .map((t) => {
       const doneDate = toValidDate(t.completedAt) ?? toValidDate(t.updatedAt) ?? today;
+      const hours = useActualFallback ? Math.max(0, t.actualHours ?? 0) : Math.max(0, t.estimatedHours ?? 0);
       return {
-        hours: Math.max(0, t.estimatedHours ?? 0),
+        hours,
         dayMs: startOfUtcDayMs(doneDate),
       };
     });
+
+  const latestDoneMs = doneEvents.length > 0 ? Math.max(...doneEvents.map((e) => e.dayMs)) : endMs;
+  const seriesEndMs = Math.min(startMs + 365 * MS_PER_DAY, Math.max(endMs, latestDoneMs));
+  const totalSeriesDays = Math.min(365, Math.max(1, Math.round((seriesEndMs - startMs) / MS_PER_DAY)));
 
   const remainingAtDay = (dayMs: number): number => {
     const burned = doneEvents
       .filter((e) => e.dayMs <= dayMs)
       .reduce((sum, e) => sum + e.hours, 0);
-    return round2(Math.max(0, totalEstimatedHours - burned));
+    return round2(Math.max(0, totalHoursBasis - burned));
   };
 
   // Tốc độ đốt 7 ngày gần nhất
@@ -177,9 +256,9 @@ export function computeBurndown(
   }
 
   const series: BurndownPoint[] = [];
-  for (let i = 0; i <= totalDays; i++) {
+  for (let i = 0; i <= totalSeriesDays; i++) {
     const dayMs = startMs + i * MS_PER_DAY;
-    const idealRemaining = round2(totalEstimatedHours * (1 - i / totalDays));
+    const idealRemaining = i <= totalPlanDays ? round2(totalHoursBasis * (1 - i / totalPlanDays)) : 0;
     const actualRemaining = dayMs <= todayMs ? remainingAtDay(dayMs) : null;
 
     let predictedRemaining: number | null = null;
@@ -201,9 +280,11 @@ export function computeBurndown(
 
   return {
     hasEnoughData: true,
+    insufficientData: useActualFallback || inferredReasons.length > 0,
+    reasons,
     startDate: new Date(startMs).toISOString(),
     endDate: new Date(endMs).toISOString(),
-    totalEstimatedHours,
+    totalEstimatedHours: totalHoursBasis,
     currentRemainingHours: remainingToday,
     burnRate7Days,
     predictedEndDate,
@@ -232,13 +313,25 @@ export function computeEvm(
     .filter((t) => t.status === 'DONE')
     .reduce((sum, t) => sum + Math.max(0, t.estimatedHours ?? 0), 0);
   const totalWorkLogHours = workLogs.reduce((sum, w) => sum + Math.max(0, w.hours ?? 0), 0);
+  const totalTaskActualHours = leafTasks.reduce((sum, t) => sum + Math.max(0, t.actualHours ?? 0), 0);
+
+  const { start: parsedStart, end: parsedEnd, inferredReasons } = resolveProjectDates(
+    tasks,
+    startDateInput,
+    endDateInput,
+    today
+  );
+  const reasons: string[] = [...inferredReasons];
+
+  const useActualHoursForAc = workLogs.length === 0 && totalWorkLogHours === 0 && totalTaskActualHours > 0;
+  const effectiveActualHours = useActualHoursForAc ? totalTaskActualHours : totalWorkLogHours;
+  if (useActualHoursForAc) {
+    reasons.push('Chưa có WorkLog nên chi phí thực tế (AC) được tạm tính từ actualHours của công việc.');
+  }
 
   const BAC = Math.round(totalEstimatedHours * safeRate);
   const EV = Math.round(doneEstimatedHours * safeRate);
-  const AC = Math.round(totalWorkLogHours * safeRate);
-
-  const parsedStart = toValidDate(startDateInput);
-  const parsedEnd = toValidDate(endDateInput);
+  const AC = Math.round(effectiveActualHours * safeRate);
 
   let plannedPercent = 0;
   if (parsedStart && parsedEnd) {
@@ -255,14 +348,14 @@ export function computeEvm(
 
   const nullReasons: EvmResult['nullReasons'] = {};
   let SPI: number | null = null;
-  if (PV > 0) {
+  if (PV > 0 && Number.isFinite(EV / PV)) {
     SPI = round2(EV / PV);
   } else {
     nullReasons.SPI = 'PV = 0 (dự án chưa đến ngày bắt đầu hoặc chưa có giờ ước lượng) nên chưa tính được SPI.';
   }
 
   let CPI: number | null = null;
-  if (AC > 0) {
+  if (AC > 0 && Number.isFinite(EV / AC)) {
     CPI = round2(EV / AC);
   } else {
     nullReasons.CPI = 'AC = 0 (chưa có WorkLog giờ làm thực tế) nên chưa tính được CPI.';
@@ -270,7 +363,7 @@ export function computeEvm(
 
   let EAC: number | null = null;
   let VAC: number | null = null;
-  if (CPI !== null && CPI > 0) {
+  if (CPI !== null && CPI > 0 && Number.isFinite(BAC / CPI)) {
     EAC = Math.round(BAC / CPI);
     VAC = Math.round(BAC - EAC);
   } else {
@@ -282,8 +375,19 @@ export function computeEvm(
   const interpretations: string[] = [];
 
   if (!hasEnoughData) {
+    if (leafTasks.length === 0) {
+      reasons.push('Dự án chưa có công việc nào.');
+    }
+    if (!parsedStart || !parsedEnd) {
+      reasons.push('Dự án chưa có đủ ngày bắt đầu / ngày kết thúc.');
+    }
+    if (BAC <= 0) {
+      reasons.push('Dự án chưa có giờ ước lượng (estimatedHours) để tính ngân sách kế hoạch (BAC).');
+    }
     return {
       hasEnoughData: false,
+      insufficientData: true,
+      reasons,
       message: !parsedStart || !parsedEnd
         ? 'Dự án chưa có đủ ngày bắt đầu / ngày kết thúc để tính chỉ số EVM.'
         : 'Dự án chưa có giờ ước lượng (estimatedHours) nên chưa thể tính ngân sách kế hoạch (BAC).',
@@ -336,6 +440,8 @@ export function computeEvm(
 
   return {
     hasEnoughData: true,
+    insufficientData: false,
+    reasons,
     hourlyRate: safeRate,
     plannedPercent: round2(plannedPercent * 100),
     BAC,

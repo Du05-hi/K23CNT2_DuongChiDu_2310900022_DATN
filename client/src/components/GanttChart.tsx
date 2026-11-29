@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import api from '@/services/apiClient';
-import { AlertTriangle, Calendar, Clock, Diamond, Flag, Loader2, Route } from 'lucide-react';
+import { AlertTriangle, Calendar, Clock, Diamond, Flag, Info, Loader2, RefreshCw, Route } from 'lucide-react';
 
 export interface GanttScheduledTask {
   id: string;
@@ -25,6 +25,8 @@ export interface GanttScheduledTask {
   slack: number;
   isCritical: boolean;
   unscheduled: boolean;
+  inferred?: boolean;
+  inferredReason?: string;
 }
 
 export interface GanttDependencyEdge {
@@ -58,6 +60,8 @@ interface GanttResponseData {
     criticalTaskIds: string[];
     dependencies: GanttDependencyEdge[];
     warnings: string[];
+    insufficientData?: boolean;
+    reasons?: string[];
     hasCycle: boolean;
     cycleTaskIds: string[];
     baselineStartDate: string;
@@ -96,6 +100,7 @@ export const GanttChart: React.FC<GanttChartProps> = ({ projectId }) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<GanttResponseData | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
   const [hoveredTask, setHoveredTask] = useState<{
     task: GanttScheduledTask;
     x: number;
@@ -108,13 +113,14 @@ export const GanttChart: React.FC<GanttChartProps> = ({ projectId }) => {
       setLoading(true);
       setError(null);
       try {
-        const res = await api.get<{ success: boolean; data: GanttResponseData }>(`/projects/${projectId}/gantt`);
+        const res = await api.get<GanttResponseData>(`/projects/${projectId}/gantt`);
+        const payload = (res.data as any)?.data ?? res.data;
         if (active) {
-          setData(res.data.data);
+          setData(payload ?? null);
         }
       } catch (err: any) {
         if (active) {
-          setError(err?.response?.data?.message || 'Không thể tải dữ liệu biểu đồ Gantt.');
+          setError(err?.response?.data?.message || err?.message || 'Không thể tải dữ liệu biểu đồ Gantt.');
         }
       } finally {
         if (active) setLoading(false);
@@ -124,7 +130,7 @@ export const GanttChart: React.FC<GanttChartProps> = ({ projectId }) => {
     return () => {
       active = false;
     };
-  }, [projectId]);
+  }, [projectId, retryTick]);
 
   const timeline = useMemo(() => {
     if (!data) return null;
@@ -209,10 +215,42 @@ export const GanttChart: React.FC<GanttChartProps> = ({ projectId }) => {
     );
   }
 
-  if (error || !data || !timeline) {
+  if (error) {
     return (
-      <div className="p-6 rounded-2xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 text-sm">
-        {error || 'Không có dữ liệu Gantt.'}
+      <div className="p-6 rounded-2xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <span>{error}</span>
+        <button
+          type="button"
+          onClick={() => setRetryTick((t) => t + 1)}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shrink-0 cursor-pointer"
+        >
+          <RefreshCw className="w-3.5 h-3.5" />
+          <span>Thử lại</span>
+        </button>
+      </div>
+    );
+  }
+
+  if (!data || !timeline || data.gantt.insufficientData || timeline.scheduledCount === 0) {
+    const reasons = data?.gantt?.reasons?.length
+      ? data.gantt.reasons
+      : data?.gantt?.warnings?.length
+      ? data.gantt.warnings
+      : ['Chưa có công việc nào đủ thông tin ngày bắt đầu/hạn chót hoặc giờ ước lượng.'];
+    return (
+      <div className="rounded-2xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/30 p-6 space-y-3 text-sm text-amber-900 dark:text-amber-200">
+        <div className="flex items-center gap-2 font-bold">
+          <Info className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
+          <span>Chưa đủ dữ liệu để vẽ biểu đồ Gantt</span>
+        </div>
+        <ul className="list-disc pl-5 space-y-1 text-xs text-amber-800 dark:text-amber-300">
+          {reasons.map((r, i) => (
+            <li key={i}>{r}</li>
+          ))}
+        </ul>
+        <p className="text-xs font-medium text-amber-700 dark:text-amber-300/90">
+          Gợi ý: Nhập ngày bắt đầu/hạn chót và giờ ước lượng cho task để hệ thống tính lịch trình và đường găng.
+        </p>
       </div>
     );
   }
@@ -559,6 +597,11 @@ export const GanttChart: React.FC<GanttChartProps> = ({ projectId }) => {
                 <span>Slack: <strong className={hoveredTask.task.slack === 0 ? 'text-rose-600' : 'text-emerald-600'}>{hoveredTask.task.slack} ngày</strong></span>
                 <span>Thời lượng: <strong>{hoveredTask.task.durationDays} ngày</strong></span>
               </div>
+              {hoveredTask.task.inferred && (
+                <p className="text-[11px] font-medium text-amber-600 dark:text-amber-400 pt-0.5">
+                  ⓘ {hoveredTask.task.inferredReason || 'Ngày bắt đầu suy ra'}
+                </p>
+              )}
               {hoveredTask.task.isCritical && (
                 <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 pt-0.5">
                   ★ Nằm trên đường găng (Critical Path)

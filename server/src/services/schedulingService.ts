@@ -16,6 +16,7 @@ export interface SchedulingTaskInput {
   priority?: string;
   startDate?: Date | string | null;
   dueDate?: Date | string | null;
+  createdAt?: Date | string | null;
   estimatedHours?: number | null;
   parentId?: string | null;
   isParent?: boolean;
@@ -57,6 +58,8 @@ export interface ScheduledTaskResult {
   slack: number;
   isCritical: boolean;
   unscheduled: boolean;
+  inferred?: boolean;
+  inferredReason?: string;
 }
 
 export interface SchedulingEdge {
@@ -73,6 +76,8 @@ export interface CriticalPathResult {
   criticalTaskIds: string[];
   dependencies: SchedulingEdge[];
   warnings: string[];
+  insufficientData: boolean;
+  reasons: string[];
   hasCycle: boolean;
   cycleTaskIds: string[];
   baselineStartDate: string;
@@ -90,20 +95,73 @@ function startOfUtcDay(d: Date): Date {
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 }
 
-function computeTaskDurationDays(task: SchedulingTaskInput): { durationDays: number | null; start: Date | null; due: Date | null } {
+function computeTaskDurationDays(task: SchedulingTaskInput): {
+  durationDays: number | null;
+  start: Date | null;
+  due: Date | null;
+  inferred: boolean;
+  inferredReason?: string;
+} {
   const start = toValidDate(task.startDate);
   const due = toValidDate(task.dueDate);
+  const created = toValidDate(task.createdAt);
+  const hasEst = typeof task.estimatedHours === 'number' && Number.isFinite(task.estimatedHours) && task.estimatedHours > 0;
 
   if (start && due) {
     const diffDays = Math.ceil((startOfUtcDay(due).getTime() - startOfUtcDay(start).getTime()) / MS_PER_DAY);
-    return { durationDays: Math.max(1, diffDays), start, due };
+    return { durationDays: Math.max(1, diffDays), start, due, inferred: false };
   }
 
-  if (typeof task.estimatedHours === 'number' && Number.isFinite(task.estimatedHours) && task.estimatedHours > 0) {
-    return { durationDays: Math.max(1, Math.ceil(task.estimatedHours / 8)), start, due };
+  if (!start && due) {
+    if (created) {
+      const inferredStart = startOfUtcDay(created).getTime() <= startOfUtcDay(due).getTime() ? created : due;
+      const diffDays = Math.ceil((startOfUtcDay(due).getTime() - startOfUtcDay(inferredStart).getTime()) / MS_PER_DAY);
+      return {
+        durationDays: Math.max(1, diffDays),
+        start: inferredStart,
+        due,
+        inferred: true,
+        inferredReason: 'Ngày bắt đầu suy ra từ ngày tạo công việc',
+      };
+    }
+    if (hasEst) {
+      const durationDays = Math.max(1, Math.ceil((task.estimatedHours as number) / 8));
+      const inferredStart = new Date(startOfUtcDay(due).getTime() - durationDays * MS_PER_DAY);
+      return {
+        durationDays,
+        start: inferredStart,
+        due,
+        inferred: true,
+        inferredReason: 'Ngày bắt đầu suy ra từ giờ ước lượng và hạn chót',
+      };
+    }
+    return {
+      durationDays: 1,
+      start: due,
+      due,
+      inferred: true,
+      inferredReason: 'Ngày bắt đầu suy ra bằng hạn chót (mặc định 1 ngày)',
+    };
   }
 
-  return { durationDays: null, start, due };
+  if (start && !due) {
+    const durationDays = hasEst ? Math.max(1, Math.ceil((task.estimatedHours as number) / 8)) : 1;
+    return {
+      durationDays,
+      start,
+      due: null,
+      inferred: true,
+      inferredReason: hasEst
+        ? 'Hạn chót suy ra từ ngày bắt đầu và giờ ước lượng'
+        : 'Hạn chót suy ra bằng ngày bắt đầu (mặc định 1 ngày)',
+    };
+  }
+
+  if (hasEst) {
+    return { durationDays: Math.max(1, Math.ceil((task.estimatedHours as number) / 8)), start: null, due: null, inferred: false };
+  }
+
+  return { durationDays: null, start: null, due: null, inferred: false };
 }
 
 /**
@@ -139,17 +197,29 @@ export function computeCriticalPath(
   const scheduledLeafIds = new Set<string>();
   const unscheduledLeafIds = new Set<string>();
   const leafDuration = new Map<string, number>();
-  const leafRawDates = new Map<string, { start: Date | null; due: Date | null }>();
+  const leafRawDates = new Map<string, { start: Date | null; due: Date | null; inferred: boolean; inferredReason?: string }>();
+
+  let missingStartCount = 0;
+  let missingDueCount = 0;
+  let missingEstCount = 0;
+  let inferredCount = 0;
 
   for (const t of leafTasks) {
-    const { durationDays, start, due } = computeTaskDurationDays(t);
+    if (!toValidDate(t.startDate)) missingStartCount += 1;
+    if (!toValidDate(t.dueDate)) missingDueCount += 1;
+    if (!(typeof t.estimatedHours === 'number' && Number.isFinite(t.estimatedHours) && t.estimatedHours > 0)) {
+      missingEstCount += 1;
+    }
+
+    const { durationDays, start, due, inferred, inferredReason } = computeTaskDurationDays(t);
     if (durationDays === null) {
       unscheduledLeafIds.add(t.id);
       warnings.push(`Công việc "${t.title}" thiếu cả ngày bắt đầu/hạn chót và giờ ước lượng (unscheduled), không đưa vào tính đường găng.`);
     } else {
+      if (inferred) inferredCount += 1;
       scheduledLeafIds.add(t.id);
       leafDuration.set(t.id, durationDays);
-      leafRawDates.set(t.id, { start, due });
+      leafRawDates.set(t.id, { start, due, inferred, inferredReason });
     }
   }
 
@@ -326,6 +396,8 @@ export function computeCriticalPath(
       slack,
       isCritical: isCriticalMap.get(t.id) ?? false,
       unscheduled: false,
+      inferred: raw?.inferred ?? false,
+      inferredReason: raw?.inferredReason,
     });
   }
 
@@ -408,13 +480,38 @@ export function computeCriticalPath(
       durationDays: t.durationDays,
     }));
 
+  const reasons: string[] = [];
+  if (tasks.length === 0) {
+    reasons.push('Dự án chưa có công việc nào.');
+  } else if (leafTasks.length > 0) {
+    if (missingStartCount > 0) {
+      reasons.push(`${missingStartCount}/${leafTasks.length} công việc chưa có ngày bắt đầu.`);
+    }
+    if (missingDueCount > 0) {
+      reasons.push(`${missingDueCount}/${leafTasks.length} công việc chưa có hạn chót.`);
+    }
+    if (missingEstCount > 0) {
+      reasons.push(`${missingEstCount}/${leafTasks.length} công việc chưa có giờ ước lượng.`);
+    }
+    if (inferredCount > 0) {
+      reasons.push(`${inferredCount}/${leafTasks.length} công việc đang dùng ngày suy ra (từ ngày tạo hoặc giờ ước lượng).`);
+    }
+    if (unscheduledLeafIds.size > 0) {
+      reasons.push(`${unscheduledLeafIds.size}/${leafTasks.length} công việc chưa đủ dữ liệu lịch trình (unscheduled).`);
+    }
+  }
+
+  const insufficientData = tasks.length === 0 || scheduledLeafIds.size === 0;
+
   return {
     tasks: orderedTasks,
-    projectDurationDays,
+    projectDurationDays: Number.isFinite(projectDurationDays) ? Math.max(0, projectDurationDays) : 0,
     criticalPath,
     criticalTaskIds: criticalPath.map((t) => t.id),
     dependencies: validEdges,
     warnings,
+    insufficientData,
+    reasons,
     hasCycle,
     cycleTaskIds,
     baselineStartDate,
