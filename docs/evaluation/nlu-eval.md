@@ -7,16 +7,16 @@
 
 | Chỉ số | `fallbackParseVoiceCommand` (Regex) | `parseVoiceIntent` (Gemini) |
 |---|---:|---:|
-| Độ chính xác Ý định (`intent`) | 94.0% (94/100) | 100.0% (3/3) |
-| Độ chính xác Tiêu đề (`title`) | 40.9% (36/88) | 100.0% (3/3) |
-| Độ chính xác Người thực hiện (`assignee`) | 0.0% (0/10) | N/A |
-| Độ chính xác Ngày (`date`) | 83.0% (73/88) | 100.0% (3/3) |
-| Độ chính xác Giờ (`time`) | 94.7% (71/75) | 100.0% (3/3) |
-| Độ chính xác Độ ưu tiên (`priority`) | 90.7% (68/75) | 100.0% (3/3) |
-| **Khớp toàn phần (Exact Match)** | **45.0% (45/100)** | **100.0% (3/3)** |
-| Thời gian xử lý trung bình | 0.137 ms/câu | 33594.950 ms/câu |
+| Độ chính xác Ý định (`intent`) | 94.0% (94/100) | 97.0% (97/100) |
+| Độ chính xác Tiêu đề (`title`) | 40.9% (36/88) | 51.1% (45/88) |
+| Độ chính xác Người thực hiện (`assignee`) | 0.0% (0/10) | 0.0% (0/10) |
+| Độ chính xác Ngày (`date`) | 83.0% (73/88) | 96.6% (85/88) |
+| Độ chính xác Giờ (`time`) | 94.7% (71/75) | 97.3% (73/75) |
+| Độ chính xác Độ ưu tiên (`priority`) | 90.7% (68/75) | 94.7% (71/75) |
+| **Khớp toàn phần (Exact Match)** | **45.0% (45/100)** | **55.0% (55/100)** |
+| Thời gian xử lý trung bình | 0.156 ms/câu | 2556.807 ms/câu |
 
-> **Ghi chú về Gemini API**: Đã phát hiện GEMINI_API_KEY nhưng 3 yêu cầu đầu đều không nhận được phản hồi hợp lệ từ Gemini API (rơi về fallback). Dừng gọi API để tránh treo; số liệu Gemini bên dưới chỉ phản ánh 3 câu thử nghiệm đầu tiên (đều fallback).
+> **Ghi chú về Gemini API**: Đã chạy toàn bộ 100 câu qua parseVoiceIntent (Gemini live: 96, fallback: 4).
 
 ## 2. Phân tích theo nhóm câu lệnh (Fallback Regex)
 

@@ -1,7 +1,11 @@
+import dns from 'dns';
 import { GoogleGenerativeAI, GenerationConfig } from '@google/generative-ai';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'crypto';
 import { env, geminiModels } from '../config/env';
+
+// Ưu tiên IPv4 để tránh lỗi UND_ERR_CONNECT_TIMEOUT của Node fetch trên Windows
+dns.setDefaultResultOrder('ipv4first');
 
 export interface AiMeta {
   source: 'gemini' | 'fallback';
@@ -20,6 +24,53 @@ export async function runWithAiMetaTracking<T>(
 
 export function getCurrentAiMeta(): AiMeta {
   return aiMetaStorage.getStore()?.meta || { source: 'fallback' };
+}
+
+/**
+ * Kiểm tra kết nối Gemini khi server khởi động (không chặn khởi động).
+ */
+export async function verifyGeminiOnStartup(): Promise<void> {
+  const apiKey = getGeminiApiKey();
+  if (!apiKey) {
+    console.warn('⚠️  Gemini chưa sẵn sàng: thiếu GEMINI_API_KEY.');
+    return;
+  }
+
+  const defaultModel = env.GEMINI_DEFAULT_MODEL?.trim() || geminiModels[0];
+  if (!defaultModel) {
+    console.warn('⚠️  Gemini chưa sẵn sàng: chưa cấu hình GEMINI_DEFAULT_MODEL hoặc GEMINI_MODELS.');
+    return;
+  }
+
+  try {
+    const genAI = new GoogleGenerativeAI(apiKey);
+    const model = genAI.getGenerativeModel({
+      model: defaultModel,
+      generationConfig: { maxOutputTokens: 8, temperature: 0 },
+    });
+    const result = await callWithTimeout(model.generateContent('OK'), 8_000);
+    const text = result.response.text()?.trim();
+    if (text) {
+      console.log(`✅ Gemini sẵn sàng (model ${defaultModel})`);
+      return;
+    }
+    console.warn(`⚠️  Gemini cảnh báo (model ${defaultModel}): phản hồi rỗng.`);
+  } catch (err: any) {
+    const status = Number(err?.status || err?.statusCode || 0);
+    const msg = String(err?.message || err || '');
+    const lower = msg.toLowerCase();
+
+    if (status === 404 || lower.includes('404') || lower.includes('not found')) {
+      console.warn(`⚠️  Gemini lỗi 404 (sai tên model ${defaultModel}).`);
+    } else if (status === 429 || status === 503 || lower.includes('429') || lower.includes('503') || lower.includes('overloaded') || lower.includes('high demand')) {
+      console.warn(`⚠️  Gemini lỗi ${status || '429/503'} (model ${defaultModel} đang quá tải hoặc hết hạn mức).`);
+    } else if (status === 401 || status === 403 || lower.includes('api key')) {
+      console.warn(`⚠️  Gemini lỗi xác thực (${status || '401/403'}): khóa API không hợp lệ hoặc bị từ chối.`);
+    } else {
+      const shortMsg = msg.split(/\r?\n/)[0].slice(0, 140);
+      console.warn(`⚠️  Gemini chưa sẵn sàng (model ${defaultModel}): ${shortMsg}`);
+    }
+  }
 }
 
 export function markAiFallback(): void {

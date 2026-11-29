@@ -19,6 +19,7 @@ import { errorHandler, notFoundHandler } from './middlewares/errorHandler';
 import { prisma } from './config/database';
 import { cleanupPersonalProjects } from './scripts/cleanupPersonalProjects';
 import { startDeadlineReminderJob } from './jobs/deadlineReminderJob';
+import { verifyGeminiOnStartup } from './services/geminiService';
 
 const app = express();
 const httpServer = createServer(app);
@@ -99,6 +100,7 @@ httpServer.listen(PORT, async () => {
     await cleanupPersonalProjects().catch((err) => console.warn('Lỗi cleanup projects rác:', err));
     await syncAllProjectsStatus().catch((err) => console.warn('Lỗi auto-sync project status:', err));
     startDeadlineReminderJob(io);
+    void verifyGeminiOnStartup();
     const address = httpServer.address();
     const port = typeof address === 'object' && address ? address.port : PORT;
     console.log(`Server running at http://localhost:${port}`);

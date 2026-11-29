@@ -1,98 +1,98 @@
 ﻿id,category,text,expected_intent,actual_intent,intent_ok,title_ok,assignee_ok,date_ok,time_ok,priority_ok,exact_match,latency_ms,errors
-1,standard,Tạo công việc thiết kế giao diện trang chủ vào ngày 25/10 lúc 14:00,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,5.883,
-2,standard,Thêm việc kiểm thử API thanh toán ngày 28/10/2026 lúc 09:30 ưu tiên cao,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,1.374,
-3,standard,Nhắc tôi nộp báo cáo tiến độ tuần vào ngày mai lúc 17:00 gấp,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,0.080,
-4,standard,Lập công việc họp review sprint 3 vào ngày 29 tháng 10 lúc 10 giờ,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,0.232,
-5,standard,Đặt lịch phỏng vấn ứng viên frontend vào 15:00 ngày 26/10,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,0.143,
-6,standard,Tạo task tối ưu câu truy vấn database khẩn cấp hôm nay lúc 20:00,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,0.059,
-7,standard,Thêm công việc viết tài liệu hướng dẫn sử dụng ngày 30/10 mức thấp,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,0.222,
-8,standard,Hẹn gặp khách hàng chốt hợp đồng vào ngày mốt lúc 9 giờ sáng,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,0.331,
-9,standard,Deadline nộp slide bảo vệ đồ án ngày 31/10 lúc 23:59 quan trọng,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,0.114,
-10,standard,Lên lịch bảo trì máy chủ staging vào 22 giờ tối nay,CREATE_TASK,CREATE_TASK,true,false,true,true,true,true,false,0.264,"title(""Bảo trì máy chủ staging""!=""Bảo trì máy chủ staging vào nay"")"
-11,relative_time,Tạo việc deploy bản vá lỗi bảo mật vào thứ sáu tuần sau,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,0.164,
-12,relative_time,Nhắc họp giao ban đầu tuần vào thứ hai tuần tới lúc 8 giờ sáng,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,0.055,
-13,relative_time,Thêm lịch kiểm tra log hệ thống vào thứ tư tuần sau lúc 16:30,CREATE_TASK,CREATE_TASK,true,false,true,false,true,true,false,0.027,"title(""Kiểm tra log hệ thống""!=""Lịch kiểm tra log hệ thống vào thứ tư tuần sau""); date(2026-10-28!=2026-10-23)"
+1,standard,Tạo công việc thiết kế giao diện trang chủ vào ngày 25/10 lúc 14:00,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,7.789,
+2,standard,Thêm việc kiểm thử API thanh toán ngày 28/10/2026 lúc 09:30 ưu tiên cao,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,1.480,
+3,standard,Nhắc tôi nộp báo cáo tiến độ tuần vào ngày mai lúc 17:00 gấp,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,0.112,
+4,standard,Lập công việc họp review sprint 3 vào ngày 29 tháng 10 lúc 10 giờ,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,0.266,
+5,standard,Đặt lịch phỏng vấn ứng viên frontend vào 15:00 ngày 26/10,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,0.157,
+6,standard,Tạo task tối ưu câu truy vấn database khẩn cấp hôm nay lúc 20:00,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,0.061,
+7,standard,Thêm công việc viết tài liệu hướng dẫn sử dụng ngày 30/10 mức thấp,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,0.246,
+8,standard,Hẹn gặp khách hàng chốt hợp đồng vào ngày mốt lúc 9 giờ sáng,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,0.345,
+9,standard,Deadline nộp slide bảo vệ đồ án ngày 31/10 lúc 23:59 quan trọng,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,0.125,
+10,standard,Lên lịch bảo trì máy chủ staging vào 22 giờ tối nay,CREATE_TASK,CREATE_TASK,true,false,true,true,true,true,false,0.307,"title(""Bảo trì máy chủ staging""!=""Bảo trì máy chủ staging vào nay"")"
+11,relative_time,Tạo việc deploy bản vá lỗi bảo mật vào thứ sáu tuần sau,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,0.175,
+12,relative_time,Nhắc họp giao ban đầu tuần vào thứ hai tuần tới lúc 8 giờ sáng,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,0.057,
+13,relative_time,Thêm lịch kiểm tra log hệ thống vào thứ tư tuần sau lúc 16:30,CREATE_TASK,CREATE_TASK,true,false,true,false,true,true,false,0.028,"title(""Kiểm tra log hệ thống""!=""Lịch kiểm tra log hệ thống vào thứ tư tuần sau""); date(2026-10-28!=2026-10-23)"
 14,relative_time,Tạo công việc dọn dẹp dữ liệu test vào chủ nhật lúc 19:00,CREATE_TASK,CREATE_TASK,true,false,true,false,true,true,false,0.026,"title(""Dọn dẹp dữ liệu test""!=""Dọn dẹp dữ liệu test vào chủ nhật""); date(2026-10-25!=2026-10-23)"
 15,relative_time,Đặt lịch tổng kết tháng vào thứ bảy tuần sau 10 giờ,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,0.033,
 16,relative_time,Nộp bảng chấm công tháng 10 ngày kia lúc 14 giờ chiều gấp,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,0.024,
 17,relative_time,Nhắc gửi email báo giá cho đối tác vào ngày mai 8h30,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,0.024,
 18,relative_time,Tạo task kiểm tra bảo mật OAuth vào thứ ba lúc 3 giờ chiều,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,0.024,
 19,relative_time,Thêm việc cập nhật thư viện npm vào thứ năm tuần sau ưu tiên thấp,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,0.025,
-20,relative_time,Hẹn demo sản phẩm với ban giám đốc vào thứ sáu lúc 2 giờ chiều quan trọng,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,0.026,
-21,colloquial,Nhắc hộ mình mai 9h sáng gọi lại cho anh Hùng chốt đơn nhé,CREATE_TASK,CREATE_TASK,true,false,true,false,true,true,false,0.025,"title(""Gọi lại cho anh Hùng chốt đơn""!=""Hộ mình mai gọi lại cho anh Hùng chốt đơn nhé""); date(2026-10-24!=2026-10-23)"
+20,relative_time,Hẹn demo sản phẩm với ban giám đốc vào thứ sáu lúc 2 giờ chiều quan trọng,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,0.025,
+21,colloquial,Nhắc hộ mình mai 9h sáng gọi lại cho anh Hùng chốt đơn nhé,CREATE_TASK,CREATE_TASK,true,false,true,false,true,true,false,0.024,"title(""Gọi lại cho anh Hùng chốt đơn""!=""Hộ mình mai gọi lại cho anh Hùng chốt đơn nhé""); date(2026-10-24!=2026-10-23)"
 22,colloquial,Tạo giùm cái task fix lỗi đăng nhập ngay hôm nay gấp lắm rồi,CREATE_TASK,CREATE_TASK,true,false,true,true,true,true,false,0.020,"title(""Fix lỗi đăng nhập""!=""Giùm cái task fix lỗi đăng nhập ngay lắm rồi"")"
-23,colloquial,Ghi chú lịch chiều mai 4h rưỡi họp nhóm backend nha,CREATE_TASK,CREATE_TASK,true,false,true,false,false,true,false,0.025,"title(""Họp nhóm backend""!=""Lịch chiều mai rưỡi họp nhóm backend nha""); date(2026-10-24!=2026-10-23); time(16:30!=04:00)"
+23,colloquial,Ghi chú lịch chiều mai 4h rưỡi họp nhóm backend nha,CREATE_TASK,CREATE_TASK,true,false,true,false,false,true,false,0.024,"title(""Họp nhóm backend""!=""Lịch chiều mai rưỡi họp nhóm backend nha""); date(2026-10-24!=2026-10-23); time(16:30!=04:00)"
 24,colloquial,Thêm cho tôi việc mua chứng chỉ SSL mới trước ngày 27/10,CREATE_TASK,CREATE_TASK,true,false,true,true,true,true,false,0.021,"title(""Mua chứng chỉ SSL mới""!=""Mua chứng chỉ SSL mới trước"")"
 25,colloquial,Nhớ nhắc tối mai 8h tối bật cron đồng bộ dữ liệu nhé,CREATE_TASK,CREATE_TASK,true,false,true,false,true,true,false,0.030,"title(""Bật cron đồng bộ dữ liệu""!=""Nhớ nhắc tối mai bật cron đồng bộ dữ liệu nhé""); date(2026-10-24!=2026-10-23)"
-26,colloquial,Đặt cái hẹn thứ sáu tuần sau đi cafe bàn thiết kế UI với team,CREATE_TASK,CREATE_TASK,true,false,true,true,true,true,false,0.030,"title(""Đi cafe bàn thiết kế UI với team""!=""Đặt cái hẹn đi cafe bàn thiết kế UI với team"")"
+26,colloquial,Đặt cái hẹn thứ sáu tuần sau đi cafe bàn thiết kế UI với team,CREATE_TASK,CREATE_TASK,true,false,true,true,true,true,false,0.029,"title(""Đi cafe bàn thiết kế UI với team""!=""Đặt cái hẹn đi cafe bàn thiết kế UI với team"")"
 27,colloquial,Lên giúp lịch khám sức khỏe định kỳ cho công ty ngày 30/10,CREATE_TASK,CREATE_TASK,true,false,true,true,true,true,false,0.028,"title(""Khám sức khỏe định kỳ cho công ty""!=""Lên giúp lịch khám sức khỏe định kỳ cho công ty"")"
 28,colloquial,Cần nộp gấp bản kế hoạch ngân sách quý 4 vào ngày mai,CREATE_TASK,CREATE_TASK,true,false,true,true,true,true,false,0.022,"title(""Bản kế hoạch ngân sách quý 4""!=""Nộp bản kế hoạch ngân sách quý 4"")"
-29,colloquial,Hôm nay 5h chiều nhớ review pull request của đội mobile,CREATE_TASK,CREATE_TASK,true,false,true,true,true,true,false,0.026,"title(""Review pull request của đội mobile""!=""Nhớ review pull request của đội mobile"")"
+29,colloquial,Hôm nay 5h chiều nhớ review pull request của đội mobile,CREATE_TASK,CREATE_TASK,true,false,true,true,true,true,false,0.025,"title(""Review pull request của đội mobile""!=""Nhớ review pull request của đội mobile"")"
 30,colloquial,Sáng thứ hai 8h30 có buổi đào tạo nhân viên mới nhé,CREATE_TASK,CREATE_TASK,true,false,true,true,true,true,false,0.026,"title(""Đào tạo nhân viên mới""!=""Sáng có buổi đào tạo nhân viên mới nhé"")"
-31,abbreviations,Tao task fix bug UI trang login ngay mai 14h gap,CREATE_TASK,CREATE_TASK,true,false,true,false,true,false,false,1.640,"title(""Fix bug UI trang login""!=""Tao task fix bug UI trang login ngay mai gap""); date(2026-10-24!=2026-10-23); priority(URGENT!=MEDIUM)"
-32,abbreviations,Them cv viet unit test cho module payroll ngay 28/10,CREATE_TASK,CREATE_TASK,true,false,true,true,true,true,false,0.078,"title(""Viết unit test cho module payroll""!=""Them cv viet unit test cho module payroll ngay"")"
-33,abbreviations,Nhac hop team dev 10h sang mai,CREATE_TASK,CREATE_TASK,true,false,true,false,true,true,false,0.028,"title(""Họp team dev""!=""Nhac hop team dev sang mai""); date(2026-10-24!=2026-10-23)"
+31,abbreviations,Tao task fix bug UI trang login ngay mai 14h gap,CREATE_TASK,CREATE_TASK,true,false,true,false,true,false,false,1.458,"title(""Fix bug UI trang login""!=""Tao task fix bug UI trang login ngay mai gap""); date(2026-10-24!=2026-10-23); priority(URGENT!=MEDIUM)"
+32,abbreviations,Them cv viet unit test cho module payroll ngay 28/10,CREATE_TASK,CREATE_TASK,true,false,true,true,true,true,false,0.067,"title(""Viết unit test cho module payroll""!=""Them cv viet unit test cho module payroll ngay"")"
+33,abbreviations,Nhac hop team dev 10h sang mai,CREATE_TASK,CREATE_TASK,true,false,true,false,true,true,false,0.025,"title(""Họp team dev""!=""Nhac hop team dev sang mai""); date(2026-10-24!=2026-10-23)"
 34,abbreviations,DL nop bc tuan T6 tuan sau 17h,CREATE_TASK,CREATE_TASK,true,false,true,false,true,true,false,0.022,"title(""Nộp báo cáo tuần""!=""DL nop bc tuan T6 tuan sau""); date(2026-10-30!=2026-10-23)"
-35,abbreviations,Tao viec ktra server prod 21h hom nay uu tien cao,CREATE_TASK,CREATE_TASK,true,false,true,true,true,false,false,0.023,"title(""Kiểm tra server prod""!=""Tao viec ktra server prod hom nay uu tien cao""); priority(HIGH!=MEDIUM)"
-36,abbreviations,Add task setup Docker va CI CD ngay 29/10,CREATE_TASK,CREATE_TASK,true,false,true,true,true,true,false,0.019,"title(""Setup Docker và CI CD""!=""Add task setup Docker va CI CD ngay"")"
+35,abbreviations,Tao viec ktra server prod 21h hom nay uu tien cao,CREATE_TASK,CREATE_TASK,true,false,true,true,true,false,false,0.022,"title(""Kiểm tra server prod""!=""Tao viec ktra server prod hom nay uu tien cao""); priority(HIGH!=MEDIUM)"
+36,abbreviations,Add task setup Docker va CI CD ngay 29/10,CREATE_TASK,CREATE_TASK,true,false,true,true,true,true,false,0.018,"title(""Setup Docker và CI CD""!=""Add task setup Docker va CI CD ngay"")"
 37,abbreviations,Hen KH demo app 15h30 ngay 26/10 qtrong,CREATE_TASK,CREATE_TASK,true,false,true,true,true,false,false,0.021,"title(""Demo app""!=""Hen KH demo app ngay qtrong""); priority(URGENT!=MEDIUM)"
-38,abbreviations,Len lich sync DB voi staging 23h toi nay,CREATE_TASK,CREATE_TASK,true,false,true,true,true,true,false,0.022,"title(""Sync DB với staging""!=""Len lich sync DB voi staging toi nay"")"
-39,abbreviations,Them task update Swagger API docs 27/10 muc thap,CREATE_TASK,CREATE_TASK,true,false,true,true,true,false,false,0.020,"title(""Update Swagger API docs""!=""Them task update Swagger API docs muc thap""); priority(LOW!=MEDIUM)"
-40,abbreviations,Nhac gui email cho PM truoc 11h trua mai,CREATE_TASK,CREATE_TASK,true,false,true,false,true,true,false,0.020,"title(""Gửi email cho PM""!=""Nhac gui email cho PM truoc trua mai""); date(2026-10-24!=2026-10-23)"
-41,no_diacritics,tao cong viec thiet ke co so du lieu ngay 25/10 luc 10 gio,CREATE_TASK,CREATE_TASK,true,false,true,true,false,true,false,0.021,"title(""Thiet ke co so du lieu""!=""Tao cong viec thiet ke co so du lieu ngay luc 10 gio""); time(10:00!=09:00)"
-42,no_diacritics,them viec kiem tra bao mat he thong ngay mai khan cap,CREATE_TASK,CREATE_TASK,true,false,true,false,true,false,false,0.031,"title(""Kiem tra bao mat he thong""!=""Them viec kiem tra bao mat he thong ngay mai khan cap""); date(2026-10-24!=2026-10-23); priority(URGENT!=MEDIUM)"
+38,abbreviations,Len lich sync DB voi staging 23h toi nay,CREATE_TASK,CREATE_TASK,true,false,true,true,true,true,false,0.021,"title(""Sync DB với staging""!=""Len lich sync DB voi staging toi nay"")"
+39,abbreviations,Them task update Swagger API docs 27/10 muc thap,CREATE_TASK,CREATE_TASK,true,false,true,true,true,false,false,0.019,"title(""Update Swagger API docs""!=""Them task update Swagger API docs muc thap""); priority(LOW!=MEDIUM)"
+40,abbreviations,Nhac gui email cho PM truoc 11h trua mai,CREATE_TASK,CREATE_TASK,true,false,true,false,true,true,false,0.018,"title(""Gửi email cho PM""!=""Nhac gui email cho PM truoc trua mai""); date(2026-10-24!=2026-10-23)"
+41,no_diacritics,tao cong viec thiet ke co so du lieu ngay 25/10 luc 10 gio,CREATE_TASK,CREATE_TASK,true,false,true,true,false,true,false,0.020,"title(""Thiet ke co so du lieu""!=""Tao cong viec thiet ke co so du lieu ngay luc 10 gio""); time(10:00!=09:00)"
+42,no_diacritics,them viec kiem tra bao mat he thong ngay mai khan cap,CREATE_TASK,CREATE_TASK,true,false,true,false,true,false,false,0.030,"title(""Kiem tra bao mat he thong""!=""Them viec kiem tra bao mat he thong ngay mai khan cap""); date(2026-10-24!=2026-10-23); priority(URGENT!=MEDIUM)"
 43,no_diacritics,nhac toi nop bao cao tai chinh ngay 30 thang 10 luc 16:00,CREATE_TASK,CREATE_TASK,true,false,true,false,true,true,false,0.025,"title(""Nop bao cao tai chinh""!=""Nhac toi nop bao cao tai chinh ngay 30 thang 10 luc""); date(2026-10-30!=2026-10-23)"
-44,no_diacritics,tom tat cong viec hom nay,SUMMARY,CREATE_TASK,false,false,true,true,true,true,false,0.016,"intent(SUMMARY!=CREATE_TASK); title(""Tóm tắt lịch trình ngày 2026-10-23""!=""Tom tat cong viec hom nay"")"
-45,no_diacritics,tim cac cong viec qua han,FILTER,CREATE_TASK,false,true,true,true,true,true,false,0.015,intent(FILTER!=CREATE_TASK)
-46,no_diacritics,lap lich hop danh gia KPI thang 10 thu sau tuan sau luc 14:00,CREATE_TASK,CREATE_TASK,true,false,true,false,true,true,false,0.020,"title(""Hop danh gia KPI thang 10""!=""Lap lich hop danh gia KPI thang 10 thu sau tuan sau luc""); date(2026-10-30!=2026-10-23)"
-47,no_diacritics,tao task cai dat moi truong docker ngay 27/10 uu tien cao,CREATE_TASK,CREATE_TASK,true,false,true,true,true,false,false,0.027,"title(""Cai dat moi truong docker""!=""Tao task cai dat moi truong docker ngay uu tien cao""); priority(HIGH!=MEDIUM)"
+44,no_diacritics,tom tat cong viec hom nay,SUMMARY,CREATE_TASK,false,false,true,true,true,true,false,0.015,"intent(SUMMARY!=CREATE_TASK); title(""Tóm tắt lịch trình ngày 2026-10-23""!=""Tom tat cong viec hom nay"")"
+45,no_diacritics,tim cac cong viec qua han,FILTER,CREATE_TASK,false,true,true,true,true,true,false,0.014,intent(FILTER!=CREATE_TASK)
+46,no_diacritics,lap lich hop danh gia KPI thang 10 thu sau tuan sau luc 14:00,CREATE_TASK,CREATE_TASK,true,false,true,false,true,true,false,0.019,"title(""Hop danh gia KPI thang 10""!=""Lap lich hop danh gia KPI thang 10 thu sau tuan sau luc""); date(2026-10-30!=2026-10-23)"
+47,no_diacritics,tao task cai dat moi truong docker ngay 27/10 uu tien cao,CREATE_TASK,CREATE_TASK,true,false,true,true,true,false,false,0.018,"title(""Cai dat moi truong docker""!=""Tao task cai dat moi truong docker ngay uu tien cao""); priority(HIGH!=MEDIUM)"
 48,no_diacritics,ngay 29/10 co viec gi,SUMMARY,CREATE_TASK,false,false,true,true,true,true,false,0.016,"intent(SUMMARY!=CREATE_TASK); title(""Tóm tắt lịch trình ngày 2026-10-29""!=""Ngay co viec gi"")"
-49,no_diacritics,loc tat ca du an dang thuc hien,FILTER,CREATE_TASK,false,true,true,true,true,true,false,0.016,intent(FILTER!=CREATE_TASK)
-50,no_diacritics,dat lich sao luu du lieu ngay mai luc 23 gio,CREATE_TASK,CREATE_TASK,true,false,true,false,false,true,false,0.016,"title(""Sao luu du lieu""!=""Dat lich sao luu du lieu ngay mai luc 23 gio""); date(2026-10-24!=2026-10-23); time(23:00!=09:00)"
+49,no_diacritics,loc tat ca du an dang thuc hien,FILTER,CREATE_TASK,false,true,true,true,true,true,false,0.019,intent(FILTER!=CREATE_TASK)
+50,no_diacritics,dat lich sao luu du lieu ngay mai luc 23 gio,CREATE_TASK,CREATE_TASK,true,false,true,false,false,true,false,0.015,"title(""Sao luu du lieu""!=""Dat lich sao luu du lieu ngay mai luc 23 gio""); date(2026-10-24!=2026-10-23); time(23:00!=09:00)"
 51,with_assignee,Tạo việc thiết kế màn hình dashboard giao cho Minh vào ngày 26/10,CREATE_TASK,CREATE_TASK,true,false,false,true,true,true,false,0.042,"title(""Thiết kế màn hình dashboard""!=""Thiết kế màn hình dashboard giao cho Minh""); assignee(""Minh""!=null)"
-52,with_assignee,Giao cho Lan viết báo cáo tổng kết sprint vào ngày mai lúc 15:00,CREATE_TASK,SUMMARY,false,false,false,true,false,false,false,0.334,"intent(CREATE_TASK!=SUMMARY); title(""Viết báo cáo tổng kết sprint""!=""Tóm tắt lịch trình ngày 2026-10-24""); assignee(""Lan""!=null); time(15:00!=); priority(MEDIUM!=)"
-53,with_assignee,Thêm task kiểm thử tải hệ thống cho Tuấn phụ trách ngày 28/10 ưu tiên cao,CREATE_TASK,CREATE_TASK,true,false,false,true,true,true,false,0.040,"title(""Kiểm thử tải hệ thống""!=""Kiểm thử tải hệ thống cho Tuấn phụ trách""); assignee(""Tuấn""!=null)"
-54,with_assignee,Nhắc Hùng sửa lỗi xuất file Excel vào thứ hai tuần tới lúc 10 giờ,CREATE_TASK,CREATE_TASK,true,false,false,true,true,true,false,0.046,"title(""Sửa lỗi xuất file Excel""!=""Hùng sửa lỗi xuất file Excel""); assignee(""Hùng""!=null)"
+52,with_assignee,Giao cho Lan viết báo cáo tổng kết sprint vào ngày mai lúc 15:00,CREATE_TASK,SUMMARY,false,false,false,true,false,false,false,0.357,"intent(CREATE_TASK!=SUMMARY); title(""Viết báo cáo tổng kết sprint""!=""Tóm tắt lịch trình ngày 2026-10-24""); assignee(""Lan""!=null); time(15:00!=); priority(MEDIUM!=)"
+53,with_assignee,Thêm task kiểm thử tải hệ thống cho Tuấn phụ trách ngày 28/10 ưu tiên cao,CREATE_TASK,CREATE_TASK,true,false,false,true,true,true,false,0.037,"title(""Kiểm thử tải hệ thống""!=""Kiểm thử tải hệ thống cho Tuấn phụ trách""); assignee(""Tuấn""!=null)"
+54,with_assignee,Nhắc Hùng sửa lỗi xuất file Excel vào thứ hai tuần tới lúc 10 giờ,CREATE_TASK,CREATE_TASK,true,false,false,true,true,true,false,0.043,"title(""Sửa lỗi xuất file Excel""!=""Hùng sửa lỗi xuất file Excel""); assignee(""Hùng""!=null)"
 55,with_assignee,Tạo công việc cấu hình Redis cache giao bạn Nam xử lý hôm nay gấp,CREATE_TASK,CREATE_TASK,true,false,false,true,true,true,false,0.020,"title(""Cấu hình Redis cache""!=""Cấu hình Redis cache giao bạn Nam xử lý""); assignee(""Nam""!=null)"
 56,with_assignee,Phân công cho Hương chuẩn bị dữ liệu demo ngày 29/10 lúc 14:00,CREATE_TASK,CREATE_TASK,true,false,false,true,true,true,false,0.028,"title(""Chuẩn bị dữ liệu demo""!=""Phân công cho Hương chuẩn bị dữ liệu demo""); assignee(""Hương""!=null)"
 57,with_assignee,Thêm việc kiểm tra log bảo mật cho Dũng làm vào thứ sáu tuần sau,CREATE_TASK,CREATE_TASK,true,false,false,true,true,true,false,0.025,"title(""Kiểm tra log bảo mật""!=""Kiểm tra log bảo mật cho Dũng làm""); assignee(""Dũng""!=null)"
-58,with_assignee,Giao Thảo cập nhật tài liệu API trước ngày 31/10 lúc 17:00,CREATE_TASK,CREATE_TASK,true,false,false,true,true,true,false,0.027,"title(""Cập nhật tài liệu API""!=""Giao Thảo cập nhật tài liệu API trước""); assignee(""Thảo""!=null)"
-59,with_assignee,Tạo task tối ưu hình ảnh landing page cho Khoa mức thấp ngày 27/10,CREATE_TASK,CREATE_TASK,true,false,false,true,true,true,false,0.023,"title(""Tối ưu hình ảnh landing page""!=""Tối ưu hình ảnh landing page cho Khoa""); assignee(""Khoa""!=null)"
-60,with_assignee,Nhờ Linh gửi thông báo lịch nghỉ lễ cho toàn công ty ngày mai lúc 9h,CREATE_TASK,CREATE_TASK,true,false,false,true,true,true,false,0.030,"title(""Gửi thông báo lịch nghỉ lễ cho toàn công ty""!=""Nhờ Linh gửi thông báo lịch nghỉ lễ cho toàn công ty""); assignee(""Linh""!=null)"
+58,with_assignee,Giao Thảo cập nhật tài liệu API trước ngày 31/10 lúc 17:00,CREATE_TASK,CREATE_TASK,true,false,false,true,true,true,false,0.026,"title(""Cập nhật tài liệu API""!=""Giao Thảo cập nhật tài liệu API trước""); assignee(""Thảo""!=null)"
+59,with_assignee,Tạo task tối ưu hình ảnh landing page cho Khoa mức thấp ngày 27/10,CREATE_TASK,CREATE_TASK,true,false,false,true,true,true,false,0.024,"title(""Tối ưu hình ảnh landing page""!=""Tối ưu hình ảnh landing page cho Khoa""); assignee(""Khoa""!=null)"
+60,with_assignee,Nhờ Linh gửi thông báo lịch nghỉ lễ cho toàn công ty ngày mai lúc 9h,CREATE_TASK,CREATE_TASK,true,false,false,true,true,true,false,0.031,"title(""Gửi thông báo lịch nghỉ lễ cho toàn công ty""!=""Nhờ Linh gửi thông báo lịch nghỉ lễ cho toàn công ty""); assignee(""Linh""!=null)"
 61,multi_intent,Tạo việc họp kickoff dự án mới lúc 9h mai và tóm tắt lịch ngày mai luôn nhé,CREATE_TASK,CREATE_TASK,true,false,true,true,true,true,false,0.025,"title(""Họp kickoff dự án mới""!=""Họp kickoff dự án mới mai và tóm tắt lịch luôn nhé"")"
-62,multi_intent,Xem tóm tắt công việc hôm nay rồi tạo thêm task dọn backlog lúc 16:00,CREATE_TASK,CREATE_TASK,true,false,true,true,true,true,false,0.021,"title(""Dọn backlog""!=""Xem tóm tắt công việc rồi tạo thêm task dọn backlog"")"
+62,multi_intent,Xem tóm tắt công việc hôm nay rồi tạo thêm task dọn backlog lúc 16:00,CREATE_TASK,CREATE_TASK,true,false,true,true,true,true,false,0.022,"title(""Dọn backlog""!=""Xem tóm tắt công việc rồi tạo thêm task dọn backlog"")"
 63,multi_intent,Tìm các task quá hạn và nhắc tôi xử lý lỗi thanh toán vào ngày 25/10 gấp,CREATE_TASK,CREATE_TASK,true,false,true,true,true,true,false,0.023,"title(""Xử lý lỗi thanh toán""!=""Tìm các task quá hạn và nhắc tôi xử lý lỗi thanh toán"")"
 64,multi_intent,Lập lịch kiểm tra server ngày 26/10 đồng thời lọc danh sách dự án đang chạy,CREATE_TASK,CREATE_TASK,true,false,true,true,true,true,false,0.023,"title(""Kiểm tra server""!=""Lịch kiểm tra server đồng thời lọc danh sách dự án đang chạy"")"
 65,multi_intent,Tạo hai việc: viết test API và deploy staging vào ngày mai lúc 15:00,CREATE_TASK,CREATE_TASK,true,false,true,true,true,true,false,0.024,"title(""Viết test API và deploy staging""!=""Hai việc: viết test API và deploy staging"")"
-66,multi_intent,Báo cáo lịch trình ngày 28/10 và kiểm tra xem có task nào trễ hạn không,SUMMARY,SUMMARY,true,true,true,true,true,true,true,0.293,
-67,multi_intent,Nhắc nộp báo cáo KPI ngày 30/10 lúc 17h và gửi email nhắc nhở nhân viên,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,0.038,
-68,multi_intent,Tìm việc cần xử lý hôm nay sau đó tạo nhắc nhở họp nhóm lúc 14:30,CREATE_TASK,CREATE_TASK,true,false,true,true,true,true,false,0.023,"title(""Họp nhóm""!=""Tìm việc cần xử lý sau đó tạo nhắc nhở họp nhóm"")"
+66,multi_intent,Báo cáo lịch trình ngày 28/10 và kiểm tra xem có task nào trễ hạn không,SUMMARY,SUMMARY,true,true,true,true,true,true,true,0.262,
+67,multi_intent,Nhắc nộp báo cáo KPI ngày 30/10 lúc 17h và gửi email nhắc nhở nhân viên,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,0.039,
+68,multi_intent,Tìm việc cần xử lý hôm nay sau đó tạo nhắc nhở họp nhóm lúc 14:30,CREATE_TASK,CREATE_TASK,true,false,true,true,true,true,false,0.022,"title(""Họp nhóm""!=""Tìm việc cần xử lý sau đó tạo nhắc nhở họp nhóm"")"
 69,multi_intent,Thêm việc rà soát hợp đồng ngày 29/10 quan trọng và xem tổng quan công việc tuần này,CREATE_TASK,CREATE_TASK,true,false,true,true,true,true,false,0.024,"title(""Rà soát hợp đồng""!=""Rà soát hợp đồng và xem tổng quan công việc tuần này"")"
-70,multi_intent,Tra cứu dự án CRM và tạo task cập nhật tiến độ CRM vào thứ sáu tuần sau,CREATE_TASK,CREATE_TASK,true,false,true,true,true,true,false,0.029,"title(""Cập nhật tiến độ CRM""!=""Tra cứu dự án CRM và tạo task cập nhật tiến độ CRM"")"
+70,multi_intent,Tra cứu dự án CRM và tạo task cập nhật tiến độ CRM vào thứ sáu tuần sau,CREATE_TASK,CREATE_TASK,true,false,true,true,true,true,false,0.028,"title(""Cập nhật tiến độ CRM""!=""Tra cứu dự án CRM và tạo task cập nhật tiến độ CRM"")"
 71,summary_intent,Tóm tắt công việc hôm nay,SUMMARY,SUMMARY,true,true,true,true,true,true,true,0.005,
 72,summary_intent,Ngày mai có việc gì cần làm,SUMMARY,SUMMARY,true,true,true,true,true,true,true,0.004,
-73,summary_intent,Xem tóm tắt lịch trình ngày 29/10,SUMMARY,SUMMARY,true,true,true,true,true,true,true,0.006,
-74,summary_intent,Báo cáo tổng quan công việc ngày 25 tháng 10,SUMMARY,SUMMARY,true,true,true,true,true,true,true,0.011,
-75,summary_intent,Hôm nay làm gì thế nhỉ,SUMMARY,SUMMARY,true,true,true,true,true,true,true,0.005,
+73,summary_intent,Xem tóm tắt lịch trình ngày 29/10,SUMMARY,SUMMARY,true,true,true,true,true,true,true,0.005,
+74,summary_intent,Báo cáo tổng quan công việc ngày 25 tháng 10,SUMMARY,SUMMARY,true,true,true,true,true,true,true,0.010,
+75,summary_intent,Hôm nay làm gì thế nhỉ,SUMMARY,SUMMARY,true,true,true,true,true,true,true,0.004,
 76,summary_intent,Tuần này có gì quan trọng không,SUMMARY,SUMMARY,true,true,true,true,true,true,true,0.005,
-77,summary_intent,Ngày kia có task gì,SUMMARY,SUMMARY,true,true,true,true,true,true,true,0.150,
+77,summary_intent,Ngày kia có task gì,SUMMARY,SUMMARY,true,true,true,true,true,true,true,0.155,
 78,summary_intent,Cho tôi xem lịch trình ngày 30,SUMMARY,SUMMARY,true,true,true,true,true,true,true,0.011,
-79,summary_intent,Hôm nay có gì mới không,SUMMARY,SUMMARY,true,true,true,true,true,true,true,0.005,
+79,summary_intent,Hôm nay có gì mới không,SUMMARY,SUMMARY,true,true,true,true,true,true,true,0.004,
 80,summary_intent,Tóm tắt lịch làm việc ngày 27/10/2026,SUMMARY,SUMMARY,true,true,true,true,true,true,true,0.006,
-81,filter_intent,Tìm các công việc quá hạn,FILTER,FILTER,true,true,true,true,true,true,true,0.318,
-82,filter_intent,Lọc những việc cần xử lý ngay,FILTER,FILTER,true,true,true,true,true,true,true,0.084,
-83,filter_intent,Tra cứu task trễ hạn trong tháng,FILTER,FILTER,true,true,true,true,true,true,true,0.008,
+81,filter_intent,Tìm các công việc quá hạn,FILTER,FILTER,true,true,true,true,true,true,true,0.304,
+82,filter_intent,Lọc những việc cần xử lý ngay,FILTER,FILTER,true,true,true,true,true,true,true,0.076,
+83,filter_intent,Tra cứu task trễ hạn trong tháng,FILTER,FILTER,true,true,true,true,true,true,true,0.007,
 84,filter_intent,Tìm kiếm công việc liên quan đến bảo mật,FILTER,FILTER,true,true,true,true,true,true,true,0.008,
-85,filter_intent,Lọc tất cả dự án hiện có,FILTER,FILTER,true,true,true,true,true,true,true,0.006,
-86,filter_intent,Tìm task thanh toán VNPay,FILTER,FILTER,true,true,true,true,true,true,true,0.064,
-87,filter_intent,Các công việc chưa xong của tôi,FILTER,CREATE_TASK,false,true,true,true,true,true,false,0.055,intent(FILTER!=CREATE_TASK)
-88,filter_intent,Tra cứu danh sách dự án ưu tiên,FILTER,FILTER,true,true,true,true,true,true,true,0.009,
-89,filter_intent,Tìm tất cả nhiệm vụ đang thực hiện,FILTER,FILTER,true,true,true,true,true,true,true,0.007,
-90,filter_intent,Lọc công việc thuộc sprint 2,FILTER,FILTER,true,true,true,true,true,true,true,0.005,
-91,edge_cases,Nộp báo cáo thực tập tốt nghiệp vào ngày 29/10 lúc 21:00,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,0.036,
-92,edge_cases,Thêm vào ngày 24 tháng 10 lúc 7 giờ 15 phút sáng chạy kiểm thử hồi quy,CREATE_TASK,CREATE_TASK,true,false,true,true,true,true,false,0.033,"title(""Chạy kiểm thử hồi quy""!=""Sáng chạy kiểm thử hồi quy"")"
-93,edge_cases,Tạo việc kiểm tra hiệu năng API mức cao vào 12 giờ trưa mai,CREATE_TASK,CREATE_TASK,true,false,true,false,true,true,false,0.028,"title(""Kiểm tra hiệu năng API""!=""Kiểm tra hiệu năng API vào trưa mai""); date(2026-10-24!=2026-10-23)"
-94,edge_cases,Deadline hoàn thành slide thuyết trình ngày 28 lúc 20:30 gấp,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,0.030,
+85,filter_intent,Lọc tất cả dự án hiện có,FILTER,FILTER,true,true,true,true,true,true,true,0.005,
+86,filter_intent,Tìm task thanh toán VNPay,FILTER,FILTER,true,true,true,true,true,true,true,0.059,
+87,filter_intent,Các công việc chưa xong của tôi,FILTER,CREATE_TASK,false,true,true,true,true,true,false,0.032,intent(FILTER!=CREATE_TASK)
+88,filter_intent,Tra cứu danh sách dự án ưu tiên,FILTER,FILTER,true,true,true,true,true,true,true,0.006,
+89,filter_intent,Tìm tất cả nhiệm vụ đang thực hiện,FILTER,FILTER,true,true,true,true,true,true,true,0.006,
+90,filter_intent,Lọc công việc thuộc sprint 2,FILTER,FILTER,true,true,true,true,true,true,true,0.006,
+91,edge_cases,Nộp báo cáo thực tập tốt nghiệp vào ngày 29/10 lúc 21:00,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,0.034,
+92,edge_cases,Thêm vào ngày 24 tháng 10 lúc 7 giờ 15 phút sáng chạy kiểm thử hồi quy,CREATE_TASK,CREATE_TASK,true,false,true,true,true,true,false,0.030,"title(""Chạy kiểm thử hồi quy""!=""Sáng chạy kiểm thử hồi quy"")"
+93,edge_cases,Tạo việc kiểm tra hiệu năng API mức cao vào 12 giờ trưa mai,CREATE_TASK,CREATE_TASK,true,false,true,false,true,true,false,0.027,"title(""Kiểm tra hiệu năng API""!=""Kiểm tra hiệu năng API vào trưa mai""); date(2026-10-24!=2026-10-23)"
+94,edge_cases,Deadline hoàn thành slide thuyết trình ngày 28 lúc 20:30 gấp,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,0.025,
 95,edge_cases,Nhắc tôi backup cơ sở dữ liệu lúc 0 giờ 30 ngày 25/10,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,0.021,
 96,edge_cases,Tạo việc viết kịch bản demo 10 phút vào ngày 31 tháng 10 năm 2026,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,0.024,
 97,edge_cases,Lập công việc đối soát công nợ tháng 10 vào ngày 30/10 lúc 15h45 quan trọng,CREATE_TASK,CREATE_TASK,true,true,true,true,true,true,true,0.024,

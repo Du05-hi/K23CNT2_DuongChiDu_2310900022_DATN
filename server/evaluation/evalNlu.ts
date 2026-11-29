@@ -1,3 +1,5 @@
+import dns from 'dns';
+dns.setDefaultResultOrder('ipv4first');
 import 'dotenv/config';
 import fs from 'fs';
 import path from 'path';
@@ -227,15 +229,18 @@ async function run() {
 
       geminiRows.push(evaluateResult(sample, res, t1 - t0));
 
-      // Nếu 3 câu đầu tiên đều lỗi/fallback (ví dụ key hết hạn, bị chặn mạng hoặc quota 0) -> dừng sớm để không treo
-      if (i >= 2 && geminiLiveCalls === 0 && consecutiveFallbacks >= 3) {
+      // Nếu 3 câu liên tiếp đều lỗi/fallback (ví dụ key hết hạn, bị chặn mạng, quá tải hoặc vượt RPM) -> dừng sớm để không treo
+      if (consecutiveFallbacks >= 3) {
         abortedEarly = true;
-        geminiNote = `Đã phát hiện GEMINI_API_KEY nhưng 3 yêu cầu đầu đều không nhận được phản hồi hợp lệ từ Gemini API (rơi về fallback). Dừng gọi API để tránh treo; số liệu Gemini bên dưới chỉ phản ánh ${i + 1} câu thử nghiệm đầu tiên (đều fallback).`;
+        geminiNote =
+          geminiLiveCalls === 0
+            ? `Đã phát hiện GEMINI_API_KEY nhưng 3 yêu cầu đầu đều không nhận được phản hồi hợp lệ từ Gemini API (rơi về fallback). Dừng gọi API để tránh treo; số liệu Gemini bên dưới chỉ phản ánh ${i + 1} câu thử nghiệm đầu tiên (đều fallback).`
+            : `Đã gọi Gemini thành công ${geminiLiveCalls}/${i + 1} câu đầu trước khi gặp 3 lỗi/fallback liên tiếp (giới hạn RPM/quá tải). Dừng sớm để tránh treo; số liệu Gemini phản ánh ${i + 1} câu đã chạy.`;
         break;
       }
 
       // Nghỉ nhẹ tránh rate limit
-      await new Promise((r) => setTimeout(r, 120));
+      await new Promise((r) => setTimeout(r, 1000));
     }
 
     if (!abortedEarly) {
