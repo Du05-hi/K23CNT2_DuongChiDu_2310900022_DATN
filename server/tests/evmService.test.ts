@@ -94,6 +94,8 @@ describe('evmService', () => {
     const bd = computeBurndown(tasks, null, null, '2026-11-01');
     expect(bd.hasEnoughData).toBe(true);
     expect(bd.currentRemainingHours).toBe(0);
+    expect(bd.predictedEndDate).toBeNull();
+    expect(bd.actualCompletedDate).toBe('2026-10-25T00:00:00.000Z');
     const lastActual = bd.series.filter((p) => p.actualRemaining !== null).pop();
     expect(lastActual?.actualRemaining).toBe(0);
 
@@ -116,5 +118,35 @@ describe('evmService', () => {
     expect(bd.totalEstimatedHours).toBe(20);
     expect(bd.currentRemainingHours).toBe(10);
     expect(bd.reasons.length).toBeGreaterThan(0);
+  });
+
+  it('AC ưu tiên actualHours, dùng WorkLog nếu lớn hơn, và cảnh báo chênh lệch > 25% hoặc CPI bất thường', () => {
+    const tasks = [
+      { id: '1', title: 'T1', status: 'DONE', estimatedHours: 100, actualHours: 20 },
+    ];
+    // actualHours (20) >= WorkLog (10) => AC dùng actualHours (20h), chênh lệch 50% (> 25%)
+    const resActual = computeEvm(tasks, [{ hours: 10 }], '2026-11-01', '2026-11-11', '2026-11-06');
+    expect(resActual.AC).toBe(20 * DEFAULT_EVM_HOURLY_RATE);
+    expect(resActual.acSource).toBe('TASK_ACTUAL_HOURS');
+    expect(resActual.CPI).toBe(5);
+    expect(resActual.dataQualityWarnings.some((w) => w.includes('25%'))).toBe(true);
+
+    // WorkLog (600) > actualHours (20) => AC dùng WorkLog (600h), CPI = 100/600 = 0.17 (< 0.2)
+    const resWorklog = computeEvm(tasks, [{ hours: 600 }], '2026-11-01', '2026-11-11', '2026-11-06');
+    expect(resWorklog.AC).toBe(600 * DEFAULT_EVM_HOURLY_RATE);
+    expect(resWorklog.acSource).toBe('WORK_LOG');
+    expect(resWorklog.CPI).toBe(0.17);
+    expect(resWorklog.dataQualityWarnings.some((w) => w.includes('chỉ số bất thường, kiểm tra dữ liệu giờ công'))).toBe(true);
+
+    // CPI > 5 => vẫn trả CPI và kèm cảnh báo bất thường
+    const resHighCpi = computeEvm(
+      [{ id: '1', title: 'T1', status: 'DONE', estimatedHours: 100, actualHours: 10 }],
+      [{ hours: 10 }],
+      '2026-11-01',
+      '2026-11-11',
+      '2026-11-06'
+    );
+    expect(resHighCpi.CPI).toBe(10);
+    expect(resHighCpi.dataQualityWarnings.some((w) => w.includes('chỉ số bất thường, kiểm tra dữ liệu giờ công'))).toBe(true);
   });
 });

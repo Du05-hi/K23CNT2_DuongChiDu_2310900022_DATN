@@ -31,6 +31,7 @@ interface BurndownData {
   currentRemainingHours: number;
   burnRate7Days: number;
   predictedEndDate: string | null;
+  actualCompletedDate?: string | null;
   series: BurndownPoint[];
 }
 
@@ -38,6 +39,7 @@ interface EvmData {
   hasEnoughData: boolean;
   insufficientData?: boolean;
   reasons?: string[];
+  dataQualityWarnings?: string[];
   message?: string;
   hourlyRate: number;
   plannedPercent: number;
@@ -45,6 +47,7 @@ interface EvmData {
   PV: number;
   EV: number;
   AC: number;
+  acSource?: 'TASK_ACTUAL_HOURS' | 'WORK_LOG' | 'NONE';
   SPI: number | null;
   CPI: number | null;
   EAC: number | null;
@@ -166,11 +169,18 @@ export const BurndownEvmPanel: React.FC<BurndownEvmPanelProps> = ({ projectId, c
               <span className="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-medium">
                 Tốc độ 7 ngày: <strong>{burndown.burnRate7Days}h/ngày</strong>
               </span>
-              {burndown.predictedEndDate && (
+              {burndown.currentRemainingHours === 0 ? (
+                <span className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-medium">
+                  Đã hoàn thành
+                  {burndown.actualCompletedDate ? (
+                    <>: <strong>{new Date(burndown.actualCompletedDate).toLocaleDateString('vi-VN')}</strong></>
+                  ) : null}
+                </span>
+              ) : burndown.predictedEndDate ? (
                 <span className="px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 font-medium">
                   Dự kiến xong: <strong>{new Date(burndown.predictedEndDate).toLocaleDateString('vi-VN')}</strong>
                 </span>
-              )}
+              ) : null}
             </div>
           )}
         </div>
@@ -297,6 +307,19 @@ export const BurndownEvmPanel: React.FC<BurndownEvmPanelProps> = ({ projectId, c
             </div>
           ) : (
             <>
+              {evm.dataQualityWarnings && evm.dataQualityWarnings.length > 0 && (
+                <div className="rounded-xl border border-rose-200 dark:border-rose-800/70 bg-rose-50/80 dark:bg-rose-950/30 p-3.5 text-xs text-rose-800 dark:text-rose-200 space-y-1">
+                  <p className="font-semibold flex items-center gap-1.5">
+                    <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                    <span>Cảnh báo chất lượng dữ liệu giờ công:</span>
+                  </p>
+                  <ul className="list-disc pl-5 space-y-0.5">
+                    {evm.dataQualityWarnings.map((w, i) => (
+                      <li key={i}>{w}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {evm.reasons && evm.reasons.length > 0 && (
                 <div className="rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/30 p-3.5 text-xs text-amber-800 dark:text-amber-200 space-y-1">
                   <p className="font-semibold flex items-center gap-1.5">
@@ -325,6 +348,11 @@ export const BurndownEvmPanel: React.FC<BurndownEvmPanelProps> = ({ projectId, c
                 <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-3.5">
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">AC (Chi phí thực tế)</p>
                   <p className="text-sm font-bold text-slate-900 dark:text-white mt-1">{formatVnd(evm.AC)}</p>
+                  {evm.acSource && evm.acSource !== 'NONE' && (
+                    <p className="text-[10px] text-slate-400 mt-0.5">
+                      Nguồn: {evm.acSource === 'WORK_LOG' ? 'WorkLog' : 'actualHours'}
+                    </p>
+                  )}
                 </div>
 
                 <div

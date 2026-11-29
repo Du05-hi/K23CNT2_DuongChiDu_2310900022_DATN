@@ -47,13 +47,17 @@ export interface BurndownResult {
   currentRemainingHours: number;
   burnRate7Days: number;
   predictedEndDate: string | null;
+  actualCompletedDate: string | null;
   series: BurndownPoint[];
 }
+
+export type AcSource = 'TASK_ACTUAL_HOURS' | 'WORK_LOG' | 'NONE';
 
 export interface EvmResult {
   hasEnoughData: boolean;
   insufficientData: boolean;
   reasons: string[];
+  dataQualityWarnings: string[];
   message?: string;
   hourlyRate: number;
   plannedPercent: number;
@@ -61,6 +65,7 @@ export interface EvmResult {
   PV: number;
   EV: number;
   AC: number;
+  acSource: AcSource;
   SPI: number | null;
   CPI: number | null;
   EAC: number | null;
@@ -205,6 +210,7 @@ export function computeBurndown(
       currentRemainingHours: totalEstimatedHours,
       burnRate7Days: 0,
       predictedEndDate: null,
+      actualCompletedDate: null,
       series: [],
     };
   }
@@ -248,8 +254,9 @@ export function computeBurndown(
   const burnRate7Days = round2(burned7Days / 7);
 
   let predictedEndDate: string | null = null;
+  let actualCompletedDate: string | null = null;
   if (remainingToday <= 0) {
-    predictedEndDate = new Date(todayMs).toISOString();
+    actualCompletedDate = new Date(doneEvents.length > 0 ? latestDoneMs : todayMs).toISOString();
   } else if (burnRate7Days > 0) {
     const daysNeeded = Math.ceil(remainingToday / burnRate7Days);
     predictedEndDate = new Date(todayMs + Math.min(daysNeeded, 730) * MS_PER_DAY).toISOString();
@@ -288,6 +295,7 @@ export function computeBurndown(
     currentRemainingHours: remainingToday,
     burnRate7Days,
     predictedEndDate,
+    actualCompletedDate,
     series,
   };
 }
@@ -322,11 +330,30 @@ export function computeEvm(
     today
   );
   const reasons: string[] = [...inferredReasons];
+  const dataQualityWarnings: string[] = [];
 
-  const useActualHoursForAc = workLogs.length === 0 && totalWorkLogHours === 0 && totalTaskActualHours > 0;
-  const effectiveActualHours = useActualHoursForAc ? totalTaskActualHours : totalWorkLogHours;
-  if (useActualHoursForAc) {
-    reasons.push('Chưa có WorkLog nên chi phí thực tế (AC) được tạm tính từ actualHours của công việc.');
+  // Ưu tiên tổng actualHours của task; dùng tổng WorkLog nếu lớn hơn
+  let acSource: AcSource = 'NONE';
+  let effectiveActualHours = 0;
+  if (totalWorkLogHours > totalTaskActualHours) {
+    effectiveActualHours = totalWorkLogHours;
+    acSource = 'WORK_LOG';
+    if (totalTaskActualHours === 0) {
+      reasons.push('Chưa có actualHours trên công việc nên chi phí thực tế (AC) được tính từ tổng WorkLog.');
+    }
+  } else if (totalTaskActualHours > 0) {
+    effectiveActualHours = totalTaskActualHours;
+    acSource = 'TASK_ACTUAL_HOURS';
+  }
+
+  const maxHours = Math.max(totalWorkLogHours, totalTaskActualHours);
+  if (maxHours > 0) {
+    const diffRatio = Math.abs(totalWorkLogHours - totalTaskActualHours) / maxHours;
+    if (diffRatio > 0.25) {
+      dataQualityWarnings.push(
+        `Tổng giờ WorkLog (${round2(totalWorkLogHours)}h) và tổng actualHours của công việc (${round2(totalTaskActualHours)}h) chênh lệch ${Math.round(diffRatio * 100)}% (> 25%).`
+      );
+    }
   }
 
   const BAC = Math.round(totalEstimatedHours * safeRate);
@@ -357,8 +384,13 @@ export function computeEvm(
   let CPI: number | null = null;
   if (AC > 0 && Number.isFinite(EV / AC)) {
     CPI = round2(EV / AC);
+    if (CPI > 5 || CPI < 0.2) {
+      dataQualityWarnings.push(
+        `CPI = ${CPI}: chỉ số bất thường, kiểm tra dữ liệu giờ công.`
+      );
+    }
   } else {
-    nullReasons.CPI = 'AC = 0 (chưa có WorkLog giờ làm thực tế) nên chưa tính được CPI.';
+    nullReasons.CPI = 'AC = 0 (chưa có dữ liệu giờ làm thực tế) nên chưa tính được CPI.';
   }
 
   let EAC: number | null = null;
@@ -388,6 +420,7 @@ export function computeEvm(
       hasEnoughData: false,
       insufficientData: true,
       reasons,
+      dataQualityWarnings,
       message: !parsedStart || !parsedEnd
         ? 'Dự án chưa có đủ ngày bắt đầu / ngày kết thúc để tính chỉ số EVM.'
         : 'Dự án chưa có giờ ước lượng (estimatedHours) nên chưa thể tính ngân sách kế hoạch (BAC).',
@@ -397,6 +430,7 @@ export function computeEvm(
       PV,
       EV,
       AC,
+      acSource,
       SPI,
       CPI,
       EAC,
@@ -442,12 +476,14 @@ export function computeEvm(
     hasEnoughData: true,
     insufficientData: false,
     reasons,
+    dataQualityWarnings,
     hourlyRate: safeRate,
     plannedPercent: round2(plannedPercent * 100),
     BAC,
     PV,
     EV,
     AC,
+    acSource,
     SPI,
     CPI,
     EAC,
