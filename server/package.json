@@ -15,6 +15,10 @@
     "db:seed:demo": "ts-node prisma/seed-demo.ts",
     "demo:setup": "ts-node prisma/demo-setup.ts",
     "smoke": "ts-node evaluation/smoke.ts",
+    "eval:nlu": "ts-node evaluation/evalNlu.ts",
+    "eval:risk": "ts-node evaluation/evalRisk.ts",
+    "eval:api": "ts-node evaluation/evalApi.ts",
+    "eval:all": "npm run eval:nlu && npm run eval:risk && npm run eval:api",
     "db:sync-names": "ts-node prisma/sync-names.ts"
   },
   "dependencies": {
@@ -36,6 +40,8 @@
     "passport": "^0.7.0",
     "passport-google-oauth20": "^2.0.0",
     "socket.io": "^4.8.0",
+    "swagger-ui-express": "^5.0.1",
+    "yaml": "^2.9.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -50,6 +56,7 @@
     "@types/passport": "^1.0.16",
     "@types/passport-google-oauth20": "^2.0.16",
     "@types/supertest": "^7.2.1",
+    "@types/swagger-ui-express": "^4.1.8",
     "@vitest/coverage-v8": "^5.1.2",
     "nodemon": "^3.1.7",
     "prisma": "^5.21.1",

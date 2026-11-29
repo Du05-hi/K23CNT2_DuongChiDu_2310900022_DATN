@@ -1,0 +1,111 @@
+# Thuật toán Cốt lõi & Ví dụ Số Thực tế
+
+Tài liệu này trình bày các công thức toán học và thuật toán đang chạy trong mã nguồn `server/src/services/`.
+
+---
+
+## 1. Tính điểm KPI Nhân sự (`kpiEngine.ts`)
+
+### Công thức
+Với tập công việc được giao trong kỳ (`totalTasksCount > 0`):
+- **Điểm hoàn thành (tối đa 40đ)**: `taskCompletionScore = round((completedTasksCount / totalTasksCount) * 40, 1)`
+- **Điểm đúng hạn (tối đa 40đ)**: `onTimeScore = round((onTimeTasksCount / completedTasksCount) * 40, 1)` (nếu task không có `dueDate` được tính là đúng hạn).
+- **Điểm thưởng (`bonusScore`, 0–20đ)**: Lấy từ đánh giá của Manager (`existingDetails.bonusScore`) hoặc tự động cộng theo mức độ ưu tiên của các task đúng hạn (`URGENT: +4`, `HIGH: +3`, khác: `+2`, cộng thêm `kpiBonusScore`), chặn trần `20`.
+- **Tổng điểm**: `totalScore = clamp(round(taskCompletionScore + onTimeScore + bonusScore - penaltyScore, 1), 0, 100)`
+- **Xếp hạng (`determineKpiRank`)**: `S >= 90`, `A >= 80`, `B >= 65`, `C >= 50`, `D < 50`.
+
+### Ví dụ số
+Nhân viên A được giao `10` task, hoàn thành `9` task (`DONE`), trong đó `8` task đúng hạn, Manager thưởng `16` điểm, không có phạt (`0`):
+- `taskCompletionScore = (9 / 10) * 40 = 36.0`
+- `onTimeScore = (8 / 9) * 40 = 35.6`
+- `bonusScore = 16.0`
+- `totalScore = 36.0 + 35.6 + 16.0 = 87.6` → **Hạng A** (`A >= 80`).
+
+---
+
+## 2. Tính lương 3P & Mô phỏng What-if (`payrollEngine.ts` & `docs/payroll-model.md`)
+
+### Định mức & Hệ số mặc định
+- `STANDARD_HOUR_RATE = 100.000 đ/h`, `PROJECT_HOUR_RATE = 180.000 đ/h`, `PROJECT_SCALE_FACTOR = 1.2` (cho `ADMIN`/`MANAGER`).
+- Trần giờ R&D: `RD_INNOVATION_MAX_HOURS = 500` giờ (`rdCappedHours = min(rdHours, 500)`).
+- Hệ số thâm niên (`SENIORITY_FACTORS`, áp dụng cho cấp quản lý): `JUNIOR = 0.1`, `MIDDLE = 0.2`, `SENIOR = 0.4`, `TECH_LEAD_DIRECTOR = 0.6`.
+- **Hệ số thưởng hiệu suất KPI (`KPI_PERFORMANCE_MULTIPLIERS`, cấu hình qua `SystemSetting`)**: `S = 1.2`, `A = 1.1`, `B = 1.0`, `C = 0.9`, `D = 0.8`.
+
+### Công thức ánh xạ 3P
+- **P1 (Vị trí / Vận hành)**: `managementSalary = round(managementHours * standardHourRate * (isManagerOrAdmin ? projectScaleFactor : 1))`
+- **P2 (Năng lực)**: `seniorityAllowance + rdSalary`, trong đó:
+  - `seniorityAllowance = isManagerOrAdmin ? round(managementSalary * seniorityFactor) : 0`
+  - `rdSalary = round(rdCappedHours * standardHourRate)`
+- **P3 (Dự án & Kết quả KPI)**: `projectSalary + performanceBonus`, trong đó:
+  - `projectSalary = round(projectHours * projectHourRate)`
+  - `performanceBonus = round(projectSalary * (kpiMultiplier - 1))`
+- **Tổng thực nhận**: `totalSalary = P1 + P2 + P3`.
+
+### Ví dụ số (theo `docs/payroll-model.md`)
+Nhân viên (`EMPLOYEE`) có `managementHours = 80`, `projectHours = 120`, `rdHours = 60`, đơn giá `standardHourRate = 60.000`, `projectHourRate = 100.000`, đạt **KPI hạng A** (`kpiMultiplier = 1.1`):
+- `P1 = 80 * 60.000 = 4.800.000 đ`
+- `P2 = 0 + 60 * 60.000 = 3.600.000 đ`
+- `projectSalary = 120 * 100.000 = 12.000.000 đ`
+- `performanceBonus = round(12.000.000 * (1.1 - 1)) = +1.200.000 đ` → `P3 = 13.200.000 đ`
+- **Tổng thực nhận**: `4.800.000 + 3.600.000 + 13.200.000 = 21.600.000 đ`.
+
+*(Nếu dùng công cụ **What-if** giả định tụt xuống hạng D `kpiMultiplier = 0.8`, `performanceBonus = -2.400.000 đ`, tổng nhận còn `18.000.000 đ` — không ghi vào DB).*
+
+---
+
+## 3. Lập lịch CPM & Đường găng (`schedulingService.ts`)
+
+Với đồ thị có hướng không chu trình (DAG) từ `TaskDependency` (`BLOCKS`, `BLOCKED_BY`; bỏ qua `RELATES_TO`):
+- **Duyệt xuôi (Forward Pass)**:
+  - `ES(v) = max_{u in Predecessors(v)} EF(u)` (nếu không có tiền đề thì `ES(v) = 0`)
+  - `EF(v) = ES(v) + durationDays(v)`
+- **Thời lượng dự án**: `projectDurationDays = max_v EF(v)`
+- **Duyệt ngược (Backward Pass)**:
+  - `LF(u) = min_{v in Successors(u)} LS(v)` (nếu không có kế tiếp thì `LF(u) = projectDurationDays`)
+  - `LS(u) = LF(u) - durationDays(u)`
+- **Thời gian dự trữ (Slack)** và **Đường găng**:
+  - `slack(u) = LS(u) - ES(u)`
+  - Task nằm trên đường găng khi `slack(u) === 0` (`isCritical = true`).
+
+### Ví dụ số
+Task A (3 ngày) → Task B (4 ngày) → Task D (2 ngày); nhánh song song Task A (3 ngày) → Task C (2 ngày) → Task D (2 ngày):
+- Nhánh A–B–D: `EF(D) = 3 + 4 + 2 = 9` ngày (`slack = 0` → **Đường găng**).
+- Nhánh C: `ES(C) = 3`, `EF(C) = 5`, `LF(C) = LS(D) = 7`, `LS(C) = 5` → `slack(C) = 2` ngày.
+
+---
+
+## 4. Điểm Rủi ro Trễ hạn (`riskScoreService.ts`)
+
+Hàm `computeTaskRisk` chấm điểm từ `0` đến `100` (task `DONE` trả về `0` điểm) dựa trên 5 yếu tố:
+1. **Chênh lệch tiến độ (`progress_gap`, tối đa 35đ)**: So sánh tỷ lệ thời gian đã trôi `timeRatio` với tỷ lệ công việc `workRatio` (giờ làm hoặc checklist). Nếu `gap = timeRatio - workRatio > 0.1` thì cộng `min(35, round(gap * 40))`.
+2. **Áp lực giờ còn lại (`remaining_capacity`, tối đa 25đ)**: Nếu quá hạn mà còn giờ → `+25`; nếu chưa quá hạn và `remainingHours > daysLeft * 6` thì cộng `clamp(round((overloadRatio - 1) * 16 + 6), 5, 25)`.
+3. **Quá tải người phụ trách (`assignee_load`, tối đa 15đ)**: `openCount > 2` (tối đa 8đ) + `openHours > 24` (tối đa 7đ).
+4. **Lịch sử xin gia hạn (`extend_deadline`, tối đa 10đ)**: `min(10, extendDeadlineCount * 5)`.
+5. **Phụ thuộc & Đường găng (`dependency_critical`, tối đa 10đ)**: `+6` nếu có task tiền đề chưa xong, `+4` nếu nằm trên đường găng CPM.
+
+**Phân ngưỡng**: `LOW (< 30)`, `MEDIUM (30–54)`, `HIGH (55–74)`, `CRITICAL (>= 75)`.
+
+### Ví dụ số
+Task đã trôi `80%` thời gian nhưng mới làm `20%` giờ (`gap = 0.6` → `24đ`), còn `24h` trong `2` ngày (`capacity = 12h`, `overloadRatio = 2.0` → `22đ`), người làm giữ `4` task mở (`4đ`), từng xin gia hạn `1` lần (`5đ`), nằm trên đường găng (`4đ`):
+- Tổng điểm = `24 + 22 + 4 + 5 + 4 = 59` điểm → Mức **HIGH** (cảnh báo nguy cơ trễ).
+
+---
+
+## 5. Earned Value Management — EVM (`evmService.ts`)
+
+Đơn giá mặc định `hourlyRate = 100.000 đ/h` (cấu hình qua `SystemSetting` `EVM_HOURLY_RATE`):
+- **BAC** (Budget at Completion): `totalEstimatedHours * hourlyRate`
+- **PV** (Planned Value): `BAC * plannedPercent` (tỷ lệ phần trăm kế hoạch đã trôi theo lịch dự án)
+- **EV** (Earned Value): `completedEstimatedHours * hourlyRate` (tổng giờ ước lượng của các task `DONE`)
+- **AC** (Actual Cost): `totalActualHours * hourlyRate` (ưu tiên `task.actualHours`, fallback sang `WorkLog`)
+- **SPI** (Schedule Performance Index): `EV / PV` (`>= 1` là đúng/vượt tiến độ)
+- **CPI** (Cost Performance Index): `EV / AC` (`>= 1` là trong ngân sách)
+- **EAC** (Estimate at Completion): `BAC / CPI`
+- **VAC** (Variance at Completion): `BAC - EAC`
+
+### Ví dụ số
+Dự án tổng ước lượng `500h` (`BAC = 50.000.000 đ`), kế hoạch đến hiện tại đạt `60%` (`PV = 30.000.000 đ`), thực tế hoàn thành `250h` task `DONE` (`EV = 25.000.000 đ`), đã log `280h` (`AC = 28.000.000 đ`):
+- `SPI = 25 / 30 = 0.83` (chậm tiến độ)
+- `CPI = 25 / 28 = 0.89` (vượt chi phí giờ công)
+- `EAC = 50.000.000 / 0.89 = 56.179.775 đ`
+- `VAC = 50.000.000 - 56.179.775 = -6.179.775 đ` (dự kiến thâm hụt ~6,18 triệu đ).

@@ -1,13 +1,17 @@
 import { allowedOrigins, env } from './config/env';
 import { apiRateLimiter } from './middlewares/rateLimiter';
 import { syncAllProjectsStatus } from './utils/projectStatusSync';
-import express from 'express';
+import express, { Request, Response, NextFunction } from 'express';
+import fs from 'fs';
+import path from 'path';
 import { createServer } from 'http';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import dotenv from 'dotenv';
 import passport from 'passport';
+import swaggerUi from 'swagger-ui-express';
+import YAML from 'yaml';
 import { configureGoogleAuth } from './config/googleAuth';
 import { configureSocket } from './config/socket';
 import routes from './routes';
@@ -47,6 +51,27 @@ app.use(morgan('combined'));
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 app.use(passport.initialize());
+
+// Swagger UI (/api/docs)
+const enableApiDocs =
+  env.NODE_ENV !== 'production' || process.env.ENABLE_API_DOCS === 'true';
+if (enableApiDocs) {
+  const openApiPath = path.resolve(__dirname, '../openapi.yaml');
+  if (fs.existsSync(openApiPath)) {
+    const openApiDoc = YAML.parse(fs.readFileSync(openApiPath, 'utf-8'));
+    app.use(
+      '/api/docs',
+      (_req: Request, res: Response, next: NextFunction) => {
+        res.removeHeader('Content-Security-Policy');
+        next();
+      },
+      swaggerUi.serve,
+      swaggerUi.setup(openApiDoc, {
+        customSiteTitle: 'TaskFlow AI — API Documentation',
+      })
+    );
+  }
+}
 
 // Routes
 app.use('/api', apiRateLimiter);

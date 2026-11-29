@@ -1,85 +1,151 @@
-# 🚀 TaskFlow AI — Hệ thống Quản lý Công việc & Đánh giá Hiệu suất Nhân sự Tích hợp AI
+# TaskFlow AI — Hệ thống Quản lý Công việc, Tiến độ Dự án, KPI & Lương 3P Tích hợp AI
 
-> **Đồ án Tốt nghiệp CNTT** — Sinh viên: **Dương Chí Du** — MSSV: **2310900022**  
-> Lớp: **K23CNT2** | Ngành: **Công nghệ Thông tin**
-
----
-
-## 📋 Tổng quan Dự án
-
-**TaskFlow AI** là nền tảng quản trị công việc và hiệu suất doanh nghiệp (Enterprise Work Management & KPI), cung cấp giải pháp chuyển đổi số toàn diện:
-
-* 📌 **Quản lý công việc chuẩn Enterprise WBS & Kanban Board**: Hỗ trợ phân rã cấu trúc công việc (Parent Task & Sub-tasks), quản lý tiến độ trực quan, kéo thả thời gian thực.
-* 🔒 **Ràng buộc phụ thuộc liên đới (Task Dependencies)**: Kiểm soát thứ tự thực thi (Blocks, Blocked By), tự động khóa và cảnh báo khi task tiền đề chưa hoàn tất.
-* ✅ **Tiêu chí nghiệm thu (Definition of Done - DoD) & Quy trình QA/Reviewer**: Kiểm soát chất lượng 2 bước trước khi chuyển trạng thái Done.
-* 📊 **Đánh giá KPI & Thuật toán Lương 3P chuẩn hóa**:
-  * Tự động tính điểm KPI đa tiêu chí ($40\%$ Task hoàn thành, $40\%$ Đúng hạn Deadline, $20\%$ Điểm quản lý).
-  * Hạch toán quỹ giờ công theo cơ chế 3 nhóm: Dự án cốt lõi (hệ số 1:3), Nghiên cứu & Phát triển (R&D trần 500h), Vận hành (chuẩn 660h).
-  * Cơ chế khóa kỳ lương (Snapshot Persistence) và hỗ trợ mở khóa kỳ (Unlock Period) cho Quản trị viên.
-* 🤖 **AI Copilot & AI Voice Assistant**:
-  * Tích hợp **Google Gemini AI** phân tích câu lệnh tự nhiên, bóc tách thực thể JSON tạo công việc tức thì.
-  * Tự động phân rã cây công việc WBS thông minh kèm tiêu chí DoD chuẩn chuyên môn kỹ thuật.
-* 🛡️ **Bảo mật & Phân quyền RBAC 2 lớp**: Phân tách rành mạch giao diện và quyền truy cập dữ liệu giữa **Admin**, **Manager**, và **Employee**.
-* ⚡ **Đồng bộ thời gian thực (Real-time)**: Sử dụng Socket.IO truyền nhận trạng thái kéo thả Kanban, cập nhật thông báo và nhật ký kiểm vết (Activity Log).
+**TaskFlow AI** là nền tảng quản trị dự án và đánh giá hiệu suất nhân sự doanh nghiệp (Đồ án Tốt nghiệp), kết hợp giữa quản lý công việc thời gian thực (Kanban, Gantt/CPM, Burndown/EVM, Risk Scoring), quy trình phê duyệt đề xuất, tính điểm KPI tự động, bảng lương 3P (kèm mô phỏng What-if) và Trợ lý AI Gemini có cơ chế dự phòng an toàn.
 
 ---
 
-## 🛠️ Tech Stack
+## 1. Ảnh minh họa giao diện (Screenshots)
 
-### Backend
-* **Runtime**: Node.js & Express (TypeScript)
-* **Database & ORM**: MySQL & Prisma ORM
-* **Realtime**: Socket.IO
-* **AI Engine**: Google Gemini API SDK (`@google/genai` / `@google/generative-ai`)
-* **Bảo mật**: JWT, bcrypt, RBAC Middleware
+> Thư mục gợi ý lưu ảnh chụp màn hình: `docs/screenshots/`
 
-### Frontend
-* **Core**: React 18, Vite (TypeScript)
-* **Styling**: TailwindCSS, Lucide React
-* **Speech Processing**: HTML5 Web Speech API
-* **State & Networking**: Axios, Socket.io-client
-
----
-
-## 🚀 Tiến độ Dự án (Project Progress)
-
-- [x] **Xác thực & Phân quyền (RBAC)**: Đăng nhập JWT, phân quyền Admin / Manager / Employee chặt chẽ.
-- [x] **Kanban Board & WBS Đa tầng**:
-  - [x] Kéo thả trạng thái công việc thời gian thực qua Socket.IO.
-  - [x] Cấu trúc phân cấp Công việc lớn (Parent Task) & Công việc con (Sub-tasks).
-  - [x] Quản lý mối quan hệ phụ thuộc công việc (Dependencies: `BLOCKS`, `BLOCKED_BY`).
-  - [x] Tiêu chí nghiệm thu bắt buộc (Definition of Done - DoD Checklists).
-  - [x] Quy trình phê duyệt kiểm thử 2 bước (Review / QA Sign-off & Reject Reason).
-- [x] **Phân hệ Đánh giá KPI & Lương 3P**:
-  - [x] Thuật toán tính điểm KPI tự động $40\% - 40\% - 20\%$.
-  - [x] Cơ chế quy đổi giờ công định mức $660h - 500h - 1:3$.
-  - [x] Khóa kỳ lương (Lock Payroll) lưu snapshot vào MySQL, hỗ trợ Mở khóa kỳ (Unlock Period).
-  - [x] Phân quyền hiển thị: Nhân viên bảo mật phiếu lương cá nhân, Quản lý xem phòng ban, Admin toàn quyền.
-- [x] **Trợ lý Trí tuệ Nhân tạo (AI Copilot)**:
-  - [x] AI Voice Command: Nhận diện giọng nói tiếng Việt bóc tách thông tin tạo Task.
-  - [x] Gemini Task Decomposition: Tự động phân rã WBS và gợi ý checklist tiêu chí hoàn thành.
-- [x] **Báo cáo & Xuất dữ liệu**: Xuất phiếu lương cá nhân (PDF) và bảng tổng hợp quỹ công (Excel).
+| STT | File ảnh gợi ý | Nội dung màn hình cần chụp |
+|---:|---|---|
+| 1 | `docs/screenshots/01-dashboard-overview.png` | Dashboard tổng quan (chỉ số dự án, biểu đồ tiến độ, cảnh báo deadline) |
+| 2 | `docs/screenshots/02-kanban-task-detail.png` | Bảng Kanban kéo thả & chi tiết công việc (Checklist DoD, WorkLog, Dependencies) |
+| 3 | `docs/screenshots/03-gantt-cpm-risk.png` | Biểu đồ Gantt, đường găng CPM và bảng điểm rủi ro trễ hạn (Delay Risk Score) |
+| 4 | `docs/screenshots/04-burndown-evm.png` | Biểu đồ Burndown & chỉ số Earned Value Management (BAC, PV, EV, AC, SPI, CPI) |
+| 5 | `docs/screenshots/05-approvals-ai.png` | Trung tâm phê duyệt (xin gia hạn deadline) & thẩm định tác động bằng AI |
+| 6 | `docs/screenshots/06-kpi-payroll-3p.png` | Bảng tổng hợp KPI, bảng lương 3P doanh nghiệp & công cụ mô phỏng What-if |
+| 7 | `docs/screenshots/07-ai-assistant-voice.png` | Trợ lý AI Chat dữ liệu trực tiếp & nhập liệu bằng giọng nói tiếng Việt |
+| 8 | `docs/screenshots/08-swagger-api-docs.png` | Tài liệu OpenAPI / Swagger UI tại `/api/docs` |
 
 ---
 
-## 💻 Cài đặt & Khởi chạy Môi trường Phát triển
+## 2. Công nghệ sử dụng (Tech Stack)
 
-### 1. Yêu cầu môi trường
-* Node.js >= 18.x
-* MySQL Server >= 8.0
+- **Frontend**: React 18, TypeScript, Vite, Tailwind CSS, Radix UI, Redux Toolkit, TanStack Query, Recharts, Socket.IO Client, Lucide Icons.
+- **Backend**: Node.js, Express, TypeScript, Prisma ORM, MySQL 8.0, Socket.IO, Zod, Helmet, Express Rate Limit, Node-Cron, ExcelJS, Nodemailer, Passport Google OAuth 2.0, Swagger UI (`swagger-ui-express`).
+- **AI**: Google Gemini API (`@google/generative-ai`) với cơ chế Retry, Multi-model Fallback, Cache TTL 5 phút và Local Regex/Heuristic Fallback.
+- **Kiểm thử & Đánh giá**: Vitest, Supertest, tập lệnh Smoke Test và bộ đánh giá thực nghiệm (`eval:nlu`, `eval:risk`, `eval:api`).
+- **Triển khai & CI**: Docker, Docker Compose, Nginx reverse proxy, GitHub Actions CI.
 
-### 2. Cấu hình biến môi trường
-Tạo file `.env` tại thư mục `server/` (tham khảo `server/.env.example`):
-```env
-PORT=5000
-NODE_ENV=development
-CLIENT_URL=http://localhost:5173
-DATABASE_URL="mysql://root:password@localhost:3306/chat_ai_kpi_db"
-JWT_ACCESS_SECRET="replace_with_a_random_access_secret_at_least_32_chars"
-JWT_REFRESH_SECRET="replace_with_a_random_refresh_secret_at_least_32_chars"
-JWT_ACCESS_EXPIRES_IN=15m
-JWT_REFRESH_EXPIRES_IN=7d
-GEMINI_API_KEY="your_google_gemini_api_key"
-GEMINI_MODELS="gemini-flash-latest,gemini-2.0-flash"
-GEMINI_DEFAULT_MODEL="gemini-flash-latest"
+---
+
+## 3. Tính năng chính
+
+1. **Xác thực & Phân quyền (RBAC)**:
+   - Đăng nhập Email/Mật khẩu, Google OAuth 2.0, OTP qua Email, JWT Access/Refresh Token Rotation, phân quyền 3 vai trò (`ADMIN`, `MANAGER`, `EMPLOYEE`) gắn với phạm vi dự án (`ProjectMember`).
+2. **Quản lý Dự án & Công việc**:
+   - Kanban board kéo-thả cập nhật realtime qua Socket.IO.
+   - Task Dependencies (`BLOCKS`, `BLOCKED_BY`, `RELATES_TO`) có kiểm tra chống chu trình (DAG).
+   - Checklist tiêu chí nghiệm thu (DoD), WorkLog ghi nhận giờ công thực tế, bình luận, đính kèm tệp bảo mật.
+3. **Lập lịch & Kiểm soát Tiến độ Dự án**:
+   - **Gantt & CPM**: Tính `ES`, `EF`, `LS`, `LF`, `slack`, tự động xác định đường găng (Critical Path).
+   - **Delay Risk Score**: Chấm điểm rủi ro trễ hạn (0–100) theo 5 yếu tố (`LOW` / `MEDIUM` / `HIGH` / `CRITICAL`).
+   - **Burndown & EVM**: Tính `BAC`, `PV`, `EV`, `AC`, `SPI`, `CPI`, `EAC`, `VAC` và dự báo ngày hoàn thành.
+   - **Cron nhắc deadline**: Quét định kỳ công việc sắp đến hạn / quá hạn và bắn thông báo realtime + `ReminderLog`.
+4. **Quy trình Phê duyệt (Approvals)**:
+   - Xin gia hạn deadline, nghỉ phép, chi phí, nguồn lực; duyệt đơn lẻ hoặc hàng loạt; tích hợp AI phân tích tác động trước khi duyệt.
+5. **KPI & Lương 3P Doanh nghiệp**:
+   - Tính điểm KPI tự động (40% hoàn thành + 40% đúng hạn + 20% điểm thưởng - phạt) và xếp hạng `S/A/B/C/D`.
+   - Tính lương 3P (`P1` vị trí, `P2` năng lực thâm niên + R&D, `P3` dự án nhân hệ số KPI) và **mô phỏng What-if** không ghi DB.
+   - Chốt lương nhân sự, khóa/mở khóa kỳ lương (`PayrollPeriod`), xuất Excel & PDF.
+6. **Trợ lý AI Gemini (Có Fallback an toàn)**:
+   - Chat hỏi đáp dữ liệu dự án trực tiếp, phân rã WBS & DoD, phân tích rủi ro phòng ban, bóc tách câu lệnh giọng nói tiếng Việt.
+   - Gắn header `X-AI-Source` (`gemini` hoặc `fallback`) để minh bạch nguồn phản hồi.
+
+---
+
+## 4. Cài đặt & Chạy hệ thống
+
+### Cách 1: Chạy thủ công (Local Development)
+
+**Yêu cầu**: Node.js >= 20, MySQL 8.0.
+
+```bash
+# 1. Cài đặt dependencies cho cả server và client
+cd server && npm install
+cd ../client && npm install
+
+# 2. Cấu hình biến môi trường
+# Copy server/.env.example thành server/.env và cập nhật DATABASE_URL, JWT secrets
 ```
+
+Khởi tạo cơ sở dữ liệu và dữ liệu mẫu:
+```bash
+cd server
+npx prisma migrate deploy
+npx prisma generate
+
+# Nạp dữ liệu demo (yêu cầu xác nhận an toàn)
+npm run demo:setup
+```
+
+Chạy ứng dụng ở chế độ phát triển (từ thư mục gốc):
+```bash
+npm run dev
+```
+- Frontend: `http://localhost:5173`
+- Backend API: `http://localhost:5000`
+- Swagger API Docs: `http://localhost:5000/api/docs`
+
+### Cách 2: Chạy bằng Docker Compose
+
+> Lưu ý: Cấu hình Docker đã được chuẩn bị sẵn sàng (`server/Dockerfile`, `client/Dockerfile`, `docker-compose.yml`).
+
+```bash
+# 1. Tạo file .env từ .env.example ở thư mục gốc và cập nhật mật khẩu DB, JWT secrets
+cp .env.example .env
+
+# 2. Build và khởi chạy MySQL + Server + Client (Nginx)
+docker compose up -d --build
+```
+- Giao diện Web (Nginx): `http://localhost:5173`
+- API & Swagger Docs: `http://localhost:5000/api/docs`
+
+---
+
+## 5. Tài khoản Demo (sau khi chạy `demo:setup` / `seed:demo`)
+
+| Vai trò | Email | Ghi chú |
+|---|---|---|
+| **ADMIN** | `admin.demo1@taskflow.local` | Toàn quyền hệ thống, chạy job nhắc deadline, khóa kỳ lương |
+| **MANAGER** | `manager.demo1@taskflow.local` | Quản lý dự án, duyệt đề xuất, chấm KPI, tính lương 3P |
+| **EMPLOYEE** | `emp.demo1@taskflow.local` | Thành viên dự án, cập nhật task, log giờ, xem phiếu lương cá nhân |
+
+Mật khẩu được cấu hình qua biến `SEED_DEMO_PASSWORD` trong `server/.env` (mặc định cục bộ khi chạy `demo:setup` sẽ in ra màn hình hoặc dùng giá trị trong `.env`).
+
+---
+
+## 6. Kiểm thử, Smoke Test & Đánh giá Thực nghiệm
+
+Từ thư mục gốc hoặc `server/`:
+
+```bash
+# Chạy Unit & Integration Tests (Vitest — 8 suites, 45 tests)
+npm test
+
+# Chạy Smoke Test E2E trên DB tạm (tự tạo & tự xóa DB tạm)
+npm run smoke
+
+# Chạy toàn bộ bộ đánh giá thực nghiệm (NLU, Risk, API)
+npm run eval:all
+```
+
+### Tóm tắt kết quả thực nghiệm (xem chi tiết tại [docs/evaluation/README.md](docs/evaluation/README.md))
+- **NLU tiếng Việt (100 câu mẫu, bộ Fallback Regex)**: `intent` 94.0%, `time` 94.7%, `priority` 90.7%, `date` 83.0%, Exact Match 45.0%, độ trễ TB **0.137 ms/câu**.
+- **Delay Risk Score (300 task mô phỏng có kiểm soát)**: Accuracy **84.00%**, Precision **100.00%**, Recall **68.00%**, F1-Score **80.95%**.
+- **Hiệu năng API (DB demo tạm)**: 7 nhóm API trọng yếu đạt 100% HTTP 200 với p50 từ **10.69–36.28 ms** và p95 từ **11.75–39.84 ms**.
+
+---
+
+## 7. Danh mục Tài liệu Đồ án
+
+- [Kiến trúc hệ thống & Luồng xử lý (Mermaid)](docs/architecture.md)
+- [Sơ đồ thực thể liên kết ERD](docs/erd.md)
+- [Bảo mật hệ thống & Phân tích rủi ro](docs/security.md)
+- [Thuật toán cốt lõi (KPI, Lương 3P, CPM, Risk, EVM)](docs/algorithms.md)
+- [Báo cáo Đánh giá Thực nghiệm](docs/evaluation/README.md)
+- [Kịch bản Demo 10 phút](docs/demo-script.md)
+- [20 Câu hỏi Phản biện & Gợi ý Trả lời](docs/qa-phan-bien.md)
+- [Đặc tả OpenAPI 3.0](server/openapi.yaml)
