@@ -50,11 +50,11 @@ Tài liệu tổng hợp các câu hỏi thường gặp từ hội đồng bả
 **12. Khi Gemini API hết quota, bị chặn mạng hoặc đổi model (404/503) thì hệ thống có chết không?**
 - *Trả lời*: Không. `geminiService.ts` có chuỗi phòng thủ 3 lớp: Retry tối đa 3 lần (timeout 20s) → chuyển sang model dự phòng trong `GEMINI_MODELS` → rơi về **Local Fallback** (Regex/Heuristic) và gắn header `X-AI-Source: fallback`. Trong chính lần chạy `eval:nlu` gần nhất, Gemini trả về 404/503 và hệ thống đã chuyển fallback mượt mà, không sập.
 
-**13. Bộ phân tích câu lệnh tiếng Việt dự phòng (Regex) đạt kết quả thực nghiệm thế nào?**
-- *Trả lời*: Trên 100 câu lệnh tiếng Việt đa dạng (`docs/evaluation/nlu-eval.md`), bộ Regex đạt `intent` **94.0%**, `time` **94.7%**, `priority` **90.7%**, `date` **83.0%**, `Exact Match` **45.0%** với tốc độ trung bình **0.137 ms/câu**.
+**13. Bộ phân tích câu lệnh tiếng Việt (Gemini và Regex dự phòng) đạt kết quả thực nghiệm thế nào?**
+- *Trả lời*: Theo `docs/evaluation/nlu-eval.md`, trên **bộ Development (100 câu)**, Fallback Regex đạt **90.0%** Exact Match Strict (**98.0%** Soft) và Gemini (`parseVoiceIntent`, live 99/100) đạt **84.0%** Strict (**96.0%** Soft), đều đạt `assignee` **100.0%**. Tuy nhiên, trên **bộ Held-out độc lập (60 câu)** không dùng để tinh chỉnh luật, Fallback Regex giảm xuống **63.3%** Strict (**86.7%** Soft, tốc độ ~0.20 ms/câu), trong khi Gemini (live 59/60) giữ ổn định ở **80.0%** Strict (**93.3%** Soft, `assignee` **100.0%**, độ trễ ~1.7 s/câu).
 
-**14. Tại sao Exact Match của bộ Regex chỉ đạt 45%?**
-- *Trả lời*: Có 3 nguyên nhân trung thực: (1) `VoiceParsedResult` hiện chưa hỗ trợ trích xuất trường `assignee` nên 10 câu có tên người thực hiện bị tính sai; (2) câu văn nói nhiều từ đệm khiến phần làm sạch `title` còn dính từ thừa; (3) câu viết tắt/không dấu tiếng Việt (`cv`, `bc`, `thu sau tuan sau`) vượt quá khả năng của Regex đơn giản — đây cũng là lý do cần Gemini làm bộ phân tích chính.
+**14. Tại sao có sự chênh lệch giữa bộ Development và Held-out, và giữa Strict với Soft?**
+- *Trả lời*: Có 2 nguyên nhân trung thực: (1) Bộ Regex được tinh chỉnh dựa trên bộ Development nên có mức độ "học thuộc" mẫu câu (chênh 26.7% Strict khi sang Held-out), còn Gemini tổng quát hóa tốt hơn trên câu mới; (2) Chỉ số Strict yêu cầu tiêu đề khớp chuỗi tuyệt đối nên dễ đánh trượt khi Gemini rút gọn hoặc diễn đạt tương đương, trong khi chỉ số Soft (bỏ dấu, F1 token ≥ 0.7 hoặc chứa nhau) phản ánh đúng hơn ý nghĩa câu lệnh. Hạn chế là cỡ mẫu còn nhỏ (100 và 60 câu) nên sai số thống kê vẫn lớn.
 
 **15. Làm sao chống lạm dụng API AI tốn chi phí/quota?**
 - *Trả lời*: Áp dụng `aiRateLimiter` theo user trên toàn bộ `/api/ai/*`, kết hợp In-Memory Cache (TTL 5 phút) để tránh gọi trùng lặp cùng một ngữ cảnh.
