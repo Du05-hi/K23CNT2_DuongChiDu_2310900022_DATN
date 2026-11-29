@@ -1,0 +1,63 @@
+name: TaskFlow AI CI
+
+on:
+  push:
+    branches: [main, cuoi-2]
+  pull_request:
+    branches: [main]
+
+jobs:
+  server-ci:
+    name: Server TypeCheck, Test & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install server dependencies
+        run: npm ci
+
+      - name: Generate Prisma Client
+        run: npx prisma generate
+
+      - name: TypeScript Check
+        run: npx tsc --noEmit
+
+      - name: Run Unit & Integration Tests
+        run: npm test
+        env:
+          NODE_ENV: test
+          JWT_ACCESS_SECRET: ci_test_access_secret_at_least_32_characters_long
+          JWT_REFRESH_SECRET: ci_test_refresh_secret_at_least_32_characters_long
+
+      - name: Build Server
+        run: npm run build
+
+  client-ci:
+    name: Client TypeCheck & Vite Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: client/package-lock.json
+
+      - name: Install client dependencies
+        run: npm ci
+
+      - name: TypeScript Check & Vite Build
+        run: npm run build
