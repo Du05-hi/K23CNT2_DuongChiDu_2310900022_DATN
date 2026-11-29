@@ -29,7 +29,7 @@ import {
   FileText,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { apiClient } from '@/services/apiClient';
+import { apiClient, unwrap } from '@/services/apiClient';
 import { useAuth } from '@/hooks/useAuth';
 import { useSocket } from '@/hooks/useSocket';
 import CountdownBadge from '@/components/ui/CountdownBadge';
@@ -274,7 +274,7 @@ export const CalendarPage: React.FC = () => {
       try {
         const res = await apiClient.get<any>('/calendar/reminders');
         if (!isMounted) return;
-        const dueSoon = res.data?.data?.dueSoonTasks || [];
+        const dueSoon = unwrap<{ dueSoonTasks?: any[] }>(res)?.dueSoonTasks || [];
         if (dueSoon.length > 0) {
           const first = dueSoon[0];
           const dueTime = new Date(first.dueDate).toLocaleTimeString('vi-VN', {

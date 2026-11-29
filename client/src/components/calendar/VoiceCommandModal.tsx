@@ -19,7 +19,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { apiClient } from '@/services/apiClient';
+import { apiClient, unwrap } from '@/services/apiClient';
 
 export interface ParsedVoiceCommand {
   rawText: string;
@@ -706,9 +706,8 @@ export const VoiceCommandModal: React.FC<VoiceCommandModalProps> = ({
     if (cmd.actionType === 'CREATE_TASK' && (cmd.confidence ?? 1) < 0.9) {
       try {
         const res = await apiClient.post('/calendar/voice-parse', { text: cmd.rawText });
-        if (res.data?.success && res.data?.data) {
-          const aiData = res.data.data;
-          if (aiData.intent === 'CREATE_TASK' && aiData.data?.title) {
+        const aiData = unwrap<any>(res);
+        if (aiData && aiData.intent === 'CREATE_TASK' && aiData.data?.title) {
             finalCmd = {
               rawText: cmd.rawText,
               actionType: 'CREATE_TASK',
@@ -724,7 +723,6 @@ export const VoiceCommandModal: React.FC<VoiceCommandModalProps> = ({
               },
             };
           }
-        }
       } catch (err) {
         // Fallback dùng local command
       }

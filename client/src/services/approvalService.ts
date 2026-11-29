@@ -1,4 +1,4 @@
-import apiClient from './apiClient';
+import apiClient, { unwrap } from './apiClient';
 
 export type ApprovalType = 'LEAVE' | 'OT' | 'EXTEND_DEADLINE' | 'RESOURCE';
 export type ApprovalPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
@@ -113,8 +113,9 @@ export const approvalService = {
       list = raw.data;
     } else if (Array.isArray(raw?.approvals)) {
       list = raw.approvals;
-    } else if (raw?.data && Array.isArray(raw.data.data)) {
-      list = raw.data.data;
+    } else {
+      const unwrapped = unwrap<any>(res);
+      if (Array.isArray(unwrapped)) list = unwrapped;
     }
 
     const pending = list.filter((item) => item.status === 'PENDING').length;
@@ -142,25 +143,25 @@ export const approvalService = {
   // Lấy danh sách task cá nhân phục vụ chọn khi xin gia hạn deadline
   async getMyTasks(): Promise<TaskOption[]> {
     const res = await apiClient.get('/approvals/my-tasks');
-    return res.data.data || [];
+    return unwrap<TaskOption[]>(res) || [];
   },
 
   // Tạo đề xuất mới
   async createApproval(data: CreateApprovalDTO): Promise<ApprovalRequest> {
     const res = await apiClient.post('/approvals', data);
-    return res.data.data;
+    return unwrap<ApprovalRequest>(res);
   },
 
   // Phê duyệt hoặc từ chối đề xuất (chỉ ADMIN / MANAGER)
   async reviewApproval(id: string, data: ReviewApprovalDTO): Promise<ApprovalRequest> {
     const res = await apiClient.patch(`/approvals/${id}/review`, data);
-    return res.data.data;
+    return unwrap<ApprovalRequest>(res);
   },
 
   // Người gửi tự hủy đề xuất khi đơn vẫn ở trạng thái PENDING
   async cancelApproval(id: string): Promise<ApprovalRequest> {
     const res = await apiClient.patch(`/approvals/${id}/cancel`);
-    return res.data.data;
+    return unwrap<ApprovalRequest>(res);
   },
 
   // Phê duyệt hoặc từ chối hàng loạt bằng Prisma Transaction (ADMIN / MANAGER)
@@ -172,7 +173,7 @@ export const approvalService = {
   // Thẩm định tác động và rủi ro đề xuất bằng AI
   async analyzeApprovalWithAI(id: string): Promise<AiAnalysisResult> {
     const res = await apiClient.post(`/approvals/${id}/ai-analyze`);
-    return res.data.data;
+    return unwrap<AiAnalysisResult>(res);
   },
 
   // Hủy/xóa đề xuất vĩnh viễn (ADMIN hoặc chủ đơn khi PENDING)

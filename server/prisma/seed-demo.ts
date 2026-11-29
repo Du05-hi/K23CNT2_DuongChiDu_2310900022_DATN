@@ -324,9 +324,13 @@ async function main() {
   const priorities: TaskPriority[] = [TaskPriority.LOW, TaskPriority.MEDIUM, TaskPriority.HIGH, TaskPriority.URGENT];
   const categories: TaskCategory[] = [TaskCategory.CORE_PROJECT, TaskCategory.RD, TaskCategory.OPERATIONS];
 
+  const projectMemberPool = [admins[0], ...managers, ...employees.slice(0, 12)];
+
   for (let pIdx = 0; pIdx < projects.length; pIdx++) {
     const proj = projects[pIdx];
     const msIds = milestonesByProject.get(proj.id)!;
+    const taskAssigneePool = pIdx === 0 ? projectMemberPool : users;
+    const childEmployeePool = pIdx === 0 ? employees.slice(0, 12) : employees;
 
     // 2 task cha mỗi dự án, mỗi task cha có 3 task con
     for (let parentIdx = 0; parentIdx < 2; parentIdx++) {
@@ -351,7 +355,7 @@ async function main() {
         const sDate = addDays(now, -25 + Math.floor(rand() * 20));
         const dDate = addDays(sDate, 4 + Math.floor(rand() * 8));
         const compAt = st === TaskStatus.DONE ? addDays(dDate, rand() > 0.2 ? -1 : 2) : null;
-        const assignee = pick(employees);
+        const assignee = pick(childEmployeePool);
 
         const child = await prisma.task.create({
           data: {
@@ -403,7 +407,7 @@ async function main() {
       const sDate = isOverdueDemo ? addDays(now, -20) : addDays(now, -35 + Math.floor(rand() * 30));
       const dDate = isOverdueDemo ? addDays(now, -5 - tIdx) : addDays(sDate, 5 + Math.floor(rand() * 10));
       const compAt = st === TaskStatus.DONE ? addDays(dDate, rand() > 0.25 ? -1 : 1) : null;
-      const assignee = isOverloadTask ? overloadedEmployee : pick(users);
+      const assignee = isOverloadTask ? overloadedEmployee : pick(taskAssigneePool);
 
       const task = await prisma.task.create({
         data: {
@@ -442,22 +446,31 @@ async function main() {
     }
   }
 
-  // 6. Tạo WorkLog trong 3 tháng gần nhất
-  const workLogTasks = createdTasks.slice(0, 120);
-  for (let i = 0; i < workLogTasks.length; i++) {
-    const wt = workLogTasks[i];
-    if (!wt.assigneeId) continue;
-    const monthsAgo = i % 3; // 0, 1, 2 tháng trước
-    const logDate = addDays(now, -(monthsAgo * 30 + Math.floor(rand() * 20)));
-    await prisma.workLog.create({
-      data: {
-        taskId: wt.id,
-        userId: wt.assigneeId,
-        hours: 4 + Math.floor(rand() * 8),
-        description: `Ghi nhận giờ công thực tế cho ${wt.title}`,
-        loggedDate: logDate,
-      },
-    });
+  // 6. Tạo WorkLog nhất quán với actualHours của từng task (tổng WorkLog theo task === actualHours)
+  let totalWorkLogsCreated = 0;
+  for (let i = 0; i < createdTasks.length; i++) {
+    const wt = createdTasks[i];
+    if (!wt.assigneeId || wt.actualHours <= 0) continue;
+
+    let remaining = Math.round(wt.actualHours * 10) / 10;
+    let chunkIdx = 0;
+    while (remaining > 0) {
+      const chunk = remaining > 8 ? 8 : Math.round(remaining * 10) / 10;
+      remaining = Math.round((remaining - chunk) * 10) / 10;
+      const baseDate = wt.completedAt || wt.dueDate || now;
+      const logDate = addDays(baseDate, -(chunkIdx + (i % 3)));
+      await prisma.workLog.create({
+        data: {
+          taskId: wt.id,
+          userId: wt.assigneeId,
+          hours: chunk,
+          description: `Ghi nhận giờ công thực tế (${chunk}h) cho ${wt.title}`,
+          loggedDate: logDate,
+        },
+      });
+      totalWorkLogsCreated += 1;
+      chunkIdx += 1;
+    }
   }
 
   // 7. Đơn phê duyệt đủ 4 loại và 3 trạng thái
@@ -629,7 +642,7 @@ async function main() {
   }
 
   console.log(
-    `[SEED-DEMO] Hoàn tất! Đã tạo/cập nhật: 3 phòng ban, ${users.length} nhân sự, ${projects.length} dự án, ${createdTasks.length} công việc, 120 worklog, 12 đơn phê duyệt, 3 kỳ KPI & Lương.`
+    `[SEED-DEMO] Hoàn tất! Đã tạo/cập nhật: 3 phòng ban, ${users.length} nhân sự, ${projects.length} dự án, ${createdTasks.length} công việc, ${totalWorkLogsCreated} worklog, 12 đơn phê duyệt, 3 kỳ KPI & Lương.`
   );
 }
 

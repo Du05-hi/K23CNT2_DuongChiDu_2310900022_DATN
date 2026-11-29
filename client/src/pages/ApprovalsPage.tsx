@@ -137,10 +137,8 @@ export const ApprovalsPage: React.FC = () => {
 
         const list: ApprovalRequest[] = Array.isArray(res)
           ? res
-          : Array.isArray((res as any)?.data?.data)
-          ? (res as any).data.data
-          : Array.isArray((res as any)?.data)
-          ? (res as any).data
+          : Array.isArray(res?.data)
+          ? res.data
           : Array.isArray((res as any)?.approvals)
           ? (res as any).approvals
           : [];
