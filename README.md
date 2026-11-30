@@ -99,6 +99,9 @@ cp .env.example .env
 
 # 2. Build và khởi chạy MySQL + Server + Client (Nginx)
 docker compose up -d --build
+
+# 3. (Tùy chọn) Nạp tài khoản và dữ liệu demo vào DB Docker
+docker compose --profile seed run --rm seed
 ```
 - Giao diện Web (Nginx): `http://localhost:5173`
 - API & Swagger Docs: `http://localhost:5000/api/docs`
@@ -122,7 +125,7 @@ Mật khẩu được cấu hình qua biến `SEED_DEMO_PASSWORD` trong `server/
 Từ thư mục gốc hoặc `server/`:
 
 ```bash
-# Chạy Unit & Integration Tests (Vitest — 8 suites, 45 tests)
+# Chạy Unit & Integration Tests (Vitest — 8 suites, 48 tests)
 npm test
 
 # Chạy Smoke Test E2E trên DB tạm (tự tạo & tự xóa DB tạm)
@@ -133,9 +136,11 @@ npm run eval:all
 ```
 
 ### Tóm tắt kết quả thực nghiệm (xem chi tiết tại [docs/evaluation/README.md](docs/evaluation/README.md))
-- **NLU tiếng Việt (100 câu mẫu, bộ Fallback Regex)**: `intent` 94.0%, `time` 94.7%, `priority` 90.7%, `date` 83.0%, Exact Match 45.0%, độ trễ TB **0.137 ms/câu**.
+- **NLU tiếng Việt**:
+  - Bộ Development (100 câu): Fallback Regex đạt `intent` 100.0%, Exact Match **90.0% (Strict)** / **98.0% (Soft)** (`0.917 ms/câu`); Gemini đạt `intent` 99.0%, Exact Match **83.0% (Strict)** / **97.0% (Soft)**.
+  - Bộ Held-out (60 câu): Fallback Regex đạt **63.3% (Strict)** / **86.7% (Soft)** (`0.247 ms/câu`); Gemini đạt **80.0% (Strict)** / **93.3% (Soft)**.
 - **Delay Risk Score (300 task mô phỏng có kiểm soát)**: Accuracy **84.00%**, Precision **100.00%**, Recall **68.00%**, F1-Score **80.95%**.
-- **Hiệu năng API (DB demo tạm)**: 7 nhóm API trọng yếu đạt 100% HTTP 200 với p50 từ **10.69–36.28 ms** và p95 từ **11.75–39.84 ms**.
+- **Hiệu năng API (DB demo tạm)**: 7 nhóm API trọng yếu đạt 100% HTTP 200 với p50 từ **10.59–35.80 ms** và p95 từ **11.40–42.17 ms**.
 
 ---
 
