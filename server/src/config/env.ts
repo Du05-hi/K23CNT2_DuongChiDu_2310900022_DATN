@@ -48,6 +48,14 @@ if (!parsed.success) {
 
 export const env = parsed.data;
 
+if (env.NODE_ENV === 'production') {
+  const isPlaceholder = (s: string) => s.includes('replace_with') || s.includes('your_');
+  if (isPlaceholder(env.JWT_ACCESS_SECRET) || isPlaceholder(env.JWT_REFRESH_SECRET)) {
+    console.error('❌ Lỗi bảo mật: JWT_ACCESS_SECRET / JWT_REFRESH_SECRET vẫn đang dùng giá trị mẫu trong môi trường production!');
+    process.exit(1);
+  }
+}
+
 // Cảnh báo các biến tùy chọn có fallback
 if (!env.GEMINI_API_KEY || env.GEMINI_API_KEY.includes('your_gemini_api_key')) {
   console.warn('⚠️  [Cảnh báo] GEMINI_API_KEY chưa được cấu hình. Hệ thống AI sẽ dùng bộ quy tắc nội bộ (Smart Fallback).');
