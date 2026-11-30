@@ -2035,6 +2035,17 @@ export const confirmEnterprisePayroll = async (req: AuthenticatedRequest, res: R
 
     const { normalizedPeriod } = parsePeriodRange(period);
 
+    const existingPeriod = await prisma.payrollPeriod.findUnique({
+      where: { period: normalizedPeriod },
+    });
+    if (existingPeriod && (existingPeriod.status === 'LOCKED' || existingPeriod.isLocked)) {
+      res.status(400).json({
+        success: false,
+        message: `Kỳ lương ${normalizedPeriod} đã được khóa, không thể chỉnh sửa hoặc xác nhận lại.`,
+      });
+      return;
+    }
+
     const user = await prisma.user.findUnique({
       where: { id: userId },
       include: { department: true },

@@ -10,7 +10,8 @@ const optionalDateString = z
       return !Number.isNaN(d.getTime());
     },
     { message: 'Định dạng ngày giờ không hợp lệ.' }
-  );
+  )
+  .optional();
 
 export const loginSchema = z.object({
   email: z

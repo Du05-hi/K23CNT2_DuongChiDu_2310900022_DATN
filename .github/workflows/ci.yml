@@ -2,7 +2,6 @@ name: TaskFlow AI CI
 
 on:
   push:
-    branches: [main, cuoi-2]
   pull_request:
     branches: [main]
 
@@ -35,6 +34,8 @@ jobs:
         run: npm test
         env:
           NODE_ENV: test
+          DATABASE_URL: mysql://ci_user:ci_pass@127.0.0.1:3306/taskflow_ci_test
+          CLIENT_URL: http://localhost:5173
           JWT_ACCESS_SECRET: ci_test_access_secret_at_least_32_characters_long
           JWT_REFRESH_SECRET: ci_test_refresh_secret_at_least_32_characters_long
 
