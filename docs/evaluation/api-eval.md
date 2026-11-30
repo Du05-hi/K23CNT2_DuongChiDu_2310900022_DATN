@@ -6,13 +6,13 @@
 
 | API | Endpoint | HTTP 2xx | Min (ms) | p50 (ms) | Avg (ms) | p95 (ms) | Max (ms) |
 |---|---|---:|---:|---:|---:|---:|---:|
-| Kanban (Tasks theo dự án) | `GET /api/tasks/project/aa6bb07e-e202-426d-aff3-db718ca72c8d` | 25/25 | 25.78 | **29.14** | 29.61 | **33.30** | 35.25 |
-| Gantt & CPM | `GET /api/projects/aa6bb07e-e202-426d-aff3-db718ca72c8d/gantt` | 25/25 | 12.06 | **13.83** | 14.24 | **17.68** | 18.38 |
-| Điểm rủi ro dự án (Risks) | `GET /api/projects/aa6bb07e-e202-426d-aff3-db718ca72c8d/risks` | 25/25 | 18.41 | **20.35** | 20.72 | **22.96** | 24.57 |
-| Earned Value Management (EVM) | `GET /api/reports/projects/aa6bb07e-e202-426d-aff3-db718ca72c8d/evm` | 25/25 | 10.22 | **11.51** | 11.53 | **12.58** | 12.70 |
-| Biểu đồ Burndown | `GET /api/reports/projects/aa6bb07e-e202-426d-aff3-db718ca72c8d/burndown` | 25/25 | 9.58 | **10.73** | 10.85 | **11.87** | 12.62 |
-| Danh sách KPI | `GET /api/kpi?month=11&year=2026` | 25/25 | 9.57 | **10.69** | 10.77 | **11.75** | 12.23 |
-| Bảng lương 3P (Payroll) | `GET /api/payroll?month=11&year=2026` | 25/25 | 31.97 | **36.28** | 36.07 | **39.84** | 40.03 |
+| Kanban (Tasks theo dự án) | `GET /api/tasks/project/db70b68f-5d74-4464-ae05-83a2f4f72e71` | 25/25 | 27.17 | **30.62** | 31.59 | **37.89** | 42.94 |
+| Gantt & CPM | `GET /api/projects/db70b68f-5d74-4464-ae05-83a2f4f72e71/gantt` | 25/25 | 13.22 | **15.43** | 15.62 | **18.64** | 19.74 |
+| Điểm rủi ro dự án (Risks) | `GET /api/projects/db70b68f-5d74-4464-ae05-83a2f4f72e71/risks` | 25/25 | 18.65 | **20.67** | 20.84 | **23.49** | 23.96 |
+| Earned Value Management (EVM) | `GET /api/reports/projects/db70b68f-5d74-4464-ae05-83a2f4f72e71/evm` | 25/25 | 10.34 | **11.53** | 11.59 | **13.58** | 14.08 |
+| Biểu đồ Burndown | `GET /api/reports/projects/db70b68f-5d74-4464-ae05-83a2f4f72e71/burndown` | 25/25 | 9.54 | **11.64** | 12.60 | **17.05** | 17.37 |
+| Danh sách KPI | `GET /api/kpi?month=11&year=2026` | 25/25 | 9.31 | **10.59** | 10.57 | **11.40** | 11.84 |
+| Bảng lương 3P (Payroll) | `GET /api/payroll?month=11&year=2026` | 25/25 | 31.35 | **35.80** | 35.82 | **42.17** | 43.50 |
 
 ## Nhận xét & Hạn chế
 

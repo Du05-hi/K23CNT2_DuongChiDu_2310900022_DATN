@@ -1,6 +1,6 @@
 # Báo cáo Smoke Test Toàn Hệ Thống
 
-- Thời gian chạy: 2026-11-29T11:15:54.031Z
+- Thời gian chạy: 2026-11-30T12:18:15.753Z
 - DB tạm sử dụng: `taskflow_smoke_temp` (đã xóa sau khi chạy xong)
 - Kết quả tổng hợp: **18/18 đạt** (0 lỗi)
 

@@ -2,34 +2,34 @@
 
 - **Bộ Development (`nluDataset.json`)**: 100 câu lệnh tiếng Việt.
 - **Bộ Held-out (`nluHeldout.json`)**: 60 câu lệnh tiếng Việt độc lập mới (không dùng để tinh chỉnh bộ fallback).
-- **Mốc thời gian tham chiếu**: `2026-10-23` (khớp với hằng số tham chiếu trong `fallbackParseVoiceCommand` và prompt `parseVoiceIntent`).
+- **Mốc thời gian tham chiếu**: `2026-10-23` (truyền cố định vào `fallbackParseVoiceCommand` và `parseVoiceIntent` để đảm bảo tính tái lập).
 - **Cách tính khớp tiêu đề**: `Exact` (khớp chuỗi sau chuẩn hóa chữ thường + bỏ dấu câu) và `Soft` (bỏ dấu tiếng Việt, bỏ dấu câu, khớp nếu một chuỗi chứa chuỗi kia hoặc F1 token ≥ 0.7).
 
 ## Bảng tổng hợp so sánh: Development vs Held-out | Strict vs Soft | Fallback vs Gemini
 
 | Bộ dữ liệu | Mô hình | Intent | Title (Exact) | Title (Soft) | Assignee | Date | Time | Priority | Exact Match (Strict) | Exact Match (Soft) | Độ trễ TB |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| development (100) | Fallback Regex | 100.0% (100/100) | 88.6% (78/88) | 97.7% (86/88) | 100.0% (10/10) | 100.0% (88/88) | 100.0% (75/75) | 100.0% (75/75) | **90.0% (90/100)** | **98.0% (98/100)** | 0.543 ms |
-| development (100) | Gemini (`parseVoiceIntent`) | 99.0% (99/100) | 83.0% (73/88) | 96.6% (85/88) | 100.0% (10/10) | 100.0% (88/88) | 100.0% (75/75) | 100.0% (75/75) | **84.0% (84/100)** | **96.0% (96/100)** | 1717.555 ms |
-| held-out (60) | Fallback Regex | 93.3% (56/60) | 63.6% (35/55) | 94.5% (52/55) | 88.9% (8/9) | 100.0% (55/55) | 98.0% (48/49) | 95.9% (47/49) | **63.3% (38/60)** | **86.7% (52/60)** | 0.197 ms |
-| held-out (60) | Gemini (`parseVoiceIntent`) | 98.3% (59/60) | 81.8% (45/55) | 98.2% (54/55) | 100.0% (9/9) | 98.2% (54/55) | 100.0% (49/49) | 98.0% (48/49) | **80.0% (48/60)** | **93.3% (56/60)** | 1705.281 ms |
+| development (100) | Fallback Regex | 100.0% (100/100) | 88.6% (78/88) | 97.7% (86/88) | 100.0% (10/10) | 100.0% (88/88) | 100.0% (75/75) | 100.0% (75/75) | **90.0% (90/100)** | **98.0% (98/100)** | 0.917 ms |
+| development (100) | Gemini (`parseVoiceIntent`) | 99.0% (99/100) | 81.8% (72/88) | 97.7% (86/88) | 100.0% (10/10) | 100.0% (88/88) | 100.0% (75/75) | 100.0% (75/75) | **83.0% (83/100)** | **97.0% (97/100)** | 2113.847 ms |
+| held-out (60) | Fallback Regex | 93.3% (56/60) | 63.6% (35/55) | 94.5% (52/55) | 88.9% (8/9) | 100.0% (55/55) | 98.0% (48/49) | 95.9% (47/49) | **63.3% (38/60)** | **86.7% (52/60)** | 0.247 ms |
+| held-out (60) | Gemini (`parseVoiceIntent`) | 100.0% (60/60) | 80.0% (44/55) | 96.4% (53/55) | 100.0% (9/9) | 98.2% (54/55) | 100.0% (49/49) | 98.0% (48/49) | **80.0% (48/60)** | **93.3% (56/60)** | 3071.320 ms |
 
 ## Bộ Development (nluDataset.json)
 
 | Chỉ số | `fallbackParseVoiceCommand` (Regex) | `parseVoiceIntent` (Gemini) |
 |---|---:|---:|
 | Độ chính xác Ý định (`intent`) | 100.0% (100/100) | 99.0% (99/100) |
-| Độ chính xác Tiêu đề — Exact (`title`) | 88.6% (78/88) | 83.0% (73/88) |
-| Độ chính xác Tiêu đề — Soft (F1 >= 0.7 / chứa nhau) | 97.7% (86/88) | 96.6% (85/88) |
+| Độ chính xác Tiêu đề — Exact (`title`) | 88.6% (78/88) | 81.8% (72/88) |
+| Độ chính xác Tiêu đề — Soft (F1 >= 0.7 / chứa nhau) | 97.7% (86/88) | 97.7% (86/88) |
 | Độ chính xác Người thực hiện (`assignee`) | 100.0% (10/10) | 100.0% (10/10) |
 | Độ chính xác Ngày (`date`) | 100.0% (88/88) | 100.0% (88/88) |
 | Độ chính xác Giờ (`time`) | 100.0% (75/75) | 100.0% (75/75) |
 | Độ chính xác Độ ưu tiên (`priority`) | 100.0% (75/75) | 100.0% (75/75) |
-| **Khớp toàn phần — Strict** | **90.0% (90/100)** | **84.0% (84/100)** |
-| **Khớp toàn phần — Soft** | **98.0% (98/100)** | **96.0% (96/100)** |
-| Thời gian xử lý trung bình | 0.543 ms/câu | 1717.555 ms/câu |
+| **Khớp toàn phần — Strict** | **90.0% (90/100)** | **83.0% (83/100)** |
+| **Khớp toàn phần — Soft** | **98.0% (98/100)** | **97.0% (97/100)** |
+| Thời gian xử lý trung bình | 0.917 ms/câu | 2113.847 ms/câu |
 
-> **Ghi chú Gemini (development)**: Đã chạy toàn bộ 100 câu qua parseVoiceIntent (Gemini live: 99, fallback: 1 [ID: 56]).
+> **Ghi chú Gemini (development)**: Đã chạy toàn bộ 100 câu qua parseVoiceIntent (Gemini live: 100, fallback: 0).
 
 ### Phân tích theo nhóm — Development (nluDataset.json) (Fallback Regex)
 
@@ -65,18 +65,18 @@
 
 | Chỉ số | `fallbackParseVoiceCommand` (Regex) | `parseVoiceIntent` (Gemini) |
 |---|---:|---:|
-| Độ chính xác Ý định (`intent`) | 93.3% (56/60) | 98.3% (59/60) |
-| Độ chính xác Tiêu đề — Exact (`title`) | 63.6% (35/55) | 81.8% (45/55) |
-| Độ chính xác Tiêu đề — Soft (F1 >= 0.7 / chứa nhau) | 94.5% (52/55) | 98.2% (54/55) |
+| Độ chính xác Ý định (`intent`) | 93.3% (56/60) | 100.0% (60/60) |
+| Độ chính xác Tiêu đề — Exact (`title`) | 63.6% (35/55) | 80.0% (44/55) |
+| Độ chính xác Tiêu đề — Soft (F1 >= 0.7 / chứa nhau) | 94.5% (52/55) | 96.4% (53/55) |
 | Độ chính xác Người thực hiện (`assignee`) | 88.9% (8/9) | 100.0% (9/9) |
 | Độ chính xác Ngày (`date`) | 100.0% (55/55) | 98.2% (54/55) |
 | Độ chính xác Giờ (`time`) | 98.0% (48/49) | 100.0% (49/49) |
 | Độ chính xác Độ ưu tiên (`priority`) | 95.9% (47/49) | 98.0% (48/49) |
 | **Khớp toàn phần — Strict** | **63.3% (38/60)** | **80.0% (48/60)** |
 | **Khớp toàn phần — Soft** | **86.7% (52/60)** | **93.3% (56/60)** |
-| Thời gian xử lý trung bình | 0.197 ms/câu | 1705.281 ms/câu |
+| Thời gian xử lý trung bình | 0.247 ms/câu | 3071.320 ms/câu |
 
-> **Ghi chú Gemini (held-out)**: Đã chạy toàn bộ 60 câu qua parseVoiceIntent (Gemini live: 59, fallback: 1 [ID: 32]).
+> **Ghi chú Gemini (held-out)**: Đã chạy toàn bộ 60 câu qua parseVoiceIntent (Gemini live: 60, fallback: 0).
 
 ### Phân tích theo nhóm — Held-out (nluHeldout.json) (Fallback Regex)
 
