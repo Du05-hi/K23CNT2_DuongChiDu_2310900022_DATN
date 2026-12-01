@@ -13,7 +13,7 @@ Hệ thống áp dụng phân quyền 2 lớp:
 
 - **Access Token**: JWT thời hạn ngắn (`15m`), ký bằng `JWT_ACCESS_SECRET`.
 - **Refresh Token Rotation**:
-  - Lưu hash/token trong bảng `RefreshToken` (`expiresAt`, `revokedAt`, `replacedByToken`).
+  - Lưu hash/token trong bảng `RefreshToken` (`expiresAt`, `revokedAt`).
   - Mỗi lần gọi `POST /api/auth/refresh-token`, token cũ bị thu hồi (`revokedAt = now`) và cấp cặp token mới; nếu phát hiện dùng lại token đã thu hồi, hệ thống từ chối `401`.
   - Khi `logout` hoặc `changePassword`, toàn bộ `RefreshToken` đang hoạt động của user bị thu hồi.
 - **Mật khẩu & OTP**: Băm mật khẩu bằng `bcryptjs`; xác thực email/quên mật khẩu dùng `OneTimeCode` có thời hạn và giới hạn thử lại.

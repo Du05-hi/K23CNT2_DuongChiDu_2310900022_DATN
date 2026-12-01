@@ -6,18 +6,23 @@
 
 ## 1. Ảnh minh họa giao diện (Screenshots)
 
-> Thư mục gợi ý lưu ảnh chụp màn hình: `docs/screenshots/`
+> Bộ ảnh chụp màn hình thực tế được lưu tại: `docs/screenshots/kiem-tra/`
 
-| STT | File ảnh gợi ý | Nội dung màn hình cần chụp |
+| STT | File ảnh | Nội dung màn hình |
 |---:|---|---|
-| 1 | `docs/screenshots/01-dashboard-overview.png` | Dashboard tổng quan (chỉ số dự án, biểu đồ tiến độ, cảnh báo deadline) |
-| 2 | `docs/screenshots/02-kanban-task-detail.png` | Bảng Kanban kéo thả & chi tiết công việc (Checklist DoD, WorkLog, Dependencies) |
-| 3 | `docs/screenshots/03-gantt-cpm-risk.png` | Biểu đồ Gantt, đường găng CPM và bảng điểm rủi ro trễ hạn (Delay Risk Score) |
-| 4 | `docs/screenshots/04-burndown-evm.png` | Biểu đồ Burndown & chỉ số Earned Value Management (BAC, PV, EV, AC, SPI, CPI) |
-| 5 | `docs/screenshots/05-approvals-ai.png` | Trung tâm phê duyệt (xin gia hạn deadline) & thẩm định tác động bằng AI |
-| 6 | `docs/screenshots/06-kpi-payroll-3p.png` | Bảng tổng hợp KPI, bảng lương 3P doanh nghiệp & công cụ mô phỏng What-if |
-| 7 | `docs/screenshots/07-ai-assistant-voice.png` | Trợ lý AI Chat dữ liệu trực tiếp & nhập liệu bằng giọng nói tiếng Việt |
-| 8 | `docs/screenshots/08-swagger-api-docs.png` | Tài liệu OpenAPI / Swagger UI tại `/api/docs` |
+| 1 | `docs/screenshots/kiem-tra/01-admin-dashboard.png` | Dashboard tổng quan Admin (nhân sự, quỹ lương 3P, tiến độ dự án) |
+| 2 | `docs/screenshots/kiem-tra/02-kpi-payroll.png` | Bảng tổng hợp KPI & bảng lương 3P doanh nghiệp |
+| 3 | `docs/screenshots/kiem-tra/03-kpi-whatif.png` | Công cụ mô phỏng lương 3P What-if (không ghi DB) |
+| 4 | `docs/screenshots/kiem-tra/04-approvals.png` | Trung tâm phê duyệt (nghỉ phép, OT, gia hạn deadline, nguồn lực) & AI |
+| 5 | `docs/screenshots/kiem-tra/05-manager-dashboard.png` | Dashboard quản lý dự án & nhóm công việc |
+| 6 | `docs/screenshots/kiem-tra/06-projects.png` | Danh sách dự án & tổng quan tiến độ |
+| 7 | `docs/screenshots/kiem-tra/07-kanban.png` | Bảng Kanban kéo thả & badge Delay Risk Score |
+| 8 | `docs/screenshots/kiem-tra/08-gantt.png` | Biểu đồ Gantt & đường găng CPM |
+| 9 | `docs/screenshots/kiem-tra/09-burndown-evm.png` | Biểu đồ Burndown & chỉ số Earned Value Management (BAC, PV, EV, AC, SPI, CPI) |
+| 10 | `docs/screenshots/kiem-tra/10-calendar.png` | Lịch làm việc & hạn chót công việc |
+| 11 | `docs/screenshots/kiem-tra/11-ai-assistant.png` | Trợ lý AI Chat dữ liệu trực tiếp & nhập liệu giọng nói tiếng Việt |
+| 12 | `docs/screenshots/kiem-tra/12-employee-my-work.png` | Không gian làm việc cá nhân (Employee My Work) |
+| 13 | `docs/screenshots/kiem-tra/13-profile.png` | Hồ sơ cá nhân & cài đặt tài khoản |
 
 ---
 
@@ -45,7 +50,7 @@
    - **Burndown & EVM**: Tính `BAC`, `PV`, `EV`, `AC`, `SPI`, `CPI`, `EAC`, `VAC` và dự báo ngày hoàn thành.
    - **Cron nhắc deadline**: Quét định kỳ công việc sắp đến hạn / quá hạn và bắn thông báo realtime + `ReminderLog`.
 4. **Quy trình Phê duyệt (Approvals)**:
-   - Xin gia hạn deadline, nghỉ phép, chi phí, nguồn lực; duyệt đơn lẻ hoặc hàng loạt; tích hợp AI phân tích tác động trước khi duyệt.
+   - Xin gia hạn deadline (`EXTEND_DEADLINE`), nghỉ phép (`LEAVE`), làm thêm giờ (`OT`), nguồn lực (`RESOURCE`); duyệt đơn lẻ hoặc hàng loạt; tích hợp AI phân tích tác động trước khi duyệt.
 5. **KPI & Lương 3P Doanh nghiệp**:
    - Tính điểm KPI tự động (40% hoàn thành + 40% đúng hạn + 20% điểm thưởng - phạt) và xếp hạng `S/A/B/C/D`.
    - Tính lương 3P (`P1` vị trí, `P2` năng lực thâm niên + R&D, `P3` dự án nhân hệ số KPI) và **mô phỏng What-if** không ghi DB.

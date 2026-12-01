@@ -51,7 +51,7 @@ Tài liệu tổng hợp các câu hỏi thường gặp từ hội đồng bả
 - *Trả lời*: Không. `geminiService.ts` có chuỗi phòng thủ 3 lớp: Retry tối đa 3 lần (timeout 20s) → chuyển sang model dự phòng trong `GEMINI_MODELS` → rơi về **Local Fallback** (Regex/Heuristic) và gắn header `X-AI-Source: fallback`. Trong chính lần chạy `eval:nlu` gần nhất, Gemini trả về 404/503 và hệ thống đã chuyển fallback mượt mà, không sập.
 
 **13. Bộ phân tích câu lệnh tiếng Việt (Gemini và Regex dự phòng) đạt kết quả thực nghiệm thế nào?**
-- *Trả lời*: Theo `docs/evaluation/nlu-eval.md`, trên **bộ Development (100 câu)**, Fallback Regex đạt **90.0%** Exact Match Strict (**98.0%** Soft) và Gemini (`parseVoiceIntent`, live 99/100) đạt **84.0%** Strict (**96.0%** Soft), đều đạt `assignee` **100.0%**. Tuy nhiên, trên **bộ Held-out độc lập (60 câu)** không dùng để tinh chỉnh luật, Fallback Regex giảm xuống **63.3%** Strict (**86.7%** Soft, tốc độ ~0.20 ms/câu), trong khi Gemini (live 59/60) giữ ổn định ở **80.0%** Strict (**93.3%** Soft, `assignee` **100.0%**, độ trễ ~1.7 s/câu).
+- *Trả lời*: Theo `docs/evaluation/nlu-eval.md`, trên **bộ Development (100 câu)**, Fallback Regex đạt **90.0%** Exact Match Strict (**98.0%** Soft) và Gemini (`parseVoiceIntent`, live 99/100) đạt **83.0%** Strict (**97.0%** Soft), đều đạt `assignee` **100.0%**. Tuy nhiên, trên **bộ Held-out độc lập (60 câu)** không dùng để tinh chỉnh luật, Fallback Regex giảm xuống **63.3%** Strict (**86.7%** Soft, tốc độ ~0.25 ms/câu), trong khi Gemini (live 59/60) giữ ổn định ở **80.0%** Strict (**93.3%** Soft, `assignee` **100.0%**, độ trễ ~1.7 s/câu).
 
 **14. Tại sao có sự chênh lệch giữa bộ Development và Held-out, và giữa Strict với Soft?**
 - *Trả lời*: Có 2 nguyên nhân trung thực: (1) Bộ Regex được tinh chỉnh dựa trên bộ Development nên có mức độ "học thuộc" mẫu câu (chênh 26.7% Strict khi sang Held-out), còn Gemini tổng quát hóa tốt hơn trên câu mới; (2) Chỉ số Strict yêu cầu tiêu đề khớp chuỗi tuyệt đối nên dễ đánh trượt khi Gemini rút gọn hoặc diễn đạt tương đương, trong khi chỉ số Soft (bỏ dấu, F1 token ≥ 0.7 hoặc chứa nhau) phản ánh đúng hơn ý nghĩa câu lệnh. Hạn chế là cỡ mẫu còn nhỏ (100 và 60 câu) nên sai số thống kê vẫn lớn.
@@ -70,10 +70,10 @@ Tài liệu tổng hợp các câu hỏi thường gặp từ hội đồng bả
 - *Trả lời*: Hệ thống dùng **Refresh Token Rotation** lưu trong bảng `RefreshToken`: mỗi lần làm mới sẽ thu hồi token cũ và cấp token mới. Nếu kẻ tấn công dùng lại token cũ đã bị thu hồi, server từ chối `401`. Khi đổi mật khẩu hoặc đăng xuất, toàn bộ refresh token của user bị thu hồi.
 
 **18. Hiệu năng phản hồi các API chính của hệ thống như thế nào?**
-- *Trả lời*: Đo trên DB demo tạm (`docs/evaluation/api-eval.md`, 25 lượt/API), 7 API trọng yếu (Kanban, Gantt, Risks, EVM, Burndown, KPI, Payroll) đều đạt 100% HTTP 200 với p50 từ **10.69–36.28 ms** và p95 từ **11.75–39.84 ms**. Hạn chế là phép đo thực hiện tuần tự trên localhost, chưa phải load test đồng thời nhiều người dùng.
+- *Trả lời*: Đo trên DB demo tạm (`docs/evaluation/api-eval.md`, 25 lượt/API), 7 API trọng yếu (Kanban, Gantt, Risks, EVM, Burndown, KPI, Payroll) đều đạt 100% HTTP 200 với p50 từ **10.59–35.80 ms** và p95 từ **11.40–42.17 ms**. Hạn chế là phép đo thực hiện tuần tự trên localhost, chưa phải load test đồng thời nhiều người dùng.
 
 **19. Hệ thống đã có kiểm thử tự động chưa?**
-- *Trả lời*: Có. Gồm 8 bộ test Vitest (45 test cases unit & integration cho Scheduling/CPM, EVM, Risk, KPI, Payroll, Gemini Fallback, RBAC), 1 bộ Smoke Test E2E tự tạo/xóa DB tạm (`npm run smoke`), và GitHub Actions CI chạy tự động khi push code.
+- *Trả lời*: Có. Gồm 8 bộ test Vitest (48 test cases unit & integration cho Scheduling/CPM, EVM, Risk, KPI, Payroll, ReportPayroll, Gemini Fallback, RBAC), 1 bộ Smoke Test E2E tự tạo/xóa DB tạm (`npm run smoke`), và GitHub Actions CI chạy tự động khi push code.
 
 **20. Nếu triển khai thực tế lên server, hệ thống cần bổ sung gì?**
 - *Trả lời*: Cần thay toàn bộ secret trong `.env` (JWT, MySQL, SMTP), chạy sau HTTPS/TLS (Nginx/Cloudflare), chuyển lưu trữ file đính kèm từ `/uploads` cục bộ sang Object Storage (S3/MinIO) và bổ sung sao lưu MySQL tự động hàng ngày.

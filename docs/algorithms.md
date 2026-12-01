@@ -66,6 +66,15 @@ Với đồ thị có hướng không chu trình (DAG) từ `TaskDependency` (`B
 - **Thời gian dự trữ (Slack)** và **Đường găng**:
   - `slack(u) = LS(u) - ES(u)`
   - Task nằm trên đường găng khi `slack(u) === 0` (`isCritical = true`).
+- **Quy tắc suy diễn ngày/thời lượng (`computeTaskDurationDays`)**:
+  - Đủ `startDate` và `dueDate`: `durationDays = max(1, ceil((due - start) / 1 ngày))` (`inferred = false`).
+  - Thiếu `startDate`, có `dueDate`: ưu tiên suy từ `createdAt` (`inferred = true`); nếu không có thì suy lùi từ `estimatedHours` (`ceil(estimatedHours / 8)` ngày) hoặc mặc định `1` ngày.
+  - Có `startDate`, thiếu `dueDate`: `durationDays = hasEst ? max(1, ceil(estimatedHours / 8)) : 1` (`inferred = true`).
+  - Thiếu cả `startDate` và `dueDate` nhưng có `estimatedHours > 0`: tính `durationDays = max(1, ceil(estimatedHours / 8))` và quy đổi ngày hiển thị theo `baselineStartDate + ES/EF`.
+  - Thiếu cả ngày và `estimatedHours`: đánh dấu `unscheduled = true`, loại khỏi tính đường găng và ghi cảnh báo vào `warnings`.
+- **Tổng hợp công việc cha–con (Parent Roll-up)**: Task cha (`isParent = true`) không tham gia DAG để tránh tính trùng, mà tổng hợp từ các task con hợp lệ: `ES = min(ES_con)`, `EF = max(EF_con)`, `LS = min(LS_con)`, `LF = max(LF_con)`, `durationDays = max(1, EF - ES)`, `isCritical = (có con critical) && slack === 0`.
+- **Phát hiện chu trình (`hasCycle`, `cycleTaskIds`)**: Dùng thuật toán Kahn (Topological Sort); nếu `topoOrder.length < scheduledLeafIds.size` thì `hasCycle = true`, thu thập các task còn bậc vào `> 0` vào `cycleTaskIds` và phát cảnh báo.
+- **Hiển thị Milestone**: Các task có `milestoneId` liên kết với thực thể `Milestone` để hiển thị mốc kim cương trên timeline Gantt.
 
 ### Ví dụ số
 Task A (3 ngày) → Task B (4 ngày) → Task D (2 ngày); nhánh song song Task A (3 ngày) → Task C (2 ngày) → Task D (2 ngày):
@@ -109,3 +118,17 @@ Dự án tổng ước lượng `500h` (`BAC = 50.000.000 đ`), kế hoạch đ�
 - `CPI = 25 / 28 = 0.89` (vượt chi phí giờ công)
 - `EAC = 50.000.000 / 0.89 = 56.179.775 đ`
 - `VAC = 50.000.000 - 56.179.775 = -6.179.775 đ` (dự kiến thâm hụt ~6,18 triệu đ).
+
+---
+
+## 6. Biểu đồ Burndown & Dự báo Hoàn thành (`evmService.ts`)
+
+Hàm `computeBurndown` tính chuỗi dữ liệu theo từng ngày từ `startDate` đến `max(endDate, latestDoneDate)` trên tập task lá (`!isParent`):
+- **Tổng khối lượng chuẩn (`totalHoursBasis`)**: Tổng `estimatedHours` của các task lá; nếu chưa có `estimatedHours`, hệ thống fallback sang `actualHours` và bật cờ `insufficientData = true`.
+- **Đường lý tưởng (`idealRemaining`)**: Tại ngày thứ `i` (`0 <= i <= totalPlanDays`), `idealRemaining = round2(totalHoursBasis * (1 - i / totalPlanDays))` (bằng `0` nếu vượt quá ngày kế hoạch).
+- **Đường thực tế (`actualRemaining`)**: Với mỗi ngày `dayMs <= todayMs`, `actualRemaining = round2(max(0, totalHoursBasis - sum(hours của các task DONE có completedAt/updatedAt <= dayMs)))`.
+- **Tốc độ đốt giờ 7 ngày (`burnRate7Days`)**: `burnRate7Days = round2(max(0, remaining7DaysAgo - remainingToday) / 7)`.
+- **Dự báo ngày hoàn thành (`predictedEndDate`) & Đường dự báo (`predictedRemaining`)**:
+  - Nếu `remainingToday <= 0`, trả về `actualCompletedDate`.
+  - Nếu `remainingToday > 0` và `burnRate7Days > 0`: `daysNeeded = ceil(remainingToday / burnRate7Days)` (giới hạn tối đa `730` ngày) để tính `predictedEndDate`, và với các ngày tương lai `predictedRemaining = round2(max(0, remainingToday - burnRate7Days * daysAhead))`.
+- **Cảnh báo thiếu dữ liệu (`insufficientData`, `reasons`, `nullReasons`)**: Khi dự án thiếu ngày bắt đầu/kết thúc, thiếu `estimatedHours`, hoặc ở EVM khi `PV = 0` / `AC = 0` khiến `SPI`, `CPI`, `EAC`, `VAC` mang giá trị `null`, hệ thống trả về `insufficientData = true`, danh sách `reasons` (Burndown) và `nullReasons` (EVM) giải thích rõ nguyên nhân thay vì ép về `0`.

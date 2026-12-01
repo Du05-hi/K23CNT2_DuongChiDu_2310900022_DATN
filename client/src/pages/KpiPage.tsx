@@ -458,13 +458,16 @@ export const KpiPage: React.FC = () => {
       if (isEmployee) {
         return e.userId === user?.id;
       }
-      // MANAGER: Xem nhân sự thuộc cùng phòng ban với Quản lý
-      if (isManager && user?.departmentId) {
-        const mgrDeptName = user.department?.name?.toLowerCase();
-        return (
-          (e as any).departmentId === user.departmentId ||
-          (mgrDeptName && dept.includes(mgrDeptName))
-        );
+      // MANAGER: Xem nhân sự thuộc cùng phòng ban với Quản lý (bao gồm cả chính mình)
+      if (isManager) {
+        if (e.userId === user?.id) return true;
+        if (user?.departmentId) {
+          const mgrDeptName = user.department?.name?.toLowerCase();
+          return (
+            (e as any).departmentId === user.departmentId ||
+            (mgrDeptName && dept.includes(mgrDeptName))
+          );
+        }
       }
       return true;
     });
@@ -506,7 +509,10 @@ export const KpiPage: React.FC = () => {
 
   const leaderboard = useMemo(() => {
     return [...fetchedLeaderboard]
-      .sort((a, b) => b.totalScore - a.totalScore)
+      .sort((a, b) => {
+        if (b.totalScore !== a.totalScore) return b.totalScore - a.totalScore;
+        return (b.completionRate || 0) - (a.completionRate || 0);
+      })
       .slice(0, 3);
   }, [fetchedLeaderboard]);
 

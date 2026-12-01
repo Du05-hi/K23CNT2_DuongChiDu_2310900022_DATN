@@ -2,7 +2,7 @@
 
 - **Ngày thực hiện:** 2026-11-28
 - **Công cụ:** Vitest v5.1.2 + `@vitest/coverage-v8` + `supertest` (mock Prisma, không gọi Gemini API thật)
-- **Tổng kết:** **7/7** test suites đạt, **35/35** test cases passed.
+- **Tổng kết:** **8/8** test suites đạt, **48/48** test cases passed.
 
 ## 1. Độ Phủ Mã Nguồn (v8 Coverage)
 
@@ -24,6 +24,7 @@
 5. `server/tests/evmService.test.ts` (4 tests): SPI/CPI/EAC/VAC (`ON_TRACK`, `CRITICAL`), chia cho 0 (`PV = 0`, `AC = 0`, thiếu dữ liệu), biểu đồ Burndown & dự đoán ngày hoàn thành.
 6. `server/tests/geminiFallback.test.ts` (4 tests): `fallbackParseVoiceCommand`, `fallbackProcessVoiceCommand`, `calculateFallbackProjectRisks`, `generateKpiFallbackReview` (không gọi Gemini API thật).
 7. `server/tests/rbac.integration.test.ts` (5 tests): Từ chối đăng nhập sai (401), `EMPLOYEE` gọi What-If hoặc lịch sử KPI của người khác bị 403, `EMPLOYEE` xem dự án không thuộc về mình bị 403, `chatWithLiveData` chặn `EMPLOYEE` hỏi lương/KPI/dữ liệu của nhân sự khác.
+8. `server/tests/reportPayroll.test.ts`: Kiểm thử đồng bộ tính toán bảng lương 3P và báo cáo doanh nghiệp (`calculateUserPayrollData`, `PayrollRecord`, `computeEnterprisePayroll`).
 
 ## 3. Vá Lỗ Hổng Bảo Mật AI (`chatWithLiveData`)
 

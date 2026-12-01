@@ -74,7 +74,7 @@ const navItems: NavItem[] = [
   {
     id: 'kanban',
     label: 'Kanban Board',
-    path: '/kanban',
+    path: '/projects',
     icon: Kanban,
   },
   {

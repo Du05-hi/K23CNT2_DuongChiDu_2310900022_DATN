@@ -85,16 +85,19 @@ export const AppLayout: React.FC = () => {
       try {
         const res = await apiClient.get<any>('/kpi/my-kpi');
         const currentKpi = res.data?.data?.currentKpi || res.data?.currentKpi;
+        if (typeof currentKpi?.totalScore === 'number' && currentKpi.totalScore === 0) {
+          return 'Hạng D';
+        }
         if (currentKpi?.rank) {
-          const letter = currentKpi.rank.split(' ')[0];
+          const letter = String(currentKpi.rank).trim().split(' ')[0];
           return `Hạng ${letter}`;
         }
         if (typeof currentKpi?.totalScore === 'number' && currentKpi.totalScore > 0) {
           return `${currentKpi.totalScore}đ`;
         }
-        return 'Hạng A';
+        return 'Hạng D';
       } catch {
-        return 'Hạng A';
+        return 'Chưa xếp hạng';
       }
     },
     enabled: Boolean(user?.id),
@@ -123,7 +126,7 @@ export const AppLayout: React.FC = () => {
       name: 'Đánh giá KPI',
       path: '/kpi',
       icon: Target,
-      badge: userKpiRank || 'Hạng A',
+      badge: userKpiRank || null,
       badgeStyle: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 font-black',
     },
     {

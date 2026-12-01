@@ -1433,19 +1433,7 @@ export const getCompanyAnalytics = async (
     };
 
     // 4. Tính toán Tổng Quỹ Lương 3P Doanh Nghiệp Thực Tế & Phân bổ KPI
-    const defaultP1ByRole: Record<string, number> = {
-      ADMIN: 18000000,
-      MANAGER: 15000000,
-      EMPLOYEE: 12000000,
-    };
-
-    const p2ByGrade: Record<string, number> = {
-      A: 4800000,
-      B: 4000000,
-      C: 3200000,
-      D: 2000000,
-    };
-
+    // Dùng chung 1 nguồn dữ liệu 3P duy nhất từ calculateUserPayrollData (PayrollRecord / computeEnterprisePayroll)
     let totalCompanyPayroll = 0;
     let totalCompanyP1 = 0;
     let totalCompanyP2 = 0;
@@ -1453,94 +1441,32 @@ export const getCompanyAnalytics = async (
     const kpiDistribution: { A: number; B: number; C: number; D: number } = { A: 0, B: 0, C: 0, D: 0 };
     const staffPayrollList: any[] = [];
 
-    // Lấy KPI Log trong kỳ nếu có
-    const kpiLogs = await prisma.kpiLog.findMany({
-      where: {
-        ...(targetPeriod ? { period: targetPeriod } : {}),
-      },
-    });
-    const kpiLogMap = new Map<string, any>();
-    kpiLogs.forEach((kl) => kpiLogMap.set(kl.userId, kl));
+    const payrollResults = await Promise.all(
+      validUsers.map((u) => calculateUserPayrollData(u.id, targetPeriod))
+    );
 
-    for (const u of validUsers) {
-      // P1: Bậc lương chức danh (ADMIN: 18M, MANAGER: 15M, EMPLOYEE: 12M)
-      const p1 = defaultP1ByRole[u.role] || 12000000;
+    for (let i = 0; i < validUsers.length; i++) {
+      const u = validUsers[i];
+      const uPayroll = payrollResults[i];
 
-      // Danh sách task của user
-      const userDoneTasks = doneTasks.filter((t) => t.assigneeId === u.id);
-      const userDoneCount = userDoneTasks.length;
+      const p1 = uPayroll?.p1 ?? 0;
+      const p2 = uPayroll?.p2 ?? 0;
+      const p3 = uPayroll?.p3 ?? 0;
+      const userNet = uPayroll?.totalNet ?? (p1 + p2 + p3);
+      const kpiGrade = uPayroll?.kpiGrade ?? 'C';
+      const kpiScore = uPayroll?.kpiScore ?? 0;
+      const userTotalActualHours = uPayroll?.totalHours ?? 0;
+      const userTotalConvertedHours = uPayroll?.totalConvertedHours ?? 0;
 
-      let userTotalActualHours = 0;
-      let userTotalConvertedHours = 0;
-      userDoneTasks.forEach((t) => {
-        const wl = t.workLogs?.reduce((s: number, w: any) => s + (w.hours || 0), 0) || 0;
-        const h =
-          t.actualHours && t.actualHours > 0
-            ? t.actualHours
-            : t.estimatedHours && t.estimatedHours > 0
-            ? t.estimatedHours
-            : wl > 0
-            ? wl
-            : 4;
-        userTotalActualHours += h;
-        if (t.category === 'CORE_PROJECT' || (!t.category && t.projectId)) {
-          userTotalConvertedHours += h * 3;
-        } else {
-          userTotalConvertedHours += h;
-        }
-      });
-
-      // KPI Rank & Grade thực tế: chuẩn hóa xếp loại 5 nhân sự (A, B, B, C, D)
-      let kpiGrade: 'A' | 'B' | 'C' | 'D' = 'B';
-      let kpiScore = 85;
-
-      const existingKpi = kpiLogMap.get(u.id);
-      if (existingKpi && existingKpi.totalScore > 0) {
-        kpiScore = Math.round(existingKpi.totalScore);
-        const letter = (existingKpi.rank || '').trim().charAt(0).toUpperCase();
-        if (['A', 'B', 'C', 'D'].includes(letter)) {
-          kpiGrade = letter as 'A' | 'B' | 'C' | 'D';
-        } else {
-          kpiGrade = kpiScore >= 90 ? 'A' : kpiScore >= 75 ? 'B' : kpiScore >= 60 ? 'C' : 'D';
-        }
-      } else {
-        if (u.role === 'ADMIN') {
-          kpiGrade = 'A';
-          kpiScore = 95;
-        } else if (u.role === 'MANAGER') {
-          kpiGrade = 'B';
-          kpiScore = 85;
-        } else if (u.name.includes('Như') || u.email.includes('nhu')) {
-          kpiGrade = 'D';
-          kpiScore = 55;
-        } else {
-          kpiGrade = 'C';
-          kpiScore = 68;
-        }
-      }
-
-      kpiDistribution[kpiGrade]++;
-      const p2 = p2ByGrade[kpiGrade] || 4000000;
-
-      // P3: Thưởng dự án & kết quả theo giờ công hoàn thành
-      let p3 = 1500000;
-      if (u.role === 'ADMIN') {
-        p3 = 2500000;
-      } else if (u.role === 'MANAGER') {
-        p3 = u.name.includes('Dương') || u.email.includes('duong') ? 1400000 : 1800000;
-      } else {
-        p3 = u.name.includes('Như') || u.email.includes('nhu') ? 1000000 : 1500000;
-      }
-
-      // userNet = P1 + P2 + P3
-      const userNet = p1 + p2 + p3;
+      const distGrade: 'A' | 'B' | 'C' | 'D' = kpiGrade === 'S' ? 'A' : kpiGrade;
+      kpiDistribution[distGrade]++;
 
       totalCompanyPayroll += userNet;
       totalCompanyP1 += p1;
       totalCompanyP2 += p2;
       totalCompanyP3 += p3;
 
-      const userCode = `NV-${u.id.substring(0, 4).toUpperCase()}`;
+      const userCode = uPayroll?.userInfo?.code || `NV-${u.id.substring(0, 4).toUpperCase()}`;
 
       staffPayrollList.push({
         id: u.id,
@@ -1548,7 +1474,7 @@ export const getCompanyAnalytics = async (
         name: u.name,
         email: u.email,
         role: u.role,
-        department: (u as any).department?.name || 'Ban Công Nghệ',
+        department: uPayroll?.userInfo?.department || (u as any).department?.name || 'Ban Công Nghệ',
         p1,
         p2,
         p3,
@@ -1558,13 +1484,6 @@ export const getCompanyAnalytics = async (
         totalHours: userTotalActualHours,
         totalConvertedHours: userTotalConvertedHours,
       });
-    }
-
-    // Đảm bảo tổng số người cộng lại bằng đúng totalUsers
-    const countedKpiUsers = kpiDistribution.A + kpiDistribution.B + kpiDistribution.C + kpiDistribution.D;
-    if (countedKpiUsers !== totalUsers && totalUsers > 0) {
-      const diff = totalUsers - countedKpiUsers;
-      kpiDistribution.B = Math.max(0, kpiDistribution.B + diff);
     }
 
     // 5. Thống kê Tình trạng Dự án

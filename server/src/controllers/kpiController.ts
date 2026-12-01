@@ -273,12 +273,20 @@ export async function getScopedUsers(
 ) {
   let userWhere: any = { isActive: true };
 
-  // RBAC: EMPLOYEE chỉ xem dữ liệu của chính mình; MANAGER chỉ xem nhân sự cùng phòng ban
+  // RBAC: EMPLOYEE chỉ xem dữ liệu của chính mình; MANAGER xem toàn bộ thành viên cùng phòng ban (bao gồm cả chính mình)
   if (currentUser.role === 'EMPLOYEE') {
     userWhere.id = currentUser.id;
   } else if (currentUser.role === 'MANAGER') {
-    if (currentUser.departmentId) {
-      userWhere.departmentId = currentUser.departmentId;
+    let deptId = currentUser.departmentId;
+    if (!deptId) {
+      const dbUser = await prisma.user.findUnique({
+        where: { id: currentUser.id },
+        select: { departmentId: true },
+      });
+      deptId = dbUser?.departmentId ?? null;
+    }
+    if (deptId) {
+      userWhere.OR = [{ departmentId: deptId }, { id: currentUser.id }];
     } else {
       userWhere.id = currentUser.id;
     }
@@ -978,33 +986,62 @@ export const getLeaderboard = async (req: AuthenticatedRequest, res: Response): 
       res.status(401).json({ success: false, message: 'Chưa xác thực người dùng.' });
       return;
     }
-    const { normalizedPeriod } = parsePeriodRange(req.query.period);
+    const { startDate, endDate, normalizedPeriod } = parsePeriodRange(req.query.period);
     const targetPeriod = normalizedPeriod;
 
-    const scopedUsers = await getScopedUsers(user);
-    const scopedUserIds = scopedUsers.map((u) => u.id);
+    // Lấy toàn bộ nhân sự đang hoạt động để luôn có Top 3 toàn công ty cho cả ADMIN, MANAGER, EMPLOYEE
+    const activeUsers = await prisma.user.findMany({
+      where: { isActive: true },
+      include: { department: true },
+      orderBy: { name: 'asc' },
+    });
+    const activeUserIds = activeUsers.map((u) => u.id);
 
-    const leaderboard = await prisma.kpiLog.findMany({
-      where: {
+    if (activeUserIds.length === 0) {
+      res.status(200).json({
+        success: true,
         period: targetPeriod,
-        userId: { in: scopedUserIds },
-      },
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            avatar: true,
-            email: true,
-            role: true,
-            department: { select: { name: true } },
-          },
+        data: [],
+      });
+      return;
+    }
+
+    const leaderboardSelect = {
+      user: {
+        select: {
+          id: true,
+          name: true,
+          avatar: true,
+          email: true,
+          role: true,
+          department: { select: { name: true } },
         },
       },
+    } as const;
+
+    let leaderboard = await prisma.kpiLog.findMany({
+      where: {
+        period: targetPeriod,
+        userId: { in: activeUserIds },
+      },
+      include: leaderboardSelect,
       orderBy: [{ totalScore: 'desc' }, { tasksCompleted: 'desc' }],
     });
 
-    const rankedList = leaderboard.map((item, index) => {
+    // Kỳ mới (đầu tháng) chưa có đủ bản ghi KpiLog -> tự động tính toán & lưu để không trả về rỗng/thiếu
+    if (leaderboard.length < activeUsers.length) {
+      await computeAndPersistKpiForUsers(activeUsers, targetPeriod, startDate, endDate, user);
+      leaderboard = await prisma.kpiLog.findMany({
+        where: {
+          period: targetPeriod,
+          userId: { in: activeUserIds },
+        },
+        include: leaderboardSelect,
+        orderBy: [{ totalScore: 'desc' }, { tasksCompleted: 'desc' }],
+      });
+    }
+
+    const mappedList = leaderboard.map((item) => {
       const details = parseKpiDetails(item.details);
       const completedTasksCount = item.tasksCompleted ?? Number(details.completedTasksCount) ?? 0;
       const totalTasksCount = Number(details.totalTasksCount) || completedTasksCount;
@@ -1016,7 +1053,6 @@ export const getLeaderboard = async (req: AuthenticatedRequest, res: Response): 
       const rank = item.rank && item.rank.length === 1 ? item.rank : determineKpiRank(item.totalScore);
 
       return {
-        position: index + 1,
         ...item,
         rank,
         userName: item.user?.name || 'Nhân sự',
@@ -1028,6 +1064,18 @@ export const getLeaderboard = async (req: AuthenticatedRequest, res: Response): 
         details: sanitizeDetailsForViewer(item.details, item.userId, user),
       };
     });
+
+    mappedList.sort((a, b) => {
+      if (b.totalScore !== a.totalScore) return b.totalScore - a.totalScore;
+      if (b.completionRate !== a.completionRate) return b.completionRate - a.completionRate;
+      if (b.completedTasksCount !== a.completedTasksCount) return b.completedTasksCount - a.completedTasksCount;
+      return a.userName.localeCompare(b.userName, 'vi');
+    });
+
+    const rankedList = mappedList.slice(0, 3).map((item, index) => ({
+      position: index + 1,
+      ...item,
+    }));
 
     res.status(200).json({
       success: true,

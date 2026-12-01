@@ -12,7 +12,7 @@ Thư mục này chứa toàn bộ kịch bản và kết quả đánh giá thự
 | Bộ dữ liệu | Mô hình | Intent | Title (Exact) | Title (Soft) | Assignee | Date | Time | Priority | Exact Match (Strict) | Exact Match (Soft) | Độ trễ TB |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Development (100) | Fallback Regex | 100.0% | 88.6% | 97.7% | 100.0% | 100.0% | 100.0% | 100.0% | **90.0%** (90/100) | **98.0%** (98/100) | 0.543 ms |
-| Development (100) | Gemini (`parseVoiceIntent`) | 99.0% | 83.0% | 96.6% | 100.0% | 100.0% | 100.0% | 100.0% | **84.0%** (84/100) | **96.0%** (96/100) | 1717.555 ms |
+| Development (100) | Gemini (`parseVoiceIntent`) | 99.0% | 83.0% | 97.0% | 100.0% | 100.0% | 100.0% | 100.0% | **83.0%** (83/100) | **97.0%** (97/100) | 1717.555 ms |
 | Held-out (60) | Fallback Regex | 93.3% | 63.6% | 94.5% | 88.9% | 100.0% | 98.0% | 95.9% | **63.3%** (38/60) | **86.7%** (52/60) | 0.197 ms |
 | Held-out (60) | Gemini (`parseVoiceIntent`) | 98.3% | 81.8% | 98.2% | 100.0% | 98.2% | 100.0% | 98.0% | **80.0%** (48/60) | **93.3%** (56/60) | 1705.281 ms |
 
@@ -55,7 +55,7 @@ Thư mục này chứa toàn bộ kịch bản và kết quả đánh giá thự
 ## 4. Nhận xét chung & Hạn chế
 
 - **Điểm mạnh**:
-  - Toàn bộ 7 API trọng yếu đều phản hồi ổn định (100% HTTP 200) với p95 dưới 40 ms trên dữ liệu demo.
+  - Toàn bộ 7 API trọng yếu đều phản hồi ổn định (100% HTTP 200) với p50 từ **10.59–35.80 ms** và p95 từ **11.40–42.17 ms** trên dữ liệu demo.
   - Cơ chế AI Fallback giúp tính năng NLU vẫn hoạt động tức thời (0.137 ms/câu) ngay cả khi Gemini API gặp sự cố 404/503/timeout.
   - Mô hình tính điểm rủi ro đạt Precision 100% trên tập mô phỏng, tránh gây nhiễu cảnh báo giả cho quản lý.
 - **Hạn chế cần lưu ý**:
