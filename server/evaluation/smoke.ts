@@ -423,6 +423,43 @@ async function main(): Promise<void> {
       `HTTP ${excelFetch.status}, sheets=[${excelSheetNames.join(', ')}]`
     );
 
+    // 10. Gợi ý người phụ trách khi giao task
+    const suggestOutsider = await apiReq(
+      'GET',
+      `/tasks/assignee-suggestions?projectId=${projectId}&category=CORE_PROJECT`,
+      outsider.token
+    );
+    const suggestEmp = await apiReq(
+      'GET',
+      `/tasks/assignee-suggestions?projectId=${projectId}&category=CORE_PROJECT`,
+      employee.token
+    );
+    record(
+      'RBAC GET /api/tasks/assignee-suggestions (outsider & EMPLOYEE bị 403)',
+      suggestOutsider.status === 403 && suggestEmp.status === 403,
+      `outsider=${suggestOutsider.status}, employee=${suggestEmp.status}`
+    );
+
+    const suggestMgr = await apiReq(
+      'GET',
+      `/tasks/assignee-suggestions?projectId=${projectId}&category=CORE_PROJECT&estimatedHours=4`,
+      manager.token
+    );
+    const suggestList = suggestMgr.json?.data?.suggestions;
+    const suggestBreakdownOk =
+      Array.isArray(suggestList) &&
+      suggestList.length > 0 &&
+      Array.isArray(suggestList[0].breakdown) &&
+      suggestList[0].breakdown.length === 4 &&
+      suggestList[0].breakdown.every(
+        (b: any) => typeof b.key === 'string' && typeof b.label === 'string' && typeof b.points === 'number' && typeof b.detail === 'string'
+      );
+    record(
+      'GET /api/tasks/assignee-suggestions (không nhầm :id & đủ breakdown)',
+      suggestMgr.status === 200 && suggestBreakdownOk,
+      `HTTP ${suggestMgr.status}, count=${Array.isArray(suggestList) ? suggestList.length : 'invalid'}`
+    );
+
     if (serverStderr.trim()) {
       console.warn('[SMOKE][Server stderr]:', serverStderr.trim().slice(0, 500));
     }

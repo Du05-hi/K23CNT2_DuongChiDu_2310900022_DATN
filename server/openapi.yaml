@@ -508,6 +508,58 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden403'
 
+  /api/tasks/assignee-suggestions:
+    get:
+      tags: [Tasks]
+      summary: Gợi ý Top N người phụ trách phù hợp nhất cho công việc
+      description: Chỉ ADMIN, MANAGER phụ trách dự án/phòng ban hoặc PROJECT_MANAGER của dự án được phép gọi. Chấm điểm 0-100 theo tải hiện tại (35), đúng hạn lịch sử (30), kinh nghiệm cùng loại việc (20) và khả dụng nghỉ phép (15).
+      parameters:
+        - in: query
+          name: projectId
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: category
+          required: false
+          schema:
+            type: string
+            enum: [CORE_PROJECT, RD, OPERATIONS]
+        - in: query
+          name: priority
+          required: false
+          schema:
+            type: string
+            enum: [LOW, MEDIUM, HIGH, URGENT]
+        - in: query
+          name: dueDate
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: estimatedHours
+          required: false
+          schema:
+            type: number
+        - in: query
+          name: topN
+          required: false
+          schema:
+            type: integer
+            default: 3
+      responses:
+        '200':
+          description: Danh sách gợi ý kèm breakdown điểm giải thích được
+        '400':
+          $ref: '#/components/responses/BadRequest400'
+        '401':
+          $ref: '#/components/responses/Unauthorized401'
+        '403':
+          $ref: '#/components/responses/Forbidden403'
+        '404':
+          $ref: '#/components/responses/NotFound404'
+
   /api/tasks/project/{projectId}:
     get:
       tags: [Tasks]

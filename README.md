@@ -58,6 +58,7 @@
 6. **Trợ lý AI Gemini (Có Fallback an toàn)**:
    - Chat hỏi đáp dữ liệu dự án trực tiếp, phân rã WBS & DoD, phân tích rủi ro phòng ban, bóc tách câu lệnh giọng nói tiếng Việt.
    - **Báo cáo Dự án Tự động bằng AI**: Tổng hợp tiến độ, EVM, Burndown, Top 5 rủi ro, tải nhân sự, đơn chờ duyệt và hạn chót 7 ngày tới; hỗ trợ xuất Excel 4 sheet (`Tóm tắt`, `Rủi ro`, `Nhân sự`, `Công việc`) và In / Lưu PDF.
+   - **Gợi ý người phụ trách khi giao task**: Chấm điểm Top 3 ứng viên (`0–100`) theo tải hiện tại, tỷ lệ đúng hạn KPI, kinh nghiệm cùng loại việc và lịch nghỉ phép đã duyệt.
    - Gắn header `X-AI-Source` / `meta.source` (`gemini` hoặc `fallback`) để minh bạch nguồn phản hồi.
 
 ---

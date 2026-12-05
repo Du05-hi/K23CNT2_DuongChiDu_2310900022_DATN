@@ -35,9 +35,15 @@ import {
   getTaskActivities,
 } from '../controllers/taskController';
 import { searchTasksNL, enterpriseTaskBreakdown } from '../controllers/aiController';
+import { getAssigneeSuggestions } from '../controllers/assigneeSuggestionController';
 import { authenticateToken, authorizeRoles } from '../middlewares/authMiddleware';
 import { validate } from '../middlewares/validate';
-import { createTaskSchema, logWorkSchema, updateTaskSchema } from '../validators/schemas';
+import {
+  assigneeSuggestionsQuerySchema,
+  createTaskSchema,
+  logWorkSchema,
+  updateTaskSchema,
+} from '../validators/schemas';
 import { uploadTaskFiles } from '../config/upload';
 
 const router = express.Router();
@@ -48,6 +54,11 @@ router.use(authenticateToken);
 // 1. Quản lý công việc
 router.post('/', validate({ body: createTaskSchema }), createTask);
 router.get('/my-tasks', getMyTasks);
+router.get(
+  '/assignee-suggestions',
+  validate({ query: assigneeSuggestionsQuerySchema }),
+  getAssigneeSuggestions
+);
 router.get('/project/:projectId', getTasksByProject);
 router.post('/search-nl', searchTasksNL);
 

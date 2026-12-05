@@ -44,6 +44,37 @@ export interface TaskDependency {
   createdAt?: string;
 }
 
+export interface SuggestionBreakdownItem {
+  key: 'workload' | 'on_time_history' | 'category_experience' | 'availability';
+  label: string;
+  points: number;
+  detail: string;
+}
+
+export interface AssigneeSuggestion {
+  userId: string;
+  name: string;
+  score: number;
+  breakdown: SuggestionBreakdownItem[];
+  reasons: string[];
+  warnings: string[];
+}
+
+export interface AssigneeSuggestionsResponse {
+  projectId: string;
+  weeklyCapacity: number;
+  suggestions: AssigneeSuggestion[];
+}
+
+export interface AssigneeSuggestionsParams {
+  projectId: string;
+  category?: TaskCategory | string;
+  priority?: TaskPriority | string;
+  dueDate?: string;
+  estimatedHours?: number | '';
+  topN?: number;
+}
+
 export interface UserSummary {
   id: string;
   name: string;
@@ -398,6 +429,25 @@ export const taskService = {
   async aiTaskBreakdown(taskId: string, projectScope?: string): Promise<{ suggestions: any[]; createdSubtasks: Task[]; createdChecklists: TaskChecklist[] }> {
     const response = await api.post<{ success: boolean; data: { suggestions: any[]; createdSubtasks: Task[]; createdChecklists: TaskChecklist[] } }>('/ai/task-breakdown', { taskId, projectScope });
     return (response.data as any)?.data || response.data;
+  },
+
+  // --- GỢI Ý NGƯỜI PHỤ TRÁCH ---
+  async getAssigneeSuggestions(
+    params: AssigneeSuggestionsParams
+  ): Promise<AssigneeSuggestionsResponse> {
+    const query: Record<string, string | number> = {
+      projectId: params.projectId,
+    };
+    if (params.category) query.category = params.category;
+    if (params.priority) query.priority = params.priority;
+    if (params.dueDate) query.dueDate = params.dueDate;
+    if (params.estimatedHours !== undefined && params.estimatedHours !== '') {
+      query.estimatedHours = Number(params.estimatedHours);
+    }
+    if (params.topN) query.topN = params.topN;
+
+    const response = await api.get('/tasks/assignee-suggestions', { params: query });
+    return unwrap<AssigneeSuggestionsResponse>(response);
   },
 };
 

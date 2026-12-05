@@ -144,3 +144,34 @@ Hàm thuần `buildProjectReportData(input)` tổng hợp dữ liệu dự án t
 - **Tải từng thành viên (`memberWorkloads`)**: Tổng hợp giờ `WorkLog` trong kỳ (`hoursLoggedInPeriod`), số task mở (`openTasksCount`), giờ ước lượng còn lại (`remainingHours`), gắn cờ quá tải (`isOverloaded`) khi `openTasksCount >= 5` hoặc `remainingHours > 40` hoặc `hoursLoggedInPeriod > ngưỡng kỳ` (`45h/tuần`, `180h/tháng`).
 - **Hạng mục cần xử lý**: Danh sách đơn phê duyệt đang chờ (`pendingApprovals`) và các task đến hạn trong 7 ngày tới (`upcomingDeadlines`).
 - **Diễn giải (`narrative`)**: Controller gọi Gemini qua `generateContentWithFallback` (cache theo hash dữ liệu `computeReportDataHash`, ràng buộc chỉ dùng số liệu JSON cung cấp); nếu Gemini lỗi/429/tắt thì rơi về hàm thuần `buildFallbackNarrative(data)` sinh đủ 5 mục (*Tóm tắt điều hành, Tiến độ, Rủi ro, Nhân sự và tải công việc, Việc cần xử lý kỳ tới*).
+
+---
+
+## 8. Gợi ý Người phụ trách khi Giao Task (`assigneeSuggestionService.ts`)
+
+Hàm thuần `suggestAssignees(task, candidates, options)` lọc thành viên dự án đang hoạt động (`isActive = true`) có vai trò `MEMBER` hoặc `PROJECT_MANAGER` (loại `VIEWER`), loại bỏ ứng viên có đơn nghỉ phép `LEAVE` đã `APPROVED` trùng toàn bộ khoảng `[hôm nay, dueDate]`, sau đó chấm điểm `0–100` theo 4 thành phần giải thích được:
+
+1. **Tải hiện tại (`workload`, tối đa 35 điểm)**:
+   - Công suất tuần chuẩn `W` đọc từ `SystemSetting` (`WEEKLY_CAPACITY` / `DEFAULT_SPRINT_CAPACITY`, mặc định `40h`).
+   - `hoursPoints = round(25 × (1 - min(1, remainingHoursNext7Days / W)))`
+   - `countPoints = round(10 × (1 - min(1, openTasksCount / 8)))`
+   - Nếu `remainingHoursNext7Days > W` → gắn cảnh báo vượt công suất tuần.
+2. **Đúng hạn lịch sử (`on_time_history`, tối đa 30 điểm)**:
+   - Tổng hợp từ tối đa 3 kỳ `KpiLog` gần nhất: `rate = totalOnTime / totalCompleted`, `points = round(rate × 30)`.
+   - Nếu chưa có dữ liệu (`totalCompleted = 0`): gán điểm trung tính **15** và cảnh báo `"Ứng viên chưa có lịch sử KPI 3 kỳ gần nhất."`.
+3. **Kinh nghiệm cùng loại việc (`category_experience`, tối đa 20 điểm)**:
+   - `baseExp = min(14, doneSameCategoryCount × 3)`
+   - `projBonus = min(6, doneSameCategoryInProjectCount × 2)`
+   - `points = min(20, baseExp + projBonus)`.
+4. **Khả dụng (`availability`, tối đa 15 điểm)**:
+   - Không trùng đơn `LEAVE` đã duyệt: **15 điểm**.
+   - Trùng toàn bộ `[hôm nay, dueDate]`: **loại khỏi danh sách**.
+   - Trùng một phần: trừ `clamp(round(overlapRatio × 15), 5, 14)` điểm và gắn cảnh báo.
+
+**Ví dụ số cụ thể**:
+Xét task `CORE_PROJECT`, `dueDate` sau 5 ngày, công suất tuần `W = 40h`, ứng viên **An** (`MEMBER`, `isActive = true`):
+- Đang mở `2` task, còn `10h` trong 7 ngày tới → `hoursPoints = round(25 × (1 - 10/40)) = 19`, `countPoints = round(10 × (1 - 2/8)) = 8` → **27/35** điểm.
+- `KpiLog` 3 kỳ gần nhất: đúng hạn `18/20` task (`90%`) → `round(0.9 × 30)` = **27/30** điểm.
+- Đã hoàn thành `3` task `CORE_PROJECT`, trong đó `2` task thuộc dự án hiện tại → `min(14, 3×3) + min(6, 2×2) = 9 + 4` = **13/20** điểm.
+- Không có đơn nghỉ phép trùng → **15/15** điểm.
+- **Tổng điểm**: `27 + 27 + 13 + 15 = 82/100`.

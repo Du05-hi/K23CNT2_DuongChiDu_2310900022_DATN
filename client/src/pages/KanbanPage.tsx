@@ -34,6 +34,7 @@ import {
 import { GanttChart } from '@/components/GanttChart';
 import { BurndownEvmPanel } from '@/components/BurndownEvmPanel';
 import ProjectAiReportModal from '@/components/ProjectAiReportModal';
+import AssigneeSuggestionBox from '@/components/AssigneeSuggestionBox';
 
 class PanelErrorBoundary extends React.Component<
   { fallbackTitle: string; children: React.ReactNode },
@@ -1344,6 +1345,15 @@ export const KanbanPage: React.FC = () => {
                           </option>
                         ))}
                       </select>
+                      <AssigneeSuggestionBox
+                        projectId={projectId}
+                        category={newTaskCategory}
+                        priority={newTaskPriority}
+                        dueDate={newTaskDueDate || undefined}
+                        selectedAssigneeId={newTaskAssigneeId}
+                        onSelectAssignee={setNewTaskAssigneeId}
+                        enabled={canManageTasks && Boolean(projectId)}
+                      />
                       <div className="flex justify-end gap-1.5">
                         <button
                           type="button"

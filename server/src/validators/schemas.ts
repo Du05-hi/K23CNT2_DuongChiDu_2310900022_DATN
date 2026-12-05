@@ -241,3 +241,25 @@ export const projectReportQuerySchema = z.object({
     .optional()
     .default('week'),
 });
+
+export const assigneeSuggestionsQuerySchema = z.object({
+  projectId: z
+    .string('Vui lòng cung cấp mã dự án.')
+    .trim()
+    .min(1, 'Vui lòng cung cấp mã dự án.'),
+  category: z.enum(['CORE_PROJECT', 'RD', 'OPERATIONS']).optional(),
+  priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']).optional(),
+  dueDate: optionalDateString,
+  estimatedHours: z.preprocess(
+    (val) => (val === '' || val === null || val === undefined ? undefined : val),
+    z.coerce
+      .number()
+      .min(0, 'Giờ ước lượng không được âm.')
+      .max(10000, 'Giờ ước lượng quá lớn.')
+      .optional()
+  ),
+  topN: z.preprocess(
+    (val) => (val === '' || val === null || val === undefined ? undefined : val),
+    z.coerce.number().int().min(1).max(20).optional()
+  ),
+});

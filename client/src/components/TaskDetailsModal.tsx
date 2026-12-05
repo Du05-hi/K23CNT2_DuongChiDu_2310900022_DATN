@@ -33,6 +33,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import AssigneeSuggestionBox from '@/components/AssigneeSuggestionBox';
 import taskService, {
   type Task,
   type TaskStatus,
@@ -1370,6 +1371,18 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                         </option>
                       ))}
                     </select>
+                    <div className="mt-2">
+                      <AssigneeSuggestionBox
+                        projectId={task?.projectId}
+                        category={category}
+                        priority={priority}
+                        dueDate={task?.dueDate || undefined}
+                        estimatedHours={estimatedHours}
+                        selectedAssigneeId={assigneeId}
+                        onSelectAssignee={setAssigneeId}
+                        enabled={canAssignTask && Boolean(task?.projectId)}
+                      />
+                    </div>
                   </div>
 
                   {/* Priority */}
