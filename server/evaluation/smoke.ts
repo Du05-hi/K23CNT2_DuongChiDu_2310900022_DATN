@@ -142,6 +142,9 @@ async function main(): Promise<void> {
   const adminPrisma = new PrismaClient({
     datasources: { db: { url: adminUrl } },
   });
+  const smokePrisma = new PrismaClient({
+    datasources: { db: { url: smokeUrl } },
+  });
 
   let serverProc: ChildProcess | null = null;
   const startedAt = new Date();
@@ -179,12 +182,15 @@ async function main(): Promise<void> {
     });
 
     console.log(`[SMOKE] Khởi động server tạm trên cổng ${SMOKE_PORT}...`);
-    serverProc = spawn('npx', ['ts-node', 'src/server.ts'], {
+    serverProc = spawn(
+      process.execPath,
+      [path.join(serverDir, 'node_modules', 'ts-node', 'dist', 'bin.js'), 'src/server.ts'],
+      {
       cwd: serverDir,
       env: childEnv,
-      shell: true,
       stdio: 'pipe',
-    });
+      }
+    );
 
     let serverStderr = '';
     serverProc.stderr?.on('data', (chunk) => {
@@ -460,19 +466,170 @@ async function main(): Promise<void> {
       `HTTP ${suggestMgr.status}, count=${Array.isArray(suggestList) ? suggestList.length : 'invalid'}`
     );
 
+    // 9. Kiểm tra Audit Log (/api/activity/audit & /api/reports/audit-logs-export)
+    const auditEmp = await apiReq('GET', '/activity/audit', employee.token);
+    const auditMgr = await apiReq('GET', '/activity/audit', manager.token);
+    record(
+      'RBAC GET /api/activity/audit (EMPLOYEE & MANAGER bị 403)',
+      auditEmp.status === 403 && auditMgr.status === 403,
+      `employee=${auditEmp.status}, manager=${auditMgr.status}`
+    );
+
+    await smokePrisma.activityLog.create({
+      data: {
+        userId: admin.user.id,
+        action: 'AUDIT_MASK_TEST',
+        entityType: 'TEST',
+        entityId: 'audit-mask',
+        description: 'Audit metadata masking smoke test',
+        metadata: {
+          Password: 'smoke-password-value',
+          nested: [{ api_key: 'smoke-api-key', safe: 'visible' }],
+          REFRESH_TOKEN: 'smoke-token-value',
+        },
+      },
+    });
+    const maskedAuditRes = await apiReq(
+      'GET',
+      '/activity/audit?page=1&pageSize=10&action=AUDIT_MASK_TEST&userId=' +
+        encodeURIComponent(admin.user.id) +
+        '&q=Audit%20metadata%20masking%20smoke%20test',
+      admin.token
+    );
+    const maskedAuditItem = maskedAuditRes.json?.data?.items?.[0];
+    const maskedMetadataOk =
+      maskedAuditRes.status === 200 &&
+      maskedAuditRes.json?.data?.items?.length === 1 &&
+      maskedAuditItem?.metadata?.Password === '***' &&
+      maskedAuditItem?.metadata?.nested?.[0]?.api_key === '***' &&
+      maskedAuditItem?.metadata?.REFRESH_TOKEN === '***' &&
+      maskedAuditItem?.metadata?.nested?.[0]?.safe === 'visible' &&
+      !JSON.stringify(maskedAuditItem?.metadata).includes('smoke-');
+    record(
+      'GET /api/activity/audit (lọc q/user/action và che metadata lồng nhau)',
+      maskedMetadataOk,
+      `HTTP ${maskedAuditRes.status}, metadataMasked=${maskedMetadataOk}`
+    );
+
+    // Thực hiện hành động nhạy cảm trên DB tạm: đổi vai trò nhân viên rồi đổi lại
+    const roleUpd1 = await apiReq('PUT', `/users/${employee.user.id}/role`, admin.token, { role: 'MANAGER' });
+    const roleUpd2 = await apiReq('PUT', `/users/${employee.user.id}/role`, admin.token, { role: 'EMPLOYEE' });
+    const auditAdminRes = await apiReq(
+      'GET',
+      `/activity/audit?page=1&pageSize=1&action=USER_ROLE_CHANGED&userId=${encodeURIComponent(admin.user.id)}`,
+      admin.token
+    );
+    const auditPage2Res = await apiReq(
+      'GET',
+      `/activity/audit?page=2&pageSize=1&action=USER_ROLE_CHANGED&userId=${encodeURIComponent(admin.user.id)}`,
+      admin.token
+    );
+    const auditPayload = auditAdminRes.json?.data;
+    const auditItems: any[] = Array.isArray(auditPayload?.items) ? auditPayload.items : [];
+    const auditPage2Items: any[] = Array.isArray(auditPage2Res.json?.data?.items)
+      ? auditPage2Res.json.data.items
+      : [];
+    const hasRoleChangeLog = auditItems.some(
+      (item) => item.action === 'USER_ROLE_CHANGED' && item.entityId === employee.user.id
+    );
+    const paginationAndFiltersOk =
+      auditPayload?.page === 1 &&
+      auditPayload?.pageSize === 1 &&
+      auditPayload?.total >= 2 &&
+      auditItems.length === 1 &&
+      auditPage2Res.json?.data?.page === 2 &&
+      auditPage2Items.length === 1 &&
+      auditItems[0]?.id !== auditPage2Items[0]?.id &&
+      [auditItems[0], auditPage2Items[0]].every(
+        (item) => item.action === 'USER_ROLE_CHANGED' && item.userId === admin.user.id
+      );
+    const hasSummary =
+      typeof auditPayload?.summary?.totalLast7Days === 'number' &&
+      Array.isArray(auditPayload?.summary?.byAction) &&
+      Array.isArray(auditPayload?.summary?.topUsers);
+    const invalidPageSizeRes = await apiReq(
+      'GET',
+      '/activity/audit?pageSize=101',
+      admin.token
+    );
+    record(
+      'GET /api/activity/audit (ADMIN phân trang, lọc, summary & ghi nhận hành động nhạy cảm)',
+      roleUpd1.status === 200 &&
+        roleUpd2.status === 200 &&
+        auditAdminRes.status === 200 &&
+        auditPage2Res.status === 200 &&
+        paginationAndFiltersOk &&
+        hasRoleChangeLog &&
+        hasSummary &&
+        invalidPageSizeRes.status === 400,
+      `HTTP ${auditAdminRes.status}, page1=${auditItems.length}, page2=${auditPage2Items.length}, total=${auditPayload?.total ?? 0}, paginationFilters=${paginationAndFiltersOk}, hasRoleChangeLog=${hasRoleChangeLog}`
+    );
+
+    const pendingLeave = await smokePrisma.approvalRequest.findFirst({
+      where: { status: 'PENDING', type: 'LEAVE' },
+      select: { id: true, title: true },
+    });
+    const pendingResource = await smokePrisma.approvalRequest.findFirst({
+      where: { status: 'PENDING', type: 'RESOURCE' },
+      select: { id: true, title: true },
+    });
+    const approveResult = pendingLeave
+      ? await apiReq('PATCH', `/approvals/${pendingLeave.id}/review`, admin.token, { action: 'APPROVE' })
+      : { status: 404, json: null };
+    const rejectResult = pendingResource
+      ? await apiReq('PATCH', `/approvals/${pendingResource.id}/review`, admin.token, {
+          action: 'REJECT',
+          responseNote: 'Smoke test rejection reason',
+        })
+      : { status: 404, json: null };
+    const approveLogRes = pendingLeave
+      ? await apiReq(
+          'GET',
+          `/activity/audit?page=1&pageSize=10&action=APPROVAL_APPROVED&userId=${encodeURIComponent(admin.user.id)}&q=${encodeURIComponent(pendingLeave.title)}`,
+          admin.token
+        )
+      : { status: 404, json: null };
+    const rejectLogRes = pendingResource
+      ? await apiReq(
+          'GET',
+          `/activity/audit?page=1&pageSize=10&action=APPROVAL_REJECTED&userId=${encodeURIComponent(admin.user.id)}&q=${encodeURIComponent(pendingResource.title)}`,
+          admin.token
+        )
+      : { status: 404, json: null };
+    const approvalActionsLogged =
+      approveResult.status === 200 &&
+      rejectResult.status === 200 &&
+      approveLogRes.status === 200 &&
+      rejectLogRes.status === 200 &&
+      approveLogRes.json?.data?.items?.some(
+        (item: any) => item.action === 'APPROVAL_APPROVED' && item.entityId === pendingLeave?.id
+      ) &&
+      rejectLogRes.json?.data?.items?.some(
+        (item: any) => item.action === 'APPROVAL_REJECTED' && item.entityId === pendingResource?.id
+      );
+    record(
+      'Ghi log duyệt và từ chối đơn phê duyệt đơn lẻ',
+      Boolean(approvalActionsLogged),
+      `approve=${approveResult.status}, reject=${rejectResult.status}, bothLogged=${Boolean(approvalActionsLogged)}`
+    );
+
+    const exportAuditRes = await apiReq(
+      'GET',
+      '/reports/audit-logs-export?action=USER_ROLE_CHANGED',
+      admin.token
+    );
+    record(
+      'GET /api/reports/audit-logs-export (ADMIN lọc theo action)',
+      exportAuditRes.status === 200,
+      `HTTP ${exportAuditRes.status}`
+    );
+
     if (serverStderr.trim()) {
       console.warn('[SMOKE][Server stderr]:', serverStderr.trim().slice(0, 500));
     }
   } finally {
     if (serverProc && !serverProc.killed) {
       serverProc.kill();
-      if (process.platform === 'win32' && serverProc.pid) {
-        try {
-          execSync(`taskkill /pid ${serverProc.pid} /T /F`, { stdio: 'ignore' });
-        } catch {
-          // ignore
-        }
-      }
     }
 
     console.log(`[SMOKE] Đang xóa DB tạm ${SMOKE_DB_NAME}...`);
@@ -480,6 +637,7 @@ async function main(): Promise<void> {
       await adminPrisma.$executeRawUnsafe(`DROP DATABASE IF EXISTS \`${SMOKE_DB_NAME}\``);
       console.log(`[SMOKE] Đã xóa DB tạm ${SMOKE_DB_NAME}.`);
     } finally {
+      await smokePrisma.$disconnect();
       await adminPrisma.$disconnect();
     }
   }

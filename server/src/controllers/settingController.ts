@@ -213,11 +213,11 @@ export const updateSetting = async (req: AuthenticatedRequest, res: Response): P
         action: 'UPDATE_SYSTEM_SETTING',
         entityType: 'SETTING',
         entityId: uppercaseKey,
-        description: `Quản trị viên cập nhật cấu hình "${uppercaseKey}" từ "${existing?.value ?? ''}" thành "${value}"`,
+        description: `Quản trị viên cập nhật cấu hình "${uppercaseKey}"`,
         metadata: {
           key: uppercaseKey,
-          oldValue: existing?.value ?? null,
-          newValue: String(value),
+          isNew: !existing,
+          changed: existing?.value !== normalizedValue,
         },
       });
     }

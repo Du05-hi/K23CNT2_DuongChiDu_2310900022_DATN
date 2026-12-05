@@ -6,6 +6,7 @@ import { AuthenticatedRequest } from '../middlewares/authMiddleware';
 import { generateAccessToken, generateRefreshToken, verifyRefreshToken } from '../utils/jwtUtils';
 import { sendOneTimeCodeEmail } from '../services/emailService';
 import { getClientRedirectUrl } from '../utils/clientRedirect';
+import { logActivity } from '../services/activityLogService';
 
 const OTP_TTL_MS = 5 * 60 * 1000;
 const OTP_RESEND_INTERVAL_MS = 60 * 1000;
@@ -360,6 +361,14 @@ export const login = async (req: Request, res: Response): Promise<void> => {
     }
 
     if (!user.isActive) {
+      await logActivity({
+        userId: user.id,
+        action: 'LOGIN_FAILED',
+        entityType: 'USER',
+        entityId: user.id,
+        description: `Đăng nhập thất bại: tài khoản ${user.email} đang bị tạm khóa`,
+        metadata: { reason: 'ACCOUNT_LOCKED', email: user.email },
+      }).catch(() => undefined);
       res.status(403).json({
         success: false,
         message: 'Tài khoản đã bị tạm khóa. Vui lòng liên hệ quản trị viên.',
@@ -369,6 +378,14 @@ export const login = async (req: Request, res: Response): Promise<void> => {
 
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) {
+      await logActivity({
+        userId: user.id,
+        action: 'LOGIN_FAILED',
+        entityType: 'USER',
+        entityId: user.id,
+        description: `Đăng nhập thất bại: sai mật khẩu cho tài khoản ${user.email}`,
+        metadata: { reason: 'INVALID_PASSWORD', email: user.email },
+      }).catch(() => undefined);
       res.status(401).json({
         success: false,
         message: 'Email hoặc mật khẩu không chính xác.',

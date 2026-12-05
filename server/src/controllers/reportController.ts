@@ -1187,7 +1187,19 @@ export const exportAuditLogs = async (
   res: Response
 ): Promise<void> => {
   try {
+    const { buildAuditLogWhere } = await import('../services/activityLogService');
+    const query = req.query as Record<string, any>;
+    const where = buildAuditLogWhere({
+      q: query.q,
+      userId: query.userId,
+      action: query.action,
+      entityType: query.entityType,
+      from: query.from,
+      to: query.to,
+    });
+
     const logs = await prisma.activityLog.findMany({
+      where,
       include: {
         user: { select: { id: true, name: true, email: true, role: true } },
       },

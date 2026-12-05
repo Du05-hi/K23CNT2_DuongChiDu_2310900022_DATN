@@ -263,3 +263,64 @@ export const assigneeSuggestionsQuerySchema = z.object({
     z.coerce.number().int().min(1).max(20).optional()
   ),
 });
+
+const optionalQueryString = (maxLen = 120) =>
+  z.preprocess(
+    (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
+    z.string().trim().max(maxLen, `Tham số tìm kiếm tối đa ${maxLen} ký tự.`).optional()
+  );
+
+const optionalIsoOrDateParam = z.preprocess(
+  (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
+  z
+    .string()
+    .trim()
+    .refine(
+      (val) => !Number.isNaN(new Date(val).getTime()),
+      { message: 'Định dạng ngày lọc không hợp lệ.' }
+    )
+    .optional()
+);
+
+const auditFilterBaseSchema = z.object({
+  q: optionalQueryString(200),
+  userId: optionalQueryString(100),
+  action: optionalQueryString(100),
+  entityType: optionalQueryString(100),
+  from: optionalIsoOrDateParam,
+  to: optionalIsoOrDateParam,
+});
+
+export const auditLogQuerySchema = auditFilterBaseSchema
+  .extend({
+    page: z.preprocess(
+      (val) => (val === '' || val === null || val === undefined ? 1 : val),
+      z.coerce
+        .number('Số trang phải là số hợp lệ.')
+        .int('Số trang phải là số nguyên.')
+        .min(1, 'Số trang phải từ 1 trở lên.')
+    ),
+    pageSize: z.preprocess(
+      (val) => (val === '' || val === null || val === undefined ? 20 : val),
+      z.coerce
+        .number('Kích thước trang phải là số hợp lệ.')
+        .int('Kích thước trang phải là số nguyên.')
+        .min(1, 'Kích thước trang tối thiểu là 1.')
+        .max(100, 'Kích thước trang tối đa là 100.')
+    ),
+  })
+  .refine(
+    (data) => {
+      if (!data.from || !data.to) return true;
+      return new Date(data.from).getTime() <= new Date(data.to).getTime();
+    },
+    { message: 'Ngày bắt đầu (from) không được lớn hơn ngày kết thúc (to).', path: ['from'] }
+  );
+
+export const auditLogExportQuerySchema = auditFilterBaseSchema.refine(
+  (data) => {
+    if (!data.from || !data.to) return true;
+    return new Date(data.from).getTime() <= new Date(data.to).getTime();
+  },
+  { message: 'Ngày bắt đầu (from) không được lớn hơn ngày kết thúc (to).', path: ['from'] }
+);

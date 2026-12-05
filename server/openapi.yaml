@@ -28,6 +28,8 @@ tags:
     description: Trợ lý Gemini AI (Chat, phân rã WBS, Voice NLU, phân tích rủi ro)
   - name: Admin Jobs
     description: Tác vụ nền và nhắc deadline thủ công
+  - name: Admin & Audit
+    description: Quản trị và truy vết nhật ký hoạt động nhạy cảm
 
 components:
   securitySchemes:
@@ -69,6 +71,92 @@ components:
         role:
           type: string
           enum: [ADMIN, MANAGER, EMPLOYEE]
+
+    AuditLogItem:
+      type: object
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        action:
+          type: string
+        entityType:
+          type: string
+        entityId:
+          type: string
+        description:
+          type: string
+        metadata:
+          nullable: true
+          description: Trường nhạy cảm trong metadata đã được che thành "***".
+          type: object
+          additionalProperties: true
+        createdAt:
+          type: string
+          format: date-time
+        user:
+          allOf:
+            - $ref: '#/components/schemas/UserSummary'
+          nullable: true
+
+    AuditLogSummary:
+      type: object
+      properties:
+        totalLast7Days:
+          type: integer
+        byAction:
+          type: array
+          items:
+            type: object
+            properties:
+              action:
+                type: string
+              count:
+                type: integer
+        topUsers:
+          type: array
+          items:
+            type: object
+            properties:
+              userId:
+                type: string
+              name:
+                type: string
+              email:
+                type: string
+              role:
+                type: string
+              avatar:
+                type: string
+                nullable: true
+              count:
+                type: integer
+
+    AuditLogResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: object
+          required: [items, total, page, pageSize, summary]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/AuditLogItem'
+            total:
+              type: integer
+            page:
+              type: integer
+            pageSize:
+              type: integer
+              maximum: 100
+            summary:
+              $ref: '#/components/schemas/AuditLogSummary'
 
     LoginRequest:
       type: object
@@ -1004,6 +1092,98 @@ paths:
       responses:
         '200':
           description: Thành công
+        '403':
+          $ref: '#/components/responses/Forbidden403'
+
+  /api/reports/audit-logs-export:
+    get:
+      tags: [Reports]
+      summary: Xuất file Excel nhật ký hoạt động hệ thống theo bộ lọc (chỉ ADMIN)
+      parameters:
+        - in: query
+          name: q
+          schema:
+            type: string
+        - in: query
+          name: userId
+          schema:
+            type: string
+        - in: query
+          name: action
+          schema:
+            type: string
+        - in: query
+          name: entityType
+          schema:
+            type: string
+        - in: query
+          name: from
+          schema:
+            type: string
+        - in: query
+          name: to
+          schema:
+            type: string
+      responses:
+        '200':
+          description: File Excel (.xlsx)
+        '400':
+          $ref: '#/components/responses/BadRequest400'
+        '403':
+          $ref: '#/components/responses/Forbidden403'
+
+  # ================= ACTIVITY & AUDIT =================
+  /api/activity/audit:
+    get:
+      tags: [Admin & Audit]
+      summary: Tra cứu nhật ký hoạt động & kiểm toán hệ thống (chỉ ADMIN, phân trang server + thống kê 7 ngày)
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: q
+          schema:
+            type: string
+        - in: query
+          name: userId
+          schema:
+            type: string
+        - in: query
+          name: action
+          schema:
+            type: string
+        - in: query
+          name: entityType
+          schema:
+            type: string
+        - in: query
+          name: from
+          schema:
+            type: string
+        - in: query
+          name: to
+          schema:
+            type: string
+        - in: query
+          name: page
+          schema:
+            type: integer
+            default: 1
+        - in: query
+          name: pageSize
+          schema:
+            type: integer
+            default: 20
+            maximum: 100
+      responses:
+        '200':
+          description: Danh sách nhật ký đã che dữ liệu nhạy cảm kèm tổng hợp 7 ngày gần nhất
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditLogResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest400'
         '403':
           $ref: '#/components/responses/Forbidden403'
 

@@ -532,15 +532,26 @@ export const reviewApproval = async (req: AuthenticatedRequest, res: Response): 
       }
     }
 
-    // Ghi nhận nhật ký khi thay đổi quyết định (Re-evaluate)
-    if (isReReview) {
+    // Ghi nhận mọi quyết định duyệt/từ chối, không chỉ các lần đánh giá lại.
+    try {
+      const decisionAction =
+        action === 'APPROVE'
+          ? 'APPROVAL_APPROVED'
+          : action === 'REJECT'
+          ? 'APPROVAL_REJECTED'
+          : 'UPDATE_APPROVAL';
       await logActivity({
         userId: user.id,
-        action: 'UPDATE_APPROVAL',
+        action: decisionAction,
         entityType: 'APPROVAL',
         entityId: approval.id,
-        description: `Cập nhật lại quyết định xét duyệt đề xuất "${approval.title}" từ ${previousStatus} sang ${newStatus}`,
-      }).catch((e) => console.warn('Lỗi ghi log re-evaluate:', e));
+        description: `${user.name || 'Quản lý'} đã ${
+          action === 'APPROVE' ? 'phê duyệt' : action === 'REJECT' ? 'từ chối' : 'khôi phục'
+        } đề xuất "${approval.title}" từ ${previousStatus} sang ${newStatus}`,
+        metadata: { decision: action, previousStatus, newStatus },
+      });
+    } catch (logErr) {
+      console.warn('[ActivityLog] Không thể ghi log quyết định phê duyệt:', logErr);
     }
 
     // Gửi thông báo thời gian thực cho người tạo đơn kèm lời nhắn phản hồi
@@ -785,6 +796,24 @@ export const batchReviewApprovals = async (req: AuthenticatedRequest, res: Respo
       } catch (err) {
         console.warn('Lỗi gửi notification batch review:', err);
       }
+    }
+
+    try {
+      await logActivity({
+        userId: user.id,
+        action: 'BATCH_REVIEW_APPROVALS',
+        entityType: 'APPROVAL',
+        entityId: pendingIds[0],
+        description: `${user.name || 'Quản lý'} đã ${isApproved ? 'phê duyệt' : 'từ chối'} hàng loạt ${pendingApprovals.length} đơn phê duyệt`,
+        metadata: {
+          action: cleanAction,
+          processedCount: pendingApprovals.length,
+          approvalIds: pendingIds,
+          responseNote: cleanNote || undefined,
+        },
+      });
+    } catch (logErr) {
+      console.warn('[ActivityLog] Không thể ghi log BATCH_REVIEW_APPROVALS:', logErr);
     }
 
     res.status(200).json({

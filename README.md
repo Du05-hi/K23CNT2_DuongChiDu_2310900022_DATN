@@ -60,6 +60,9 @@
    - **Báo cáo Dự án Tự động bằng AI**: Tổng hợp tiến độ, EVM, Burndown, Top 5 rủi ro, tải nhân sự, đơn chờ duyệt và hạn chót 7 ngày tới; hỗ trợ xuất Excel 4 sheet (`Tóm tắt`, `Rủi ro`, `Nhân sự`, `Công việc`) và In / Lưu PDF.
    - **Gợi ý người phụ trách khi giao task**: Chấm điểm Top 3 ứng viên (`0–100`) theo tải hiện tại, tỷ lệ đúng hạn KPI, kinh nghiệm cùng loại việc và lịch nghỉ phép đã duyệt.
    - Gắn header `X-AI-Source` / `meta.source` (`gemini` hoặc `fallback`) để minh bạch nguồn phản hồi.
+7. **Quản trị Hệ thống & Nhật ký Kiểm toán (Audit Log)**:
+   - Theo dõi toàn bộ hành động nhạy cảm (phân quyền, khóa/mở khóa tài khoản, đăng nhập thất bại, chốt/khóa/mở khóa kỳ lương, duyệt/từ chối đơn, xóa dự án/task, đổi `SystemSetting`).
+   - Tự động che giấu dữ liệu nhạy cảm (`maskSensitive`), hỗ trợ tra cứu phân trang phía server, lọc đa điều kiện, thống kê 7 ngày và xuất Excel kiểm toán (`ADMIN`).
 
 ---
 

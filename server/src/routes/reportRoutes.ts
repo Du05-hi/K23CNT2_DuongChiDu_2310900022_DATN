@@ -17,7 +17,7 @@ import { getProjectBurndown, getProjectEvm } from '../controllers/evmController'
 import { exportAiProjectReportExcel } from '../controllers/projectReportController';
 import { authenticateToken, authorizeRoles } from '../middlewares/authMiddleware';
 import { validate } from '../middlewares/validate';
-import { projectReportQuerySchema } from '../validators/schemas';
+import { auditLogExportQuerySchema, projectReportQuerySchema } from '../validators/schemas';
 
 const router = express.Router();
 
@@ -81,7 +81,7 @@ router.get('/enterprise-summary', authorizeRoles('ADMIN', 'MANAGER'), getEnterpr
 router.get('/company-payroll-excel', authorizeRoles('ADMIN', 'MANAGER'), exportCompanyPayrollExcel);
 
 // Xuất toàn bộ dữ liệu nhật ký kiểm toán hệ thống ra file Excel (.xlsx)
-router.get('/audit-logs-export', authorizeRoles('ADMIN'), exportAuditLogs);
+router.get('/audit-logs-export', authorizeRoles('ADMIN'), validate({ query: auditLogExportQuerySchema }), exportAuditLogs);
 
 export default router;
 

@@ -28,7 +28,10 @@ Hệ thống áp dụng phân quyền 2 lớp:
   - `aiRateLimiter`: Giới hạn theo user cho `/api/ai/*` tránh lạm dụng quota Gemini.
 - **Input Validation (Zod)**: Middleware `validate({ body })` kiểm tra kiểu dữ liệu, độ dài, khoảng giá trị và ràng buộc ngày (`startDate <= dueDate`) trước khi vào controller.
 - **File Upload an toàn**: Giới hạn dung lượng & định dạng qua `multer`, kiểm tra quyền truy cập tệp qua `authorizeTaskAttachmentAccess` trước khi phục vụ nội dung (không mở public static trực tiếp).
-- **Audit Log (`ActivityLog`)**: Ghi nhận các hành động tạo/sửa/đổi trạng thái task, duyệt đề xuất, chốt lương, hỗ trợ xuất Excel phục vụ kiểm toán.
+- **Audit Log (`ActivityLog`) & Che dữ liệu nhạy cảm (`maskSensitive`)**:
+  - Ghi nhận đầy đủ các hành động nhạy cảm: thay đổi vai trò/khóa-mở khóa tài khoản/đặt lại mật khẩu, đăng nhập thất bại (`LOGIN_FAILED` khi sai mật khẩu hoặc tài khoản bị khóa), xác nhận/khóa/mở khóa kỳ lương, duyệt/từ chối đơn phê duyệt (đơn lẻ & hàng loạt), xóa dự án/công việc, thay đổi `SystemSetting`.
+  - Hàm thuần `maskSensitive(obj)` tự động che đệ quy các khóa chứa `password`, `token`, `secret`, `apiKey`/`api_key`, `authorization` (không phân biệt hoa thường) thành `"***"` cả khi ghi `metadata` vào DB lẫn khi trả về qua API (`/api/activity/audit`, `/api/users/audit-logs`, `/api/activity`).
+  - Endpoint `GET /api/activity/audit` và `GET /api/reports/audit-logs-export` chỉ cho phép `ADMIN`, kiểm tra tham số lọc bằng Zod và hỗ trợ xuất Excel theo bộ lọc.
 
 ## 4. Các lỗ hổng đã phát hiện và khắc phục trong quá trình phát triển
 

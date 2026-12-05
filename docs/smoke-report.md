@@ -1,8 +1,8 @@
 # Báo cáo Smoke Test Toàn Hệ Thống
 
-- Thời gian chạy: 2026-12-05T10:55:00.383Z
+- Thời gian chạy: 2026-12-05T11:32:40.130Z
 - DB tạm sử dụng: `taskflow_smoke_temp` (đã xóa sau khi chạy xong)
-- Kết quả tổng hợp: **23/23 đạt** (0 lỗi)
+- Kết quả tổng hợp: **28/28 đạt** (0 lỗi)
 
 | # | Hạng mục kiểm tra | Trạng thái | Chi tiết |
 |---|---|---|---|
@@ -29,3 +29,8 @@
 | 21 | GET /api/reports/projects/:id/ai-report-excel (mở được & đủ 4 sheet) | PASS | HTTP 200, sheets=[Tóm tắt, Rủi ro, Nhân sự, Công việc] |
 | 22 | RBAC GET /api/tasks/assignee-suggestions (outsider & EMPLOYEE bị 403) | PASS | outsider=403, employee=403 |
 | 23 | GET /api/tasks/assignee-suggestions (không nhầm :id & đủ breakdown) | PASS | HTTP 200, count=3 |
+| 24 | RBAC GET /api/activity/audit (EMPLOYEE & MANAGER bị 403) | PASS | employee=403, manager=403 |
+| 25 | GET /api/activity/audit (lọc q/user/action và che metadata lồng nhau) | PASS | HTTP 200, metadataMasked=true |
+| 26 | GET /api/activity/audit (ADMIN phân trang, lọc, summary & ghi nhận hành động nhạy cảm) | PASS | HTTP 200, page1=1, page2=1, total=2, paginationFilters=true, hasRoleChangeLog=true |
+| 27 | Ghi log duyệt và từ chối đơn phê duyệt đơn lẻ | PASS | approve=200, reject=200, bothLogged=true |
+| 28 | GET /api/reports/audit-logs-export (ADMIN lọc theo action) | PASS | HTTP 200 |

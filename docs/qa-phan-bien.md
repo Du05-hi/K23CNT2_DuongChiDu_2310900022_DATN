@@ -79,7 +79,10 @@ Tài liệu tổng hợp các câu hỏi thường gặp từ hội đồng bả
 - *Trả lời*: Đo trên DB demo tạm (`docs/evaluation/api-eval.md`, 25 lượt/API), 7 API trọng yếu (Kanban, Gantt, Risks, EVM, Burndown, KPI, Payroll) đều đạt 100% HTTP 200 với p50 từ **10.59–35.80 ms** và p95 từ **11.40–42.17 ms**. Hạn chế là phép đo thực hiện tuần tự trên localhost, chưa phải load test đồng thời nhiều người dùng.
 
 **19. Hệ thống đã có kiểm thử tự động chưa?**
-- *Trả lời*: Có. Gồm 8 bộ test Vitest (48 test cases unit & integration cho Scheduling/CPM, EVM, Risk, KPI, Payroll, ReportPayroll, Gemini Fallback, RBAC), 1 bộ Smoke Test E2E tự tạo/xóa DB tạm (`npm run smoke`), và GitHub Actions CI chạy tự động khi push code.
+- *Trả lời*: Có. Gồm 11 bộ test Vitest (63 test cases unit & integration cho Scheduling/CPM, EVM, Risk, KPI, Payroll, ReportPayroll, ProjectReport, AssigneeSuggestion, AuditLog/maskSensitive, Gemini Fallback, RBAC), 1 bộ Smoke Test E2E tự tạo/xóa DB tạm (`npm run smoke`), và GitHub Actions CI chạy tự động khi push code.
 
-**20. Nếu triển khai thực tế lên server, hệ thống cần bổ sung gì?**
+**20. Nhật ký hoạt động (Audit Log) có làm lộ mật khẩu/token nếu ghi `metadata` không?**
+- *Trả lời*: Không. Mọi `metadata` đều đi qua hàm thuần `maskSensitive(obj)` (tự động che đệ quy các trường chứa `password`, `token`, `secret`, `apiKey`, `authorization` không phân biệt hoa thường thành `"***"`) cả lúc ghi vào MySQL lẫn lúc trả ra API `GET /api/activity/audit` (chỉ `ADMIN` mới được truy cập).
+
+**21. Nếu triển khai thực tế lên server, hệ thống cần bổ sung gì?**
 - *Trả lời*: Cần thay toàn bộ secret trong `.env` (JWT, MySQL, SMTP), chạy sau HTTPS/TLS (Nginx/Cloudflare), chuyển lưu trữ file đính kèm từ `/uploads` cục bộ sang Object Storage (S3/MinIO) và bổ sung sao lưu MySQL tự động hàng ngày.

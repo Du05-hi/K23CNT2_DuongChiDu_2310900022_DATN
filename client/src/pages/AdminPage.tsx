@@ -51,6 +51,8 @@ import {
 import toast from 'react-hot-toast';
 import { User, Role, Department, Project, ActivityLog } from '../types';
 import { apiClient } from '@/services/apiClient';
+import { useAppSelector } from '../store';
+import { AdminAuditLogsTab } from '../components/AdminAuditLogsTab';
 
 interface DashboardStatsData {
   users: { total: number; active: number; inactive: number };
@@ -112,7 +114,9 @@ const actionBadgeStyles: Record<string, string> = {
 };
 
 export const AdminPage: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'users' | 'departments' | 'stats'>('users');
+  const { user: currentUser } = useAppSelector((state) => state.auth);
+  const isAdmin = currentUser?.role === 'ADMIN';
+  const [activeTab, setActiveTab] = useState<'users' | 'departments' | 'stats' | 'audit'>('users');
   const [deptViewMode, setDeptViewMode] = useState<'grid' | 'organogram'>('grid');
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -668,7 +672,7 @@ export const AdminPage: React.FC = () => {
       {/* ============================================================== */}
       {/* 3. MAIN TABS NAVIGATION */}
       {/* ============================================================== */}
-      <nav className="flex p-1.5 rounded-3xl bg-slate-200/70 border border-slate-300/80 dark:bg-slate-900/90 dark:border-slate-800 max-w-2xl backdrop-blur-xl shadow-inner gap-1">
+      <nav className="flex flex-wrap p-1.5 rounded-3xl bg-slate-200/70 border border-slate-300/80 dark:bg-slate-900/90 dark:border-slate-800 max-w-4xl backdrop-blur-xl shadow-inner gap-1">
         <button
           type="button"
           onClick={() => setActiveTab('users')}
@@ -707,6 +711,21 @@ export const AdminPage: React.FC = () => {
           <BarChart3 className="w-4 h-4" />
           <span>Nhật Ký & Analytics</span>
         </button>
+
+        {isAdmin && (
+          <button
+            type="button"
+            onClick={() => setActiveTab('audit')}
+            className={`flex-1 flex items-center justify-center gap-2 py-2.5 text-xs font-bold rounded-2xl transition-all cursor-pointer ${
+              activeTab === 'audit'
+                ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-500/25'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-slate-800/60'
+            }`}
+          >
+            <Activity className="w-4 h-4" />
+            <span>Nhật ký hoạt động</span>
+          </button>
+        )}
       </nav>
 
       {/* ============================================================== */}
@@ -1520,6 +1539,18 @@ export const AdminPage: React.FC = () => {
                 </div>
               </div>
             </div>
+          </motion.div>
+        )}
+
+        {activeTab === 'audit' && isAdmin && (
+          <motion.div
+            key="tab-audit"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -12 }}
+            transition={{ duration: 0.2 }}
+          >
+            <AdminAuditLogsTab users={users} />
           </motion.div>
         )}
       </AnimatePresence>

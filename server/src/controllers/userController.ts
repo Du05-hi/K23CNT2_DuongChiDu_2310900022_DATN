@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { prisma } from '../config/prisma';
 import { AuthenticatedRequest } from '../middlewares/authMiddleware';
 import { logActivity } from '../services/activityLogService';
+import { maskSensitive } from '../utils/maskSensitive';
 import { sendPaginated } from '../utils/responseHelper';
 
 /**
@@ -1299,7 +1300,12 @@ export const getAuditLogs = async (req: AuthenticatedRequest, res: Response): Pr
       prisma.activityLog.count({ where }),
     ]);
 
-    sendPaginated(res, logs, total, pageNum, limitNum, 'Lấy danh sách nhật ký hệ thống thành công.');
+    const safeLogs = logs.map((log) => ({
+      ...log,
+      metadata: log.metadata ? maskSensitive(log.metadata) : log.metadata,
+    }));
+
+    sendPaginated(res, safeLogs, total, pageNum, limitNum, 'Lấy danh sách nhật ký hệ thống thành công.');
   } catch (error: any) {
     console.error('Lỗi getAuditLogs:', error);
     res.status(500).json({

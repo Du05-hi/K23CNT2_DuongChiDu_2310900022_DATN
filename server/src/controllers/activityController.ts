@@ -1,6 +1,8 @@
 import { Response } from 'express';
 import { prisma } from '../config/prisma';
 import { AuthenticatedRequest } from '../middlewares/authMiddleware';
+import { getAuditLogsWithSummary } from '../services/activityLogService';
+import { maskSensitive } from '../utils/maskSensitive';
 
 export const getRecentActivities = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
@@ -49,9 +51,10 @@ export const getRecentActivities = async (req: AuthenticatedRequest, res: Respon
 
     const data = logs.map((log) => {
       const action = log.action.toUpperCase();
-      const metadata = log.metadata && typeof log.metadata === 'object'
-        ? log.metadata as Record<string, unknown>
+      const rawMetadata = log.metadata && typeof log.metadata === 'object'
+        ? maskSensitive(log.metadata as Record<string, unknown>)
         : {};
+      const metadata = rawMetadata as Record<string, unknown>;
       const verb = action.includes('COMMENT')
         ? 'commented'
         : action.includes('COMPLETED') || action.includes('DONE')
@@ -85,6 +88,38 @@ export const getRecentActivities = async (req: AuthenticatedRequest, res: Respon
       success: false,
       message: 'Lỗi máy chủ khi lấy lịch sử hoạt động.',
       error: error.message,
+    });
+  }
+};
+
+/**
+ * GET /api/activity/audit (Chỉ ADMIN)
+ * Lấy danh sách nhật ký kiểm toán phân trang phía server + thống kê 7 ngày gần nhất
+ */
+export const getAdminAuditLogs = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  try {
+    const query = req.query as Record<string, any>;
+    const result = await getAuditLogsWithSummary({
+      q: query.q,
+      userId: query.userId,
+      action: query.action,
+      entityType: query.entityType,
+      from: query.from,
+      to: query.to,
+      page: query.page,
+      pageSize: query.pageSize,
+    });
+
+    res.status(200).json({
+      success: true,
+      data: result,
+    });
+  } catch (error: any) {
+    console.error('Lỗi getAdminAuditLogs:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Lỗi máy chủ khi lấy nhật ký kiểm toán.',
+      error: error?.message,
     });
   }
 };

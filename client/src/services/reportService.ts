@@ -310,8 +310,24 @@ export const reportService = {
   },
 
   // 8. Xuất toàn bộ dữ liệu kiểm toán hệ thống (.xlsx)
-  async downloadAuditLogsExcel(): Promise<void> {
+  async downloadAuditLogsExcel(filters?: {
+    q?: string;
+    userId?: string;
+    action?: string;
+    entityType?: string;
+    from?: string;
+    to?: string;
+  }): Promise<void> {
+    const params: Record<string, string> = {};
+    if (filters?.q?.trim()) params.q = filters.q.trim();
+    if (filters?.userId && filters.userId !== 'ALL') params.userId = filters.userId;
+    if (filters?.action && filters.action !== 'ALL') params.action = filters.action;
+    if (filters?.entityType && filters.entityType !== 'ALL') params.entityType = filters.entityType;
+    if (filters?.from) params.from = filters.from;
+    if (filters?.to) params.to = filters.to;
+
     const response = await apiClient.get('/reports/audit-logs-export', {
+      params,
       responseType: 'blob',
     });
     const defaultName = `Audit_Logs_${new Date().toISOString().slice(0, 10)}.xlsx`;
