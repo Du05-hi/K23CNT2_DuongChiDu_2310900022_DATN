@@ -14,7 +14,10 @@ import {
   getMyPerformance,
 } from '../controllers/reportController';
 import { getProjectBurndown, getProjectEvm } from '../controllers/evmController';
+import { exportAiProjectReportExcel } from '../controllers/projectReportController';
 import { authenticateToken, authorizeRoles } from '../middlewares/authMiddleware';
+import { validate } from '../middlewares/validate';
+import { projectReportQuerySchema } from '../validators/schemas';
 
 const router = express.Router();
 
@@ -57,6 +60,13 @@ router.get('/projects', authorizeRoles('ADMIN', 'MANAGER', 'EMPLOYEE'), getRepor
 // Xuất file Excel tiến độ WBS dự án (.xlsx)
 router.get('/projects/:projectId/export-excel', authorizeRoles('ADMIN', 'MANAGER'), exportProjectWbsExcel);
 router.get('/projects/:id/export-excel', authorizeRoles('ADMIN', 'MANAGER'), exportProjectWbsExcel);
+
+// Xuất file Excel báo cáo dự án AI 4 sheet (.xlsx) — kiểm tra quyền trong controller (ADMIN / MANAGER / PROJECT_MANAGER)
+router.get(
+  '/projects/:projectId/ai-report-excel',
+  validate({ query: projectReportQuerySchema }),
+  exportAiProjectReportExcel
+);
 
 // Xuất báo cáo năng suất nhóm ra file Excel (.xlsx)
 router.get('/team-productivity-excel', authorizeRoles('ADMIN', 'MANAGER'), exportTeamProductivityExcel);

@@ -57,7 +57,8 @@
    - Chốt lương nhân sự, khóa/mở khóa kỳ lương (`PayrollPeriod`), xuất Excel & PDF.
 6. **Trợ lý AI Gemini (Có Fallback an toàn)**:
    - Chat hỏi đáp dữ liệu dự án trực tiếp, phân rã WBS & DoD, phân tích rủi ro phòng ban, bóc tách câu lệnh giọng nói tiếng Việt.
-   - Gắn header `X-AI-Source` (`gemini` hoặc `fallback`) để minh bạch nguồn phản hồi.
+   - **Báo cáo Dự án Tự động bằng AI**: Tổng hợp tiến độ, EVM, Burndown, Top 5 rủi ro, tải nhân sự, đơn chờ duyệt và hạn chót 7 ngày tới; hỗ trợ xuất Excel 4 sheet (`Tóm tắt`, `Rủi ro`, `Nhân sự`, `Công việc`) và In / Lưu PDF.
+   - Gắn header `X-AI-Source` / `meta.source` (`gemini` hoặc `fallback`) để minh bạch nguồn phản hồi.
 
 ---
 

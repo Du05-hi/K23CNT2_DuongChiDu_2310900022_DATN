@@ -13,7 +13,8 @@ import { authenticateToken } from '../middlewares/authMiddleware';
 import { aiRateLimiter } from '../middlewares/rateLimiter';
 import { attachAiMeta } from '../middlewares/aiMeta';
 import { validate } from '../middlewares/validate';
-import { aiChatSchema, aiVoiceSchema } from '../validators/schemas';
+import { aiChatSchema, aiProjectReportSchema, aiVoiceSchema } from '../validators/schemas';
+import { generateAiProjectReport } from '../controllers/projectReportController';
 
 const router = express.Router();
 
@@ -46,5 +47,8 @@ router.post('/search', searchTasksNL);
 
 // 6. Huấn luyện Gemini AI Voice đa ý định tiếng Việt tự nhiên
 router.post('/voice-command', validate({ body: aiVoiceSchema }), handleVoiceCommand);
+
+// 7. Báo cáo dự án tự động bằng AI (kèm Smart Fallback)
+router.post('/project-report', validate({ body: aiProjectReportSchema }), generateAiProjectReport);
 
 export default router;

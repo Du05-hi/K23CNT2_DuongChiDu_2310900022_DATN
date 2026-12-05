@@ -59,6 +59,9 @@ Tài liệu tổng hợp các câu hỏi thường gặp từ hội đồng bả
 **15. Làm sao chống lạm dụng API AI tốn chi phí/quota?**
 - *Trả lời*: Áp dụng `aiRateLimiter` theo user trên toàn bộ `/api/ai/*`, kết hợp In-Memory Cache (TTL 5 phút) để tránh gọi trùng lặp cùng một ngữ cảnh.
 
+**16. AI có bịa số liệu khi viết Báo cáo dự án tự động không?**
+- *Trả lời*: Không. Toàn bộ số liệu (tiến độ, SPI/CPI/EAC, Burndown, Top 5 rủi ro, tải nhân sự, đơn chờ duyệt, hạn chót 7 ngày) được tính trước bằng **hàm thuần** `buildProjectReportData` từ dữ liệu thật trong DB; Gemini chỉ nhận JSON số liệu đã tính sẵn kèm prompt ràng buộc nghiêm ngặt không suy đoán ngoài dữ liệu để viết phần diễn giải Markdown. Nếu Gemini lỗi/429 hoặc tắt, hệ thống chuyển sang **Bộ quy tắc nội bộ** (`buildFallbackNarrative`) đọc trực tiếp từ cùng object số liệu và gắn nhãn nguồn rõ ràng trên UI (`"Phân tích bởi AI"` vs `"Bộ quy tắc nội bộ"`). Khi thiếu dữ liệu giờ công/ngày kế hoạch, chỉ số EVM hiển thị `"Chưa đủ dữ liệu"` (`null`) thay vì ép về `0`.
+
 ---
 
 ## Nhóm 4: Bảo mật, Kiểm thử & Triển khai

@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { execSync, spawn, ChildProcess } from 'child_process';
 import fs from 'fs';
 import path from 'path';
+import ExcelJS from 'exceljs';
 import { PrismaClient } from '@prisma/client';
 
 const SMOKE_DB_NAME = 'taskflow_smoke_temp';
@@ -160,6 +161,7 @@ async function main(): Promise<void> {
       PORT: String(SMOKE_PORT),
       ENABLE_CRON: 'false',
       NODE_ENV: 'test',
+      GEMINI_API_KEY: '',
     };
 
     console.log('[SMOKE] Chạy prisma migrate deploy...');
@@ -364,6 +366,61 @@ async function main(): Promise<void> {
       'Cô lập phạm vi dự án (non-member bị chặn)',
       scopeOk,
       `seesMainProj=${seesMainProj}, gantt=${outsiderGantt.status}, risks=${outsiderRisks.status}, burndown=${outsiderBd.status}`
+    );
+
+    // 9. Báo cáo dự án tự động AI & Xuất Excel 4 sheet
+    const empProjReport = await apiReq('POST', '/ai/project-report', employee.token, {
+      projectId,
+      period: 'week',
+    });
+    const outProjReport = await apiReq('POST', '/ai/project-report', outsider.token, {
+      projectId,
+      period: 'week',
+    });
+    record(
+      'RBAC POST /api/ai/project-report (EMPLOYEE & outsider bị 403)',
+      empProjReport.status === 403 && outProjReport.status === 403,
+      `employee=${empProjReport.status}, outsider=${outProjReport.status}`
+    );
+
+    const mgrProjReport = await apiReq('POST', '/ai/project-report', manager.token, {
+      projectId,
+      period: 'week',
+    });
+    const repPayload = mgrProjReport.json?.data;
+    const repInvalidNum = hasInvalidNumber(repPayload?.data);
+    record(
+      'POST /api/ai/project-report (Gemini tắt -> 200 Smart Fallback)',
+      mgrProjReport.status === 200 &&
+        Boolean(repPayload?.data) &&
+        typeof repPayload?.narrative === 'string' &&
+        repPayload.narrative.includes('## Tóm tắt điều hành') &&
+        mgrProjReport.json?.meta?.source === 'fallback' &&
+        repInvalidNum === null,
+      `HTTP ${mgrProjReport.status}, source=${mgrProjReport.json?.meta?.source}, invalidNum=${repInvalidNum ?? 'none'}`
+    );
+
+    const excelFetch = await fetch(
+      `${BASE_URL}/reports/projects/${projectId}/ai-report-excel?period=week`,
+      {
+        headers: { Authorization: `Bearer ${manager.token}` },
+      }
+    );
+    let excelSheetsOk = false;
+    let excelSheetNames: string[] = [];
+    if (excelFetch.status === 200) {
+      const ab = await excelFetch.arrayBuffer();
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(ab);
+      excelSheetNames = wb.worksheets.map((ws) => ws.name);
+      excelSheetsOk = ['Tóm tắt', 'Rủi ro', 'Nhân sự', 'Công việc'].every((name) =>
+        excelSheetNames.includes(name)
+      );
+    }
+    record(
+      'GET /api/reports/projects/:id/ai-report-excel (mở được & đủ 4 sheet)',
+      excelFetch.status === 200 && excelSheetsOk,
+      `HTTP ${excelFetch.status}, sheets=[${excelSheetNames.join(', ')}]`
     );
 
     if (serverStderr.trim()) {

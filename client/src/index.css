@@ -167,3 +167,30 @@
 .gradient-card {
   background: linear-gradient(135deg, rgba(79, 70, 229, 0.08) 0%, rgba(124, 58, 237, 0.08) 100%);
 }
+
+/* Chế độ in / lưu PDF cho Báo cáo dự án AI */
+@media print {
+  body.printing-ai-report * {
+    visibility: hidden !important;
+  }
+  body.printing-ai-report .ai-report-printable,
+  body.printing-ai-report .ai-report-printable * {
+    visibility: visible !important;
+  }
+  body.printing-ai-report .ai-report-printable {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    max-height: none !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    padding: 16px !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+  body.printing-ai-report .no-print {
+    display: none !important;
+  }
+}

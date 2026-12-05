@@ -1,8 +1,8 @@
 # Báo cáo Smoke Test Toàn Hệ Thống
 
-- Thời gian chạy: 2026-11-30T12:18:15.753Z
+- Thời gian chạy: 2026-12-05T10:46:49.060Z
 - DB tạm sử dụng: `taskflow_smoke_temp` (đã xóa sau khi chạy xong)
-- Kết quả tổng hợp: **18/18 đạt** (0 lỗi)
+- Kết quả tổng hợp: **21/21 đạt** (0 lỗi)
 
 | # | Hạng mục kiểm tra | Trạng thái | Chi tiết |
 |---|---|---|---|
@@ -24,3 +24,6 @@
 | 16 | GET /api/notifications | PASS | HTTP 200 |
 | 17 | RBAC EMPLOYEE bị chặn 403 ở API quản trị/KPI người khác | PASS | EMPLOYEE -> /users/dashboard-stats=403, EMPLOYEE -> /reports/enterprise-summary=403, EMPLOYEE -> /reports/manager-summary=403, EMPLOYEE -> /reports/projects/:id/evm=403, EMPLOYEE -> POST /kpi/calculate=403, EMPLOYEE -> /kpi/user/:otherId=403 |
 | 18 | Cô lập phạm vi dự án (non-member bị chặn) | PASS | seesMainProj=false, gantt=403, risks=403, burndown=403 |
+| 19 | RBAC POST /api/ai/project-report (EMPLOYEE & outsider bị 403) | PASS | employee=403, outsider=403 |
+| 20 | POST /api/ai/project-report (Gemini tắt -> 200 Smart Fallback) | PASS | HTTP 200, source=fallback, invalidNum=none |
+| 21 | GET /api/reports/projects/:id/ai-report-excel (mở được & đủ 4 sheet) | PASS | HTTP 200, sheets=[Tóm tắt, Rủi ro, Nhân sự, Công việc] |

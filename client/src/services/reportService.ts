@@ -323,6 +323,26 @@ export const reportService = {
       response.headers['content-disposition']
     );
   },
+
+  // 9. Xuất báo cáo dự án AI 4 sheet (.xlsx)
+  async downloadAiProjectReportExcel(
+    projectId: string,
+    period: 'week' | 'month',
+    projectName?: string
+  ): Promise<void> {
+    const response = await apiClient.get(`/reports/projects/${projectId}/ai-report-excel`, {
+      params: { period },
+      responseType: 'blob',
+    });
+    const defaultName = `BaoCao_AI_${projectName || projectId}_${period}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    triggerFileDownload(
+      new Blob([response.data], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      }),
+      defaultName,
+      response.headers['content-disposition']
+    );
+  },
 };
 
 export default reportService;

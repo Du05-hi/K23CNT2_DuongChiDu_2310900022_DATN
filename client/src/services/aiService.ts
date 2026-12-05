@@ -8,6 +8,109 @@ export interface AiMeta {
   model?: string;
 }
 
+export type ReportPeriod = 'week' | 'month';
+
+export interface ProjectAiReportData {
+  project: {
+    id: string;
+    name: string;
+    status: string;
+    startDate: string | null;
+    endDate: string | null;
+  };
+  period: ReportPeriod;
+  periodLabel: string;
+  periodStart: string;
+  periodEnd: string;
+  referenceDate: string;
+  progress: {
+    totalTasks: number;
+    completedInPeriod: number;
+    completedTotal: number;
+    inProgress: number;
+    todo: number;
+    overdue: number;
+    completionRate: number;
+  };
+  topRisks: Array<{
+    taskId: string;
+    title: string;
+    status: string;
+    priority: string;
+    dueDate: string | null;
+    assigneeName: string;
+    score: number;
+    level: RiskLevel;
+    factors: Array<{ key: string; label: string; points: number; detail: string }>;
+  }>;
+  evm: {
+    hasEnoughData: boolean;
+    insufficientData: boolean;
+    BAC: number;
+    PV: number;
+    EV: number;
+    AC: number;
+    SPI: number | null;
+    CPI: number | null;
+    EAC: number | null;
+    VAC: number | null;
+    statusSummary: 'ON_TRACK' | 'WARNING' | 'CRITICAL' | 'INSUFFICIENT_DATA';
+    dataQualityWarnings: string[];
+    interpretations: string[];
+  };
+  burndown: {
+    hasEnoughData: boolean;
+    insufficientData: boolean;
+    totalEstimatedHours: number;
+    currentRemainingHours: number;
+    burnRate7Days: number;
+    predictedEndDate: string | null;
+    actualCompletedDate: string | null;
+    statusText: string;
+  };
+  memberWorkloads: Array<{
+    userId: string;
+    name: string;
+    role: string;
+    hoursLoggedInPeriod: number;
+    openTasksCount: number;
+    remainingHours: number;
+    isOverloaded: boolean;
+    overloadReason: string | null;
+  }>;
+  pendingApprovals: {
+    count: number;
+    items: Array<{
+      id: string;
+      title: string;
+      type: string;
+      priority: string;
+      requesterName: string;
+      taskTitle: string | null;
+      createdAt: string | null;
+    }>;
+  };
+  upcomingDeadlines: {
+    count: number;
+    items: Array<{
+      taskId: string;
+      title: string;
+      status: string;
+      priority: string;
+      dueDate: string;
+      assigneeName: string;
+      daysLeft: number;
+    }>;
+  };
+}
+
+export interface ProjectAiReportResponse {
+  data: ProjectAiReportData;
+  narrative: string;
+  meta: AiMeta;
+  generatedAt: string;
+}
+
 export interface SubTaskSuggestion {
   title: string;
   estimatedHours: number;
@@ -174,6 +277,17 @@ export const aiService = {
       console.error('Lỗi khi chat với dữ liệu live AI:', error);
       throw error;
     }
+  },
+
+  async generateProjectReport(
+    projectId: string,
+    period: ReportPeriod
+  ): Promise<ProjectAiReportResponse> {
+    const response = await api.post<any>('/ai/project-report', {
+      projectId,
+      period,
+    });
+    return unwrap<ProjectAiReportResponse>(response);
   },
 };
 

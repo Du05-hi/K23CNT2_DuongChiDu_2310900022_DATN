@@ -132,3 +132,15 @@ Hàm `computeBurndown` tính chuỗi dữ liệu theo từng ngày từ `startDa
   - Nếu `remainingToday <= 0`, trả về `actualCompletedDate`.
   - Nếu `remainingToday > 0` và `burnRate7Days > 0`: `daysNeeded = ceil(remainingToday / burnRate7Days)` (giới hạn tối đa `730` ngày) để tính `predictedEndDate`, và với các ngày tương lai `predictedRemaining = round2(max(0, remainingToday - burnRate7Days * daysAhead))`.
 - **Cảnh báo thiếu dữ liệu (`insufficientData`, `reasons`, `nullReasons`)**: Khi dự án thiếu ngày bắt đầu/kết thúc, thiếu `estimatedHours`, hoặc ở EVM khi `PV = 0` / `AC = 0` khiến `SPI`, `CPI`, `EAC`, `VAC` mang giá trị `null`, hệ thống trả về `insufficientData = true`, danh sách `reasons` (Burndown) và `nullReasons` (EVM) giải thích rõ nguyên nhân thay vì ép về `0`.
+
+---
+
+## 7. Báo cáo Dự án Tự động (`projectReportService.ts`)
+
+Hàm thuần `buildProjectReportData(input)` tổng hợp dữ liệu dự án theo kỳ (`period: 'week' | 'month'`, 7 ngày hoặc 30 ngày gần nhất tính đến `referenceDate`) từ các hàm thuần có sẵn mà không truy vấn DB hay gọi AI:
+- **Tiến độ (`progress`)**: Tính trên tập task lá (`!isParent`), gồm `totalTasks`, `completedInPeriod`, `completedTotal`, `inProgress` (`IN_PROGRESS` + `REVIEW`), `todo`, `overdue` (chưa `DONE` và `dueDate < referenceDate`), và `completionRate` (%).
+- **Top 5 Rủi ro (`topRisks`)**: Gọi `computeTaskRisk` trên các task chưa `DONE`, sắp xếp giảm dần theo `score`, lấy tối đa 5 task.
+- **EVM & Burndown (`evm`, `burndown`)**: Gọi trực tiếp `computeEvm` và `computeBurndown`, giữ nguyên `dataQualityWarnings` và trạng thái thiếu dữ liệu (`null` thay vì bịa số).
+- **Tải từng thành viên (`memberWorkloads`)**: Tổng hợp giờ `WorkLog` trong kỳ (`hoursLoggedInPeriod`), số task mở (`openTasksCount`), giờ ước lượng còn lại (`remainingHours`), gắn cờ quá tải (`isOverloaded`) khi `openTasksCount >= 5` hoặc `remainingHours > 40` hoặc `hoursLoggedInPeriod > ngưỡng kỳ` (`45h/tuần`, `180h/tháng`).
+- **Hạng mục cần xử lý**: Danh sách đơn phê duyệt đang chờ (`pendingApprovals`) và các task đến hạn trong 7 ngày tới (`upcomingDeadlines`).
+- **Diễn giải (`narrative`)**: Controller gọi Gemini qua `generateContentWithFallback` (cache theo hash dữ liệu `computeReportDataHash`, ràng buộc chỉ dùng số liệu JSON cung cấp); nếu Gemini lỗi/429/tắt thì rơi về hàm thuần `buildFallbackNarrative(data)` sinh đủ 5 mục (*Tóm tắt điều hành, Tiến độ, Rủi ro, Nhân sự và tải công việc, Việc cần xử lý kỳ tới*).

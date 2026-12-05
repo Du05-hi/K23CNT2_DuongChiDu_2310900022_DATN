@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { GanttChart } from '@/components/GanttChart';
 import { BurndownEvmPanel } from '@/components/BurndownEvmPanel';
+import ProjectAiReportModal from '@/components/ProjectAiReportModal';
 
 class PanelErrorBoundary extends React.Component<
   { fallbackTitle: string; children: React.ReactNode },
@@ -194,6 +195,7 @@ export const KanbanPage: React.FC = () => {
   // Modal & Edit State
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
+  const [isAiReportModalOpen, setIsAiReportModalOpen] = useState(false);
   const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
   const [isWorkloadModalOpen, setIsWorkloadModalOpen] = useState(false);
   const [newTaskTitle, setNewTaskTitle] = useState('');
@@ -705,6 +707,19 @@ export const KanbanPage: React.FC = () => {
             <BarChart3 className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
             <span>📊 Xuất Báo Cáo</span>
           </button>
+
+          {/* Nút Báo cáo AI (Chỉ hiện với ADMIN / MANAGER) */}
+          {canManageTasks && (
+            <button
+              type="button"
+              onClick={() => setIsAiReportModalOpen(true)}
+              className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-indigo-700 dark:text-indigo-200 bg-indigo-50 dark:bg-indigo-950/70 border border-indigo-200 dark:border-indigo-800 rounded-xl hover:bg-indigo-100 dark:hover:bg-indigo-900/70 shadow-sm transition active:scale-95 cursor-pointer"
+              title="Tạo báo cáo điều hành dự án tự động bằng AI"
+            >
+              <Sparkles className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+              <span>Báo cáo AI</span>
+            </button>
+          )}
 
           <span className="flex items-center gap-1.5 text-xs text-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 px-3 py-1.5 rounded-full font-medium border border-emerald-200 dark:border-emerald-800/60">
             <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
@@ -1583,6 +1598,16 @@ export const KanbanPage: React.FC = () => {
         projectId={projectId}
         onRebalanceSuccess={loadProjectTasks}
       />
+
+      {/* MODAL BÁO CÁO DỰ ÁN TỰ ĐỘNG BẰNG AI */}
+      {projectId && (
+        <ProjectAiReportModal
+          isOpen={isAiReportModalOpen}
+          onClose={() => setIsAiReportModalOpen(false)}
+          projectId={projectId}
+          projectName={projectDetails?.name}
+        />
+      )}
     </div>
   );
 };

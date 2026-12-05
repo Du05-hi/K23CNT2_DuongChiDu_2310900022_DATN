@@ -220,3 +220,24 @@ export const payrollWhatIfSchema = z
     seniorityLevel: z.string().trim().optional(),
   })
   .passthrough();
+
+export const aiProjectReportSchema = z.object({
+  projectId: z
+    .string('Mã dự án là bắt buộc.')
+    .trim()
+    .min(1, 'Vui lòng cung cấp mã dự án hợp lệ.'),
+  period: z
+    .enum(['week', 'month'], {
+      message: "Kỳ báo cáo chỉ nhận giá trị 'week' hoặc 'month'.",
+    })
+    .default('week'),
+});
+
+export const projectReportQuerySchema = z.object({
+  period: z
+    .enum(['week', 'month'], {
+      message: "Kỳ báo cáo chỉ nhận giá trị 'week' hoặc 'month'.",
+    })
+    .optional()
+    .default('week'),
+});

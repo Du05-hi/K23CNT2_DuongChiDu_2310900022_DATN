@@ -43,3 +43,31 @@ export async function canManageProject(user: AuthUser, projectId: string): Promi
     select: { id: true },
   }));
 }
+
+/**
+ * Kiểm tra quyền quản lý dự án: ADMIN, MANAGER phụ trách dự án/phòng ban,
+ * hoặc thành viên có vai trò PROJECT_MANAGER trong dự án.
+ */
+export async function canManageProjectOrProjectManager(
+  user: AuthUser,
+  projectId: string
+): Promise<boolean> {
+  if (await canManageProject(user, projectId)) {
+    return true;
+  }
+
+  return Boolean(
+    await prisma.project.findFirst({
+      where: {
+        id: projectId,
+        members: {
+          some: {
+            userId: user.id,
+            role: 'PROJECT_MANAGER',
+          },
+        },
+      },
+      select: { id: true },
+    })
+  );
+}
