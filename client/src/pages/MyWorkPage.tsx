@@ -474,9 +474,14 @@ const MyWorkPage: React.FC = () => {
                       <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_260px]">
                         <div>
                           <div className="mb-2 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-                            <span>Progress</span>
+                            <span>{task.isPersonal ? 'Checklist cá nhân' : 'Progress'}</span>
                             <span>{task.progress ?? 0}%</span>
                           </div>
+                          {task.isPersonal && (
+                            <p className="mb-1 text-[10px] text-slate-500 dark:text-slate-400">
+                              Chỉ số cá nhân, không dùng tính KPI
+                            </p>
+                          )}
                           <div className="h-2.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
                             <div className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-violet-500 to-emerald-400" style={{ width: `${task.progress ?? 0}%` }} />
                           </div>

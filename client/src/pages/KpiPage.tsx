@@ -776,10 +776,7 @@ export const KpiPage: React.FC = () => {
           rec.userId === currentStaff.userId
             ? {
                 ...rec,
-                ...liveSimulatedPayroll,
-                status: 'CONFIRMED',
-                confirmedAt: new Date().toISOString(),
-                confirmedBy: 'Tổng Giám Đốc Dương Chí Du',
+                ...res.data,
               }
             : rec
         )
@@ -798,22 +795,7 @@ export const KpiPage: React.FC = () => {
 
       await queryClient.invalidateQueries({ queryKey: ['enterprisePayroll'] });
     } catch (err: any) {
-      setPayrollRecords((prev) =>
-        prev.map((rec) =>
-          rec.userId === currentStaff.userId
-            ? {
-                ...rec,
-                ...liveSimulatedPayroll,
-                status: 'CONFIRMED',
-                confirmedAt: new Date().toISOString(),
-                confirmedBy: 'Tổng Giám Đốc Dương Chí Du',
-              }
-            : rec
-        )
-      );
-      toast.success(
-        `🎉 Đã xác nhận chốt bảng lương kỳ này cho nhân sự ${currentStaff.userName} với mức thực nhận ${liveSimulatedPayroll.totalSalary.toLocaleString('vi-VN')} VNĐ!`
-      );
+      toast.error(err?.response?.data?.message || err?.message || 'Có lỗi khi xác nhận bảng lương.');
     } finally {
       setIsConfirming(false);
     }
@@ -828,14 +810,12 @@ export const KpiPage: React.FC = () => {
         confirmedBy: 'Tổng Giám Đốc Dương Chí Du',
       });
 
-      // Cập nhật state nội bộ
+      const savedRecords = new Map(res.data.map((record) => [record.userId, record]));
       setPayrollRecords((prev) =>
-        prev.map((rec) => ({
-          ...rec,
-          status: 'CONFIRMED',
-          confirmedAt: new Date().toISOString(),
-          confirmedBy: 'Tổng Giám Đốc Dương Chí Du',
-        }))
+        prev.map((rec) => {
+          const saved = savedRecords.get(rec.userId);
+          return saved ? { ...rec, ...saved } : rec;
+        })
       );
 
       // Đợi invalidation và refetch hoàn tất từ backend

@@ -19,17 +19,17 @@ router.use(authenticateToken);
 router.get('/', getEnterprisePayroll);
 
 // POST /api/payroll/lock-period hoặc /finalize: Chốt lương kỳ
-router.post('/lock-period', authorizeRoles('ADMIN', 'MANAGER'), validate({ body: payrollPeriodSchema }), lockPayrollPeriod);
-router.post('/finalize', authorizeRoles('ADMIN', 'MANAGER'), validate({ body: payrollPeriodSchema }), lockPayrollPeriod);
+router.post('/lock-period', authorizeRoles('ADMIN'), validate({ body: payrollPeriodSchema }), lockPayrollPeriod);
+router.post('/finalize', authorizeRoles('ADMIN'), validate({ body: payrollPeriodSchema }), lockPayrollPeriod);
 
 // POST /api/payroll/unlock-period: Mở khóa kỳ lương
-router.post('/unlock-period', authorizeRoles('ADMIN', 'MANAGER'), validate({ body: payrollPeriodSchema }), unlockPayrollPeriod);
+router.post('/unlock-period', authorizeRoles('ADMIN'), validate({ body: payrollPeriodSchema }), unlockPayrollPeriod);
 
 // POST /api/payroll/confirm: Chốt lương từng nhân sự
 router.post('/confirm', authorizeRoles('ADMIN', 'MANAGER'), confirmEnterprisePayroll);
 
 // POST /api/payroll/confirm-all: Chốt lương hàng loạt
-router.post('/confirm-all', authorizeRoles('ADMIN', 'MANAGER'), confirmAllEnterprisePayroll);
+router.post('/confirm-all', authorizeRoles('ADMIN'), confirmAllEnterprisePayroll);
 
 // POST /api/payroll/calculate: Tính toán mô phỏng
 router.post('/calculate', calculateEnterprisePayrollSimulation);

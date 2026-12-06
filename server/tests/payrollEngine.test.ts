@@ -4,6 +4,7 @@ import {
   computeEnterprisePayroll,
   computePayroll3PWhatIf,
   ENTERPRISE_NORMS,
+  sumCategorizedTaskHours,
   validateKpiPerformanceMultipliers,
 } from '../src/services/payrollEngine';
 
@@ -20,6 +21,27 @@ describe('payrollEngine', () => {
     expect(categorizeTaskHours({ title: 'Xây dựng API thanh toán' })).toEqual({
       type: 'PROJECT',
       hours: 8, // fallback 8h
+    });
+  });
+
+  it('không cộng giờ của việc cá nhân vào tổng giờ công', () => {
+    expect(
+      sumCategorizedTaskHours([
+        {
+          title: 'Xây dựng API',
+          actualHours: 12,
+          project: { name: 'Dự án thật' },
+        },
+        {
+          title: 'Nghiên cứu AI cá nhân',
+          actualHours: 30,
+          project: { name: 'Công việc cá nhân & Lịch hẹn' },
+        },
+      ])
+    ).toEqual({
+      managementHours: 0,
+      projectHours: 12,
+      rdHours: 0,
     });
   });
 

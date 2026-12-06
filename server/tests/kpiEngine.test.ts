@@ -45,6 +45,39 @@ describe('kpiEngine', () => {
     expect(res.onTimeRate).toBe(0);
   });
 
+  it('loại việc cá nhân khỏi số task, điểm hoàn thành và điểm đúng hạn', () => {
+    const res = calculateKpiForUser({
+      tasks: [
+        {
+          id: 'project-task',
+          status: 'DONE',
+          priority: 'LOW',
+          dueDate: '2026-04-03T00:00:00Z',
+          completedAt: '2026-04-04T00:00:00Z',
+          updatedAt: '2026-04-04T00:00:00Z',
+          project: { name: 'Dự án thật' },
+        },
+        {
+          id: 'personal-task',
+          status: 'DONE',
+          priority: 'URGENT',
+          dueDate: '2026-04-03T00:00:00Z',
+          completedAt: '2026-04-02T00:00:00Z',
+          updatedAt: '2026-04-02T00:00:00Z',
+          project: { name: 'Công việc cá nhân & Lịch hẹn' },
+        },
+      ],
+    });
+
+    expect(res.totalTasksCount).toBe(1);
+    expect(res.completedTasksCount).toBe(1);
+    expect(res.onTimeTasksCount).toBe(0);
+    expect(res.taskCompletionScore).toBe(40);
+    expect(res.onTimeScore).toBe(0);
+    expect(res.bonusScore).toBe(10);
+    expect(res.totalScore).toBe(50);
+  });
+
   it('tính đúng khi tất cả task hoàn thành đúng hạn và có auto bonus', () => {
     const tasks = [
       {

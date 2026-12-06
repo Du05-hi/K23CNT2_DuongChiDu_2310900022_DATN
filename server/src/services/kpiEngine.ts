@@ -1,3 +1,5 @@
+import { isPersonalProject } from '../utils/personalProject';
+
 export type KpiRank = 'S' | 'A' | 'B' | 'C' | 'D';
 
 export interface KpiTaskInput {
@@ -8,6 +10,7 @@ export interface KpiTaskInput {
   completedAt?: Date | string | null;
   updatedAt: Date | string;
   kpiBonusScore?: number | null;
+  project?: { name?: string | null } | null;
 }
 
 export interface KpiCalculationInput {
@@ -81,7 +84,7 @@ export function determineRank(totalScore: number): string {
  * - 20% điểm đánh giá/thưởng Manager (tối đa 20đ), có trừ penalty nếu có
  */
 export function calculateKpiForUser(input: KpiCalculationInput): KpiCalculationResult {
-  const userTasks = input.tasks ?? [];
+  const userTasks = (input.tasks ?? []).filter((task) => !isPersonalProject(task.project));
   const totalTasksCount = userTasks.length;
   const completedTasks = userTasks.filter((t) => t.status === 'DONE');
   const completedTasksCount = completedTasks.length;

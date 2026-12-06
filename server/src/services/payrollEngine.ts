@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { determineKpiRank, KpiRank } from './kpiEngine';
+import { isPersonalProject } from '../utils/personalProject';
 
 export const DEFAULT_KPI_PERFORMANCE_MULTIPLIERS: Record<KpiRank, number> = {
   S: 1.2,
@@ -84,6 +85,25 @@ export interface CategorizableTask {
   actualHours?: number | null;
   estimatedHours?: number | null;
   project?: { name?: string | null } | null;
+}
+
+export function sumCategorizedTaskHours(tasks: CategorizableTask[]): {
+  managementHours: number;
+  projectHours: number;
+  rdHours: number;
+} {
+  const totals = { managementHours: 0, projectHours: 0, rdHours: 0 };
+
+  for (const task of tasks) {
+    if (isPersonalProject(task.project)) continue;
+
+    const categorized = categorizeTaskHours(task);
+    if (categorized.type === 'MANAGEMENT') totals.managementHours += categorized.hours;
+    else if (categorized.type === 'RD') totals.rdHours += categorized.hours;
+    else totals.projectHours += categorized.hours;
+  }
+
+  return totals;
 }
 
 export interface EnterprisePayrollParams {

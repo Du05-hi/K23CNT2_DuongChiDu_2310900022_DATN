@@ -174,7 +174,7 @@ export interface EnterprisePayrollRecord {
   totalSalary: number;
   monthlySalaryEstimate: number;
   formulaDescription: string;
-  status?: 'CONFIRMED' | 'PENDING';
+  status?: 'CONFIRMED' | 'LOCKED' | 'PENDING';
   confirmedAt?: string | null;
   confirmedBy?: string | null;
 }

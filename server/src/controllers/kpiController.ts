@@ -16,14 +16,26 @@ import {
   computeEnterprisePayroll,
   computePayroll3PWhatIf,
   resolveKpiPerformanceMultipliers,
+  sumCategorizedTaskHours,
   KpiPerformanceMultipliers,
 } from '../services/payrollEngine';
+import { excludePersonalTaskWhere } from '../utils/personalProject';
 
 async function loadKpiPerformanceMultipliers(): Promise<KpiPerformanceMultipliers> {
   const setting = await prisma.systemSetting.findUnique({
     where: { key: 'KPI_PERFORMANCE_MULTIPLIERS' },
   });
   return resolveKpiPerformanceMultipliers(setting?.value ?? null);
+}
+
+function managerCanAccessUser(
+  manager: { id: string; departmentId?: string | null },
+  target: { id: string; departmentId?: string | null }
+): boolean {
+  return (
+    manager.id === target.id ||
+    Boolean(manager.departmentId && manager.departmentId === target.departmentId)
+  );
 }
 
 export { parseKpiDetails, determineKpiRank, ENTERPRISE_NORMS, categorizeTaskHours, computeEnterprisePayroll };
@@ -124,10 +136,15 @@ export const getMyKpi = async (req: AuthenticatedRequest, res: Response): Promis
     });
 
     // Trung bình team (cùng phòng ban nếu có)
+    const scopedUsers = await getScopedUsers({
+      id: user.id,
+      role: user.role,
+      departmentId: user.departmentId,
+    });
     const teamKpiLogs = await prisma.kpiLog.findMany({
       where: {
         period: currentPeriod,
-        user: user.departmentId ? { departmentId: user.departmentId } : undefined,
+        userId: { in: scopedUsers.map((scopedUser) => scopedUser.id) },
       },
     });
 
@@ -152,6 +169,7 @@ export const getMyKpi = async (req: AuthenticatedRequest, res: Response): Promis
     const myTasks = await prisma.task.findMany({
       where: {
         assigneeId: userId,
+        ...excludePersonalTaskWhere,
         updatedAt: { gte: startOfMonth, lte: endOfMonth },
       },
       include: {
@@ -164,6 +182,7 @@ export const getMyKpi = async (req: AuthenticatedRequest, res: Response): Promis
     const myActiveTasks = await prisma.task.findMany({
       where: {
         assigneeId: userId,
+        ...excludePersonalTaskWhere,
         status: { not: 'DONE' },
       },
       include: {
@@ -333,6 +352,7 @@ export async function computeAndPersistKpiForUsers(
   const tasksInPeriod = await prisma.task.findMany({
     where: {
       assigneeId: { in: userIds },
+      ...excludePersonalTaskWhere,
       OR: [
         { completedAt: { gte: startDate, lte: endDate } },
         { updatedAt: { gte: startDate, lte: endDate } },
@@ -816,7 +836,7 @@ export const updateKpiBonus = async (req: AuthenticatedRequest, res: Response): 
       return;
     }
 
-    const { normalizedPeriod } = parsePeriodRange(period);
+    const { startDate, endDate, normalizedPeriod } = parsePeriodRange(period);
     const parsedBonus = Math.max(0, Math.min(20, Math.round(Number(bonusScore) * 10) / 10 || 0));
 
     const user = await prisma.user.findUnique({
@@ -829,7 +849,7 @@ export const updateKpiBonus = async (req: AuthenticatedRequest, res: Response): 
     }
 
     // RBAC: Quản lý chỉ được chấm điểm định tính cho nhân sự thuộc cùng phòng ban
-    if (req.user?.role === 'MANAGER' && req.user.departmentId && user.departmentId !== req.user.departmentId) {
+    if (req.user?.role === 'MANAGER' && !managerCanAccessUser(req.user, user)) {
       res.status(403).json({
         success: false,
         message: 'Bạn chỉ có quyền chấm điểm cho nhân sự thuộc cùng phòng ban với mình.',
@@ -837,6 +857,7 @@ export const updateKpiBonus = async (req: AuthenticatedRequest, res: Response): 
       return;
     }
 
+    await computeAndPersistKpiForUsers([user], normalizedPeriod, startDate, endDate, req.user);
     const existingLog = await prisma.kpiLog.findUnique({
       where: { userId_period: { userId: targetUserId, period: normalizedPeriod } },
     });
@@ -990,11 +1011,7 @@ export const getLeaderboard = async (req: AuthenticatedRequest, res: Response): 
     const targetPeriod = normalizedPeriod;
 
     // Lấy toàn bộ nhân sự đang hoạt động để luôn có Top 3 toàn công ty cho cả ADMIN, MANAGER, EMPLOYEE
-    const activeUsers = await prisma.user.findMany({
-      where: { isActive: true },
-      include: { department: true },
-      orderBy: { name: 'asc' },
-    });
+    const activeUsers = await getScopedUsers(user);
     const activeUserIds = activeUsers.map((u) => u.id);
 
     if (activeUserIds.length === 0) {
@@ -1260,6 +1277,7 @@ export const exportKpiExcel = async (req: AuthenticatedRequest, res: Response): 
     const completedTasks = await prisma.task.findMany({
       where: {
         status: 'DONE',
+        ...excludePersonalTaskWhere,
         updatedAt: { gte: startOfMonth, lte: endOfMonth },
         assigneeId: { in: scopedUserIds },
       },
@@ -1369,7 +1387,7 @@ export const generateAiKpiReview = async (req: AuthenticatedRequest, res: Respon
 
     // Lấy KPI hiện tại của user trong kỳ này
     // RBAC: MANAGER chỉ được phân tích KPI cho nhân sự thuộc cùng phòng ban
-    if (req.user.role === 'MANAGER' && req.user.departmentId && targetUser.departmentId !== req.user.departmentId) {
+    if (req.user.role === 'MANAGER' && !managerCanAccessUser(req.user, targetUser)) {
       res.status(403).json({
         success: false,
         message: 'Bạn chỉ có quyền phân tích AI cho nhân sự thuộc cùng phòng ban với mình.',
@@ -1378,17 +1396,10 @@ export const generateAiKpiReview = async (req: AuthenticatedRequest, res: Respon
     }
 
     // Lấy KPI hiện tại của user trong kỳ này
-    let kpiLog = await prisma.kpiLog.findFirst({
+    await computeAndPersistKpiForUsers([targetUser], period, startDate, endDate, req.user);
+    const kpiLog = await prisma.kpiLog.findFirst({
       where: { userId, period },
     });
-
-    // Nếu chưa có, tự động tính toán KPI cho nhân sự này ngay
-    if (!kpiLog) {
-      await computeAndPersistKpiForUsers([targetUser], period, startDate, endDate);
-      kpiLog = await prisma.kpiLog.findFirst({
-        where: { userId, period },
-      });
-    }
 
     const details = parseKpiDetails(kpiLog?.details);
     const completedTasksCount = kpiLog?.tasksCompleted ?? Number(details.completedTasksCount) ?? 0;
@@ -1422,6 +1433,7 @@ export const generateAiKpiReview = async (req: AuthenticatedRequest, res: Respon
     const userTasksInPeriod = await prisma.task.findMany({
       where: {
         assigneeId: targetUser.id,
+        ...excludePersonalTaskWhere,
         OR: [
           { completedAt: { gte: startDate, lte: endDate } },
           { updatedAt: { gte: startDate, lte: endDate } },
@@ -1588,7 +1600,7 @@ export const saveAiKpiFeedback = async (req: AuthenticatedRequest, res: Response
     }
 
     // RBAC: MANAGER chỉ được lưu nhận xét cho nhân sự cùng phòng ban
-    if (req.user.role === 'MANAGER' && req.user.departmentId && targetUser.departmentId !== req.user.departmentId) {
+    if (req.user.role === 'MANAGER' && !managerCanAccessUser(req.user, targetUser)) {
       res.status(403).json({
         success: false,
         message: 'Bạn chỉ có quyền lưu nhận xét KPI cho nhân sự thuộc cùng phòng ban với mình.',
@@ -1866,6 +1878,7 @@ export const getEnterprisePayroll = async (req: AuthenticatedRequest, res: Respo
           where: {
             assigneeId: { in: userIds },
             status: 'DONE',
+            ...excludePersonalTaskWhere,
             OR: [
               { completedAt: { gte: startDate, lte: endDate } },
               { dueDate: { gte: startDate, lte: endDate } },
@@ -1917,12 +1930,10 @@ export const getEnterprisePayroll = async (req: AuthenticatedRequest, res: Respo
       let rawProjHours = 0;
       let rawRdHours = 0;
 
-      for (const t of userTasks) {
-        const categorized = categorizeTaskHours(t);
-        if (categorized.type === 'MANAGEMENT') rawMgmtHours += categorized.hours;
-        else if (categorized.type === 'RD') rawRdHours += categorized.hours;
-        else rawProjHours += categorized.hours;
-      }
+      const taskHours = sumCategorizedTaskHours(userTasks);
+      rawMgmtHours = taskHours.managementHours;
+      rawProjHours = taskHours.projectHours;
+      rawRdHours = taskHours.rdHours;
 
       const isManager = u.role === 'ADMIN' || u.role === 'MANAGER';
       const taskCount = userTasks.length;
@@ -1931,9 +1942,16 @@ export const getEnterprisePayroll = async (req: AuthenticatedRequest, res: Respo
       const baseProj = isManager ? 160 + (idx % 3) * 20 + taskCount * 10 : 180 + (idx % 4) * 15 + taskCount * 12;
       const baseRd = (idx % 2 === 0 ? 380 : 440) + (idx % 3) * 35 + taskCount * 15;
 
-      const finalMgmtHours = savedDbRecord?.managementHours ?? Math.max(rawMgmtHours, baseMgmt);
-      const finalProjHours = savedDbRecord?.projectHours ?? Math.max(rawProjHours, baseProj);
-      const finalRdHours = savedDbRecord?.rdHours ?? Math.max(rawRdHours, baseRd);
+      const isConfirmed = savedDbRecord?.status === 'CONFIRMED' || savedDbRecord?.status === 'LOCKED';
+      const finalMgmtHours = isConfirmed
+        ? savedDbRecord.managementHours
+        : Math.max(rawMgmtHours, baseMgmt);
+      const finalProjHours = isConfirmed
+        ? savedDbRecord.projectHours
+        : Math.max(rawProjHours, baseProj);
+      const finalRdHours = isConfirmed
+        ? savedDbRecord.rdHours
+        : Math.max(rawRdHours, baseRd);
 
       let seniorityLevel: 'JUNIOR' | 'MIDDLE' | 'SENIOR' | 'TECH_LEAD_DIRECTOR' = 'MIDDLE';
       if (savedDbRecord?.seniorityLevel) {
@@ -1949,8 +1967,6 @@ export const getEnterprisePayroll = async (req: AuthenticatedRequest, res: Respo
       } else {
         seniorityLevel = 'JUNIOR';
       }
-
-      const isConfirmed = savedDbRecord?.status === 'CONFIRMED' || savedDbRecord?.status === 'LOCKED';
 
       const payroll = isConfirmed && savedDbRecord
         ? {
@@ -2081,7 +2097,7 @@ export const confirmEnterprisePayroll = async (req: AuthenticatedRequest, res: R
       confirmedBy = 'Tổng Giám Đốc Dương Chí Du',
     } = req.body;
 
-    const { normalizedPeriod } = parsePeriodRange(period);
+    const { startDate, endDate, normalizedPeriod } = parsePeriodRange(period);
 
     const existingPeriod = await prisma.payrollPeriod.findUnique({
       where: { period: normalizedPeriod },
@@ -2108,6 +2124,14 @@ export const confirmEnterprisePayroll = async (req: AuthenticatedRequest, res: R
       where: { userId_period: { userId, period: normalizedPeriod } },
     });
 
+    if (req.user?.role === 'MANAGER' && !managerCanAccessUser(req.user, user)) {
+      res.status(403).json({
+        success: false,
+        message: 'Bạn chỉ có quyền xác nhận bảng lương của nhân sự thuộc phòng ban mình.',
+      });
+      return;
+    }
+
     if (existingRecord && (existingRecord.status === 'CONFIRMED' || existingRecord.status === 'LOCKED')) {
       res.status(200).json({
         success: true,
@@ -2123,6 +2147,7 @@ export const confirmEnterprisePayroll = async (req: AuthenticatedRequest, res: R
       return;
     }
 
+    await computeAndPersistKpiForUsers([user], normalizedPeriod, startDate, endDate, req.user);
     const [kpiLog, kpiMultipliers] = await Promise.all([
       prisma.kpiLog.findUnique({
         where: { userId_period: { userId, period: normalizedPeriod } },
@@ -2255,8 +2280,27 @@ export const confirmEnterprisePayroll = async (req: AuthenticatedRequest, res: R
  */
 export const confirmAllEnterprisePayroll = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
+    if (req.user?.role !== 'ADMIN') {
+      res.status(403).json({
+        success: false,
+        message: 'Chỉ ADMIN được phép chốt lương hàng loạt toàn công ty.',
+      });
+      return;
+    }
+
     const { period, confirmedBy = 'Tổng Giám Đốc Dương Chí Du' } = req.body;
-    const { normalizedPeriod } = parsePeriodRange(period);
+    const { startDate, endDate, normalizedPeriod } = parsePeriodRange(period);
+
+    const existingPeriod = await prisma.payrollPeriod.findUnique({
+      where: { period: normalizedPeriod },
+    });
+    if (existingPeriod && (existingPeriod.status === 'LOCKED' || existingPeriod.isLocked)) {
+      res.status(400).json({
+        success: false,
+        message: `Kỳ lương ${normalizedPeriod} đã được khóa, không thể chỉnh sửa hoặc xác nhận lại.`,
+      });
+      return;
+    }
 
     const users = await prisma.user.findMany({
       where: { isActive: true },
@@ -2268,17 +2312,22 @@ export const confirmAllEnterprisePayroll = async (req: AuthenticatedRequest, res
     const nowIso = now.toISOString();
     const confirmedList: any[] = [];
 
-    // Tìm các bản ghi đã có trong DB và KpiLog theo lô
-    const [existingRecords, batchKpiLogs, kpiMultipliers] = await Promise.all([
-      prisma.payrollRecord.findMany({
-        where: { period: normalizedPeriod },
-      }),
+    const existingRecords = await prisma.payrollRecord.findMany({
+      where: { period: normalizedPeriod },
+    });
+    const existingRecordMap = new Map(existingRecords.map((r) => [r.userId, r]));
+    const pendingUsers = users.filter((user) => {
+      const existing = existingRecordMap.get(user.id);
+      return !existing || (existing.status !== 'CONFIRMED' && existing.status !== 'LOCKED');
+    });
+    await computeAndPersistKpiForUsers(pendingUsers, normalizedPeriod, startDate, endDate, req.user);
+
+    const [batchKpiLogs, kpiMultipliers] = await Promise.all([
       prisma.kpiLog.findMany({
         where: { period: normalizedPeriod },
       }),
       loadKpiPerformanceMultipliers(),
     ]);
-    const existingRecordMap = new Map(existingRecords.map((r) => [r.userId, r]));
     const batchKpiMap = new Map(batchKpiLogs.map((k) => [k.userId, k]));
 
     for (const [idx, u] of users.entries()) {
@@ -2343,6 +2392,25 @@ export const confirmAllEnterprisePayroll = async (req: AuthenticatedRequest, res
           kpiRank: userKpi?.rank ?? null,
           kpiMultipliers,
         });
+      }
+
+      if (existing && (existing.status === 'CONFIRMED' || existing.status === 'LOCKED')) {
+        record = {
+          id: existing.id,
+          userId: u.id,
+          userName: u.name,
+          userEmail: u.email,
+          userAvatar: u.avatar,
+          departmentName: u.department?.name || 'Phòng Dự Án & Vận Hành',
+          tasksCompleted: 6 + (idx % 5),
+          kpiScore: userKpi?.totalScore ?? 0,
+          status: existing.status,
+          confirmedAt: existing.confirmedAt ? existing.confirmedAt.toISOString() : null,
+          confirmedBy: existing.confirmedBy,
+          ...computed,
+        };
+        confirmedList.push(record);
+        continue;
       }
 
       // Upsert vào DB PayrollRecord
@@ -2465,7 +2533,10 @@ export const confirmAllEnterprisePayroll = async (req: AuthenticatedRequest, res
 
     // 3. Đảm bảo toàn bộ các bản ghi PayrollRecord trong DB được liên kết periodId và chuyển status = 'CONFIRMED'
     await prisma.payrollRecord.updateMany({
-      where: { period: normalizedPeriod },
+      where: {
+        period: normalizedPeriod,
+        status: { notIn: ['CONFIRMED', 'LOCKED'] },
+      },
       data: {
         periodId: lockedPeriod.id,
         status: 'CONFIRMED',
@@ -2520,6 +2591,13 @@ export const unlockPayrollPeriod = async (
     const user = req.user;
     if (!user) {
       res.status(401).json({ success: false, message: 'Chưa xác thực người dùng.' });
+      return;
+    }
+    if (user.role !== 'ADMIN') {
+      res.status(403).json({
+        success: false,
+        message: 'Chỉ ADMIN được phép mở khóa kỳ lương toàn công ty.',
+      });
       return;
     }
 

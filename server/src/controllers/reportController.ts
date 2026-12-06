@@ -10,9 +10,9 @@ import {
 } from '../utils/personalProject';
 import {
   ENTERPRISE_NORMS,
-  categorizeTaskHours,
   computeEnterprisePayroll,
   resolveKpiPerformanceMultipliers,
+  sumCategorizedTaskHours,
 } from '../services/payrollEngine';
 
 const COMPANY_INFO = {
@@ -101,6 +101,7 @@ export async function calculateUserPayrollData(userId: string, targetPeriod?: st
   const tasks = await prisma.task.findMany({
     where: {
       assigneeId: user.id,
+      ...excludePersonalTaskWhere,
       OR: [
         { completedAt: { gte: startDate, lte: endDate } },
         { dueDate: { gte: startDate, lte: endDate } },
@@ -114,23 +115,16 @@ export async function calculateUserPayrollData(userId: string, targetPeriod?: st
 
   let completedTasksCount = 0;
   let onTimeTasksCount = 0;
-  let rawMgmtHours = 0;
-  let rawProjHours = 0;
-  let rawRdHours = 0;
-
-  tasks.forEach((t) => {
-    if (t.status === 'DONE') {
-      completedTasksCount++;
-      const isOnTime =
-        !t.dueDate || !t.completedAt || new Date(t.completedAt) <= new Date(t.dueDate);
-      if (isOnTime) onTimeTasksCount++;
-
-      const categorized = categorizeTaskHours(t);
-      if (categorized.type === 'MANAGEMENT') rawMgmtHours += categorized.hours;
-      else if (categorized.type === 'RD') rawRdHours += categorized.hours;
-      else rawProjHours += categorized.hours;
-    }
-  });
+  const completedTasks = tasks.filter((task) => task.status === 'DONE');
+  completedTasksCount = completedTasks.length;
+  onTimeTasksCount = completedTasks.filter(
+    (task) =>
+      !task.dueDate ||
+      !task.completedAt ||
+      new Date(task.completedAt) <= new Date(task.dueDate)
+  ).length;
+  const { managementHours: rawMgmtHours, projectHours: rawProjHours, rdHours: rawRdHours } =
+    sumCategorizedTaskHours(completedTasks);
 
   const onTimeRate =
     completedTasksCount > 0
@@ -184,9 +178,9 @@ export async function calculateUserPayrollData(userId: string, targetPeriod?: st
       }
     : computeEnterprisePayroll({
         role,
-        managementHours: existingRecord?.managementHours ?? rawMgmtHours,
-        projectHours: existingRecord?.projectHours ?? rawProjHours,
-        rdHours: existingRecord?.rdHours ?? rawRdHours,
+        managementHours: isRecordLockedOrConfirmed ? existingRecord.managementHours : rawMgmtHours,
+        projectHours: isRecordLockedOrConfirmed ? existingRecord.projectHours : rawProjHours,
+        rdHours: isRecordLockedOrConfirmed ? existingRecord.rdHours : rawRdHours,
         standardHourRate: existingRecord?.standardHourRate,
         projectHourRate: existingRecord?.projectHourRate,
         projectScaleFactor: existingRecord?.projectScaleFactor,
@@ -727,9 +721,18 @@ export const exportCompanyPayrollExcel = async (
         ? period.trim()
         : `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 
-    // Lấy tất cả nhân sự trong hệ thống (fallback nếu isActive chưa được bật)
+    const userWhere =
+      req.user?.role === 'MANAGER'
+        ? req.user.departmentId
+          ? {
+              isActive: true,
+              OR: [{ departmentId: req.user.departmentId }, { id: req.user.id }],
+            }
+          : { id: req.user.id }
+        : { isActive: true };
+
     let users = await prisma.user.findMany({
-      where: { isActive: true },
+      where: userWhere,
       include: {
         department: true,
         payrollRecords: {
@@ -742,7 +745,7 @@ export const exportCompanyPayrollExcel = async (
       orderBy: [{ role: 'asc' }, { name: 'asc' }],
     });
 
-    if (!users || users.length === 0) {
+    if ((!users || users.length === 0) && req.user?.role !== 'MANAGER') {
       users = await prisma.user.findMany({
         include: {
           department: true,
@@ -1009,6 +1012,18 @@ export const exportTeamProductivityExcel = async (
     const { projectId } = req.query;
 
     const whereTask: any = { ...excludePersonalTaskWhere };
+    if (req.user?.role === 'MANAGER') {
+      const scopedUsers = await prisma.user.findMany({
+        where: req.user.departmentId
+          ? {
+              isActive: true,
+              OR: [{ departmentId: req.user.departmentId }, { id: req.user.id }],
+            }
+          : { id: req.user.id },
+        select: { id: true },
+      });
+      whereTask.assigneeId = { in: scopedUsers.map((user) => user.id) };
+    }
     if (typeof projectId === 'string' && projectId.trim() && projectId !== 'ALL') {
       whereTask.projectId = projectId.trim();
       const selectedProject = await prisma.project.findUnique({
@@ -1369,9 +1384,15 @@ export const getCompanyAnalytics = async (
     if (!isNaN(year) && !isNaN(month)) {
       const startDate = new Date(year, month - 1, 1);
       const endDate = new Date(year, month, 0, 23, 59, 59, 999);
+      const scopedTaskUsers =
+        userRole === 'MANAGER'
+          ? { assigneeId: { in: validUsers.map((user) => user.id) } }
+          : {};
       doneTasks = await prisma.task.findMany({
         where: {
           status: 'DONE',
+          ...excludePersonalTaskWhere,
+          ...scopedTaskUsers,
           OR: [
             { completedAt: { gte: startDate, lte: endDate } },
             { updatedAt: { gte: startDate, lte: endDate } },
@@ -1386,7 +1407,13 @@ export const getCompanyAnalytics = async (
     // Nếu lọc theo kỳ hiện tại mà rỗng thì fallback lấy toàn bộ task DONE hiện có
     if (!doneTasks || doneTasks.length === 0) {
       doneTasks = await prisma.task.findMany({
-        where: { status: 'DONE' },
+        where: {
+          status: 'DONE',
+          ...excludePersonalTaskWhere,
+          ...(userRole === 'MANAGER'
+            ? { assigneeId: { in: validUsers.map((user) => user.id) } }
+            : {}),
+        },
         include: {
           workLogs: { select: { hours: true } },
         },
@@ -2016,6 +2043,7 @@ export const getMyPerformance = async (
       where: {
         assigneeId: userId,
         status: 'DONE',
+        ...excludePersonalTaskWhere,
       },
       select: {
         id: true,

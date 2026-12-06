@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import ExcelJS from 'exceljs';
 import { PrismaClient } from '@prisma/client';
+import { excludePersonalTaskWhere } from '../src/utils/personalProject';
 
 const SMOKE_DB_NAME = 'taskflow_smoke_temp';
 const SMOKE_PORT = 5099;
@@ -411,6 +412,385 @@ async function main(): Promise<void> {
       `create=${realProjectCreate.status}, projectId=${realProjectId || 'none'}`
     );
 
+    const calculationPeriod = '2035-01';
+    const calculationStart = new Date(Date.UTC(2035, 0, 1) - 24 * 60 * 60 * 1000);
+    const calculationEnd = new Date(Date.UTC(2035, 1, 0, 23, 59, 59, 999) + 24 * 60 * 60 * 1000);
+    const calculationDueDate = new Date('2035-01-15T12:00:00.000Z');
+    let calculationTasksReady = Boolean(realProjectId) && personalCases.length === 3;
+
+    for (const personal of personalCases) {
+      await smokePrisma.task.update({
+        where: { id: personal.taskId },
+        data: {
+          status: 'DONE',
+          dueDate: calculationDueDate,
+          completedAt: startedAt,
+          actualHours: null,
+        },
+      });
+
+      const createdProjectTask = await apiReq('POST', '/tasks', manager.token, {
+        title: `SMOKE_KPI_PROJECT_${Date.now()}_${Math.random().toString(36).slice(2)}`,
+        description: 'Task dự án thật dùng kiểm thử KPI và giờ lương',
+        status: 'DONE',
+        priority: 'LOW',
+        projectId: realProjectId,
+        assigneeId: personal.userId,
+        dueDate: calculationDueDate.toISOString(),
+        actualHours: 777,
+        estimatedHours: 1,
+      });
+      const projectTaskId = createdProjectTask.json?.data?.id;
+      if (createdProjectTask.status !== 201 || !projectTaskId) {
+        calculationTasksReady = false;
+      }
+    }
+
+    const recalculateKpi = await apiReq('POST', '/kpi/calculate', admin.token, {
+      period: calculationPeriod,
+    });
+    let recalculatedKpiMatchesProjectTasks =
+      calculationTasksReady && recalculateKpi.status === 200;
+    for (const { role, userId } of personalCases) {
+      const expectedTasks = await smokePrisma.task.findMany({
+        where: {
+          assigneeId: userId,
+          ...excludePersonalTaskWhere,
+          OR: [
+            { completedAt: { gte: calculationStart, lte: calculationEnd } },
+            { updatedAt: { gte: calculationStart, lte: calculationEnd } },
+            { dueDate: { gte: calculationStart, lte: calculationEnd } },
+            { createdAt: { gte: calculationStart, lte: calculationEnd } },
+            { status: { not: 'DONE' }, createdAt: { lte: calculationEnd } },
+          ],
+        },
+        select: { status: true, dueDate: true, completedAt: true, updatedAt: true },
+      });
+      const expectedCompleted = expectedTasks.filter((task) => task.status === 'DONE');
+      const expectedOnTime = expectedCompleted.filter(
+        (task) =>
+          !task.dueDate ||
+          new Date(task.completedAt || task.updatedAt) <= new Date(task.dueDate)
+      ).length;
+      const kpiLog = await smokePrisma.kpiLog.findUnique({
+        where: { userId_period: { userId, period: calculationPeriod } },
+      });
+      const details =
+        kpiLog?.details && typeof kpiLog.details === 'object'
+          ? (kpiLog.details as Record<string, any>)
+          : {};
+      recalculatedKpiMatchesProjectTasks =
+        recalculatedKpiMatchesProjectTasks &&
+        Boolean(kpiLog) &&
+        details.totalTasksCount === expectedTasks.length &&
+        kpiLog?.tasksCompleted === expectedCompleted.length &&
+        kpiLog?.tasksOnTime === expectedOnTime;
+      if (!kpiLog) {
+        console.error(`[SMOKE] KPI log missing for ${role} ${userId}`);
+      }
+    }
+    record(
+      'Tính lại KPI không tính việc cá nhân cho đủ 3 vai trò',
+      recalculatedKpiMatchesProjectTasks,
+      `POST=${recalculateKpi.status}; so sánh số task/hoàn thành/đúng hạn với tập dự án thật sau bộ lọc`
+    );
+
+    await smokePrisma.payrollRecord.create({
+      data: {
+        period: calculationPeriod,
+        userId: admin.user.id,
+        status: 'PENDING',
+        projectHours: 999,
+      },
+    });
+
+    let payrollHoursExcludePersonal = calculationTasksReady;
+    for (const { role, account } of roleUsers) {
+      const payroll = await apiReq(
+        'GET',
+        `/kpi/enterprise-payroll?period=${calculationPeriod}`,
+        account.token
+      );
+      const rows: any[] = Array.isArray(payroll.json?.data) ? payroll.json.data : [];
+      const row = rows.find((item) => item.userId === account.user.id);
+      payrollHoursExcludePersonal =
+        payrollHoursExcludePersonal &&
+        payroll.status === 200 &&
+        row?.projectHours === 777;
+      if (row?.projectHours !== 777) {
+        console.error(
+          `[SMOKE] Payroll ${role}: HTTP ${payroll.status}, projectHours=${row?.projectHours}`
+        );
+      }
+    }
+    record(
+      'Giờ công/lương chỉ lấy task dự án thật cho đủ 3 vai trò',
+      payrollHoursExcludePersonal,
+      'Mỗi người có task dự án 777 giờ và task cá nhân hoàn thành; kết quả giờ dự án bằng đúng 777'
+    );
+
+    const activeUsersForScope = await smokePrisma.user.findMany({
+      where: { isActive: true },
+      select: { id: true, role: true, departmentId: true, email: true },
+    });
+    let roleScopedKpiPayroll = true;
+    for (const { role, account } of roleUsers) {
+      const [kpiList, leaderboard, payroll] = await Promise.all([
+        apiReq('GET', `/kpi?period=${calculationPeriod}`, account.token),
+        apiReq('GET', `/kpi/leaderboard?period=${calculationPeriod}`, account.token),
+        apiReq(
+          'GET',
+          `/kpi/enterprise-payroll?period=${calculationPeriod}`,
+          account.token
+        ),
+      ]);
+      const expectedUserIds = new Set(
+        activeUsersForScope
+          .filter((user) =>
+            role === 'ADMIN'
+              ? true
+              : role === 'MANAGER'
+                ? (account.user.departmentId
+                    ? user.departmentId === account.user.departmentId
+                    : false) || user.id === account.user.id
+                : user.id === account.user.id
+          )
+          .map((user) => user.id)
+      );
+      const kpiRows: any[] = Array.isArray(kpiList.json?.data) ? kpiList.json.data : [];
+      const leaderboardRows: any[] = Array.isArray(leaderboard.json?.data)
+        ? leaderboard.json.data
+        : [];
+      const payrollRows: any[] = Array.isArray(payroll.json?.data) ? payroll.json.data : [];
+      const inScope = (rows: any[]) => rows.every((row) => expectedUserIds.has(row.userId));
+      roleScopedKpiPayroll =
+        roleScopedKpiPayroll &&
+        kpiList.status === 200 &&
+        leaderboard.status === 200 &&
+        payroll.status === 200 &&
+        kpiRows.length > 0 &&
+        inScope(kpiRows) &&
+        inScope(leaderboardRows) &&
+        inScope(payrollRows);
+    }
+    record(
+      'Phạm vi KPI/lương theo ADMIN, MANAGER và EMPLOYEE',
+      roleScopedKpiPayroll,
+      'EMPLOYEE chỉ nhận bản ghi của mình; MANAGER trong phòng ban; ADMIN toàn công ty'
+    );
+
+    const managerPayrollExportFetch = await fetch(
+      `${BASE_URL}/reports/company-payroll-excel?period=${calculationPeriod}`,
+      { headers: { Authorization: `Bearer ${manager.token}` } }
+    );
+    let managerPayrollExportScoped = false;
+    let exportedPayrollEmails: string[] = [];
+    if (managerPayrollExportFetch.status === 200) {
+      const workbook = new ExcelJS.Workbook();
+      await workbook.xlsx.load(await managerPayrollExportFetch.arrayBuffer());
+      const sheet = workbook.worksheets[0];
+      exportedPayrollEmails = Array.from(
+        new Set(
+          sheet
+            ? Array.from({ length: Math.max(0, sheet.rowCount - 4) }, (_, index) =>
+                sheet.getCell(index + 5, 4).text.trim()
+              ).filter((email) => email.includes('@'))
+            : []
+        )
+      ).sort();
+      const expectedPayrollEmails = activeUsersForScope
+        .filter(
+          (user) =>
+            (manager.user.departmentId &&
+              user.departmentId === manager.user.departmentId) ||
+            user.id === manager.user.id
+        )
+        .map((user) => user.email)
+        .sort();
+      managerPayrollExportScoped =
+        JSON.stringify(exportedPayrollEmails) === JSON.stringify(expectedPayrollEmails);
+    }
+    record(
+      'Báo cáo Excel lương của MANAGER chỉ chứa phòng ban mình',
+      managerPayrollExportFetch.status === 200 && managerPayrollExportScoped,
+      `HTTP ${managerPayrollExportFetch.status}, emails=${exportedPayrollEmails.length}`
+    );
+
+    const otherDepartmentEmployee = manager.user.departmentId
+      ? await smokePrisma.user.findFirst({
+          where: {
+            role: 'EMPLOYEE',
+            isActive: true,
+            departmentId: { not: manager.user.departmentId },
+          },
+          select: { id: true },
+        })
+      : null;
+    const managerPayrollScopeChecks = otherDepartmentEmployee
+      ? await Promise.all([
+          apiReq('POST', '/kpi/enterprise-payroll/confirm', manager.token, {
+            period: '2035-03',
+            userId: otherDepartmentEmployee.id,
+            managementHours: 0,
+            projectHours: 0,
+            rdHours: 0,
+          }),
+          apiReq('POST', '/kpi/enterprise-payroll/confirm-all', manager.token, {
+            period: '2035-03',
+          }),
+          apiReq('POST', '/payroll/lock-period', manager.token, { period: '2035-03' }),
+          apiReq('POST', '/payroll/unlock-period', manager.token, { period: '2035-03' }),
+        ])
+      : [];
+    record(
+      'MANAGER không xác nhận lương ngoài phòng ban hoặc khóa toàn công ty',
+      Boolean(otherDepartmentEmployee) &&
+        managerPayrollScopeChecks.length === 4 &&
+        managerPayrollScopeChecks.every((result) => result.status === 403),
+      managerPayrollScopeChecks.length
+        ? managerPayrollScopeChecks.map((result) => result.status).join(', ')
+        : 'Không tìm thấy user khác phòng ban để kiểm tra'
+    );
+
+    const personalAiReview = await apiReq('POST', '/kpi/ai-review', admin.token, {
+      userId: employee.user.id,
+      period: calculationPeriod,
+    });
+    const employeePersonalTitle = personalCases.find((item) => item.role === 'EMPLOYEE')?.title;
+    const aiReviewExcludesPersonal =
+      personalAiReview.status === 200 &&
+      !JSON.stringify(personalAiReview.json || {}).includes(employeePersonalTitle || 'SMOKE_PRIVATE');
+    record(
+      'AI nhận xét KPI không đưa việc cá nhân vào dữ liệu',
+      aiReviewExcludesPersonal,
+      `HTTP ${personalAiReview.status}, không chứa tiêu đề việc cá nhân của nhân viên`
+    );
+
+    const lockedPeriod = await smokePrisma.payrollPeriod.create({
+      data: {
+        period: calculationPeriod,
+        status: 'LOCKED',
+        isLocked: true,
+        lockedAt: startedAt,
+        lockedBy: admin.user.id,
+      },
+    });
+    const lockedRecord = await smokePrisma.payrollRecord.create({
+      data: {
+        periodId: lockedPeriod.id,
+        period: calculationPeriod,
+        userId: manager.user.id,
+        status: 'LOCKED',
+        projectHours: 321,
+        totalSalary: 123456,
+        confirmedAt: startedAt,
+        confirmedBy: admin.user.id,
+      },
+    });
+    const lockedRecordBefore = {
+      id: lockedRecord.id,
+      status: lockedRecord.status,
+      projectHours: lockedRecord.projectHours,
+      totalSalary: lockedRecord.totalSalary,
+      updatedAt: lockedRecord.updatedAt.toISOString(),
+      confirmedAt: lockedRecord.confirmedAt?.toISOString() || null,
+      confirmedBy: lockedRecord.confirmedBy,
+    };
+    const recalculateLockedPeriod = await apiReq('POST', '/kpi/calculate', admin.token, {
+      period: calculationPeriod,
+    });
+    const confirmLockedPeriod = await apiReq(
+      'POST',
+      '/kpi/enterprise-payroll/confirm-all',
+      admin.token,
+      { period: calculationPeriod }
+    );
+    const lockedRecordAfter = await smokePrisma.payrollRecord.findUnique({
+      where: { id: lockedRecord.id },
+    });
+    const lockedPeriodAfter = await smokePrisma.payrollPeriod.findUnique({
+      where: { id: lockedPeriod.id },
+    });
+    const lockedRecordUnchanged =
+      recalculateLockedPeriod.status === 200 &&
+      confirmLockedPeriod.status === 400 &&
+      lockedRecordAfter?.status === lockedRecordBefore.status &&
+      lockedRecordAfter.projectHours === lockedRecordBefore.projectHours &&
+      lockedRecordAfter.totalSalary === lockedRecordBefore.totalSalary &&
+      lockedRecordAfter.updatedAt.toISOString() === lockedRecordBefore.updatedAt &&
+      lockedRecordAfter.confirmedAt?.toISOString() === lockedRecordBefore.confirmedAt &&
+      lockedRecordAfter.confirmedBy === lockedRecordBefore.confirmedBy &&
+      lockedPeriodAfter?.status === 'LOCKED' &&
+      lockedPeriodAfter.updatedAt.toISOString() === lockedPeriod.updatedAt.toISOString();
+    record(
+      'Phiếu lương và kỳ LOCKED bất biến khi tính lại/chốt hàng loạt',
+      lockedRecordUnchanged,
+      `KPI=${recalculateLockedPeriod.status}, confirm-all=${confirmLockedPeriod.status}, record và kỳ giữ nguyên`
+    );
+
+    const mixedConfirmPeriod = '2035-02';
+    const existingLockedRecord = await smokePrisma.payrollRecord.create({
+      data: {
+        period: mixedConfirmPeriod,
+        userId: manager.user.id,
+        status: 'LOCKED',
+        projectHours: 456,
+        totalSalary: 654321,
+        confirmedAt: startedAt,
+        confirmedBy: manager.user.id,
+      },
+    });
+    const existingConfirmedRecord = await smokePrisma.payrollRecord.create({
+      data: {
+        period: mixedConfirmPeriod,
+        userId: employee.user.id,
+        status: 'CONFIRMED',
+        projectHours: 789,
+        totalSalary: 987654,
+        confirmedAt: startedAt,
+        confirmedBy: admin.user.id,
+      },
+    });
+    const immutableRecordsBefore = [existingLockedRecord, existingConfirmedRecord].map((record) => ({
+      id: record.id,
+      status: record.status,
+      projectHours: record.projectHours,
+      totalSalary: record.totalSalary,
+      updatedAt: record.updatedAt.toISOString(),
+      confirmedAt: record.confirmedAt?.toISOString() || null,
+      confirmedBy: record.confirmedBy,
+    }));
+    const confirmMixedPeriod = await apiReq(
+      'POST',
+      '/kpi/enterprise-payroll/confirm-all',
+      admin.token,
+      { period: mixedConfirmPeriod }
+    );
+    const immutableRecordsAfter = await Promise.all(
+      [existingLockedRecord.id, existingConfirmedRecord.id].map((id) =>
+        smokePrisma.payrollRecord.findUnique({ where: { id } })
+      )
+    );
+    const immutableExistingPayrolls =
+      confirmMixedPeriod.status === 200 &&
+      immutableRecordsAfter.every((record, index) => {
+        const before = immutableRecordsBefore[index];
+        return (
+          record?.id === before.id &&
+          record.status === before.status &&
+          record.projectHours === before.projectHours &&
+          record.totalSalary === before.totalSalary &&
+          record.updatedAt.toISOString() === before.updatedAt &&
+          record.confirmedAt?.toISOString() === before.confirmedAt &&
+          record.confirmedBy === before.confirmedBy
+        );
+      });
+    record(
+      'Confirm-all giữ nguyên bản ghi LOCKED/CONFIRMED trong kỳ nháp',
+      immutableExistingPayrolls,
+      `HTTP ${confirmMixedPeriod.status}; dữ liệu và trạng thái của cả hai phiếu lương không đổi`
+    );
+
     const myTasksRes = await apiReq('GET', '/tasks/my-tasks', employee.token);
     const projTasksRes = await apiReq('GET', `/tasks/project/${projectId}`, manager.token);
     record(
@@ -492,19 +872,44 @@ async function main(): Promise<void> {
     );
 
     // 5. Đối chiếu tổng lương phiếu lương PDF vs bảng lương của đúng người
-    const pdfRes = await apiReq('GET', '/reports/my-payroll-pdf', employee.token);
+    const payrollComparePeriod = await smokePrisma.payrollPeriod.findFirst({
+      where: {
+        status: 'LOCKED',
+        isLocked: true,
+        period: { lt: calculationPeriod },
+      },
+      orderBy: { period: 'desc' },
+      select: { period: true },
+    });
+    const [pdfRes, lockedPayrollRes] = payrollComparePeriod
+      ? await Promise.all([
+          apiReq(
+            'GET',
+            `/reports/my-payroll-pdf?period=${encodeURIComponent(payrollComparePeriod.period)}`,
+            employee.token
+          ),
+          apiReq(
+            'GET',
+            `/kpi/enterprise-payroll?period=${encodeURIComponent(payrollComparePeriod.period)}`,
+            employee.token
+          ),
+        ])
+      : [{ status: 404, json: null }, { status: 404, json: null }];
     const pdfTotal = pdfRes.json?.data?.salaryBreakdown?.netSalary;
-    const empPayrollList: any[] = Array.isArray(payrollEmpRes.json?.data) ? payrollEmpRes.json.data : [];
+    const empPayrollList: any[] = Array.isArray(lockedPayrollRes.json?.data)
+      ? lockedPayrollRes.json.data
+      : [];
     const empPayrollRow = empPayrollList.find((r) => r.userId === employee.user.id);
     const payrollMatch =
       pdfRes.status === 200 &&
+      lockedPayrollRes.status === 200 &&
       typeof pdfTotal === 'number' &&
       typeof empPayrollRow?.totalSalary === 'number' &&
       Math.abs(pdfTotal - empPayrollRow.totalSalary) < 1;
     record(
-      'Đối chiếu tổng lương phiếu lương = bảng lương',
+      'Đối chiếu phiếu lương và bảng lương của kỳ LOCKED',
       payrollMatch,
-      `my-payroll-pdf=${pdfTotal}, enterprise-payroll=${empPayrollRow?.totalSalary}`
+      `period=${payrollComparePeriod?.period || 'none'}, my-payroll-pdf=${pdfTotal}, enterprise-payroll=${empPayrollRow?.totalSalary}`
     );
 
     // 6. Reports summary, AI Chat, Notifications

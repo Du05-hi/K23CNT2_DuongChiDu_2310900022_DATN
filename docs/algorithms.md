@@ -14,6 +14,9 @@ Với tập công việc được giao trong kỳ (`totalTasksCount > 0`):
 - **Tổng điểm**: `totalScore = clamp(round(taskCompletionScore + onTimeScore + bonusScore - penaltyScore, 1), 0, 100)`
 - **Xếp hạng (`determineKpiRank`)**: `S >= 90`, `A >= 80`, `B >= 65`, `C >= 50`, `D < 50`.
 
+### Phạm vi dữ liệu
+Task thuộc dự án ẩn **“Công việc cá nhân & Lịch hẹn”** bị loại khỏi tập đầu vào trước khi tính số lượng, tỷ lệ hoàn thành, tỷ lệ đúng hạn và điểm KPI. Bộ lọc dùng chung `excludePersonalTaskWhere` ở truy vấn và `isPersonalProject` trong engine; công thức không thay đổi. Không có tính lại hàng loạt lúc khởi động; tính KPI, cập nhật bonus, AI review hoặc xác nhận lương là các thao tác chủ động sẽ tính lại dữ liệu task cho nhân sự/kỳ liên quan.
+
 ### Ví dụ số
 Nhân viên A được giao `10` task, hoàn thành `9` task (`DONE`), trong đó `8` task đúng hạn, Manager thưởng `16` điểm, không có phạt (`0`):
 - `taskCompletionScore = (9 / 10) * 40 = 36.0`

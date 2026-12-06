@@ -109,7 +109,12 @@ describe('reportController.calculateUserPayrollData (thống nhất với payrol
       status: 'DRAFT',
       isLocked: false,
     });
-    mockPrisma.payrollRecord.findUnique.mockResolvedValue(null);
+    mockPrisma.payrollRecord.findUnique.mockResolvedValue({
+      status: 'PENDING',
+      managementHours: 0,
+      projectHours: 500,
+      rdHours: 0,
+    });
     mockPrisma.task.findMany.mockResolvedValue([
       {
         status: 'DONE',
@@ -117,6 +122,15 @@ describe('reportController.calculateUserPayrollData (thống nhất với payrol
         actualHours: 100,
         dueDate: new Date('2026-11-20'),
         completedAt: new Date('2026-11-18'),
+        project: { name: 'Dự án thật' },
+      },
+      {
+        status: 'DONE',
+        title: 'Việc cá nhân',
+        actualHours: 500,
+        dueDate: new Date('2026-11-20'),
+        completedAt: new Date('2026-11-18'),
+        project: { name: 'Công việc cá nhân & Lịch hẹn' },
       },
     ]);
     mockPrisma.kpiLog.findFirst.mockResolvedValue({ totalScore: 92, rank: 'S' });
@@ -129,5 +143,13 @@ describe('reportController.calculateUserPayrollData (thống nhất với payrol
     expect(data!.salaryBreakdown.p3_performanceBonus).toBe(3600000);
     expect(data!.p3).toBe(21600000);
     expect(data!.totalNet).toBe(21600000);
+    expect(data!.salaryBreakdown.p3_baseProjectSalary).toBe(18000000);
+    expect(mockPrisma.task.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          project: { NOT: { name: 'Công việc cá nhân & Lịch hẹn' } },
+        }),
+      })
+    );
   });
 });

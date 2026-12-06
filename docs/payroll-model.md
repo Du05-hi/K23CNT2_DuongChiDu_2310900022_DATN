@@ -12,6 +12,9 @@
 - Nếu nhân sự **chưa có `KpiLog`** trong kỳ đó thì `kpiRank = null`, `kpiMultiplier = 1.0` (`performanceBonus = 0`, không đổi lương).
 - **Không đổi giá trị** của các bản ghi đã `CONFIRMED` hoặc `LOCKED` (kỳ đã khóa giữ nguyên 100%). Chỉ áp dụng khi tính/tính lại cho bản ghi `DRAFT`/`PENDING` hoặc khi tạo mới.
 
+### Việc cá nhân không tính vào KPI/lương
+Task thuộc dự án ẩn **“Công việc cá nhân & Lịch hẹn”** không tham gia tính điểm KPI, giờ công, báo cáo hiệu suất hoặc lương. Các truy vấn task dùng điều kiện loại trừ dùng chung; hàm tổng hợp giờ cũng phòng vệ nếu nhận task cá nhân. Công thức 3P và công thức KPI giữ nguyên. Việc cá nhân vẫn dùng được ở Lịch và “Việc của tôi”. Không có tính lại hàng loạt lúc khởi động; thao tác chủ động tính KPI, AI review, cập nhật bonus hoặc xác nhận lương mới tính lại dữ liệu cho nhân sự/kỳ liên quan. Bản ghi/kỳ `CONFIRMED` hoặc `LOCKED` không bị ghi đè; kỳ nháp tính giờ lại từ task dự án thay vì dùng số giờ PENDING cũ.
+
 ### Bảng hệ số hiệu suất KPI (`KPI_PERFORMANCE_MULTIPLIERS`)
 Cấu hình qua `SystemSetting` key `KPI_PERFORMANCE_MULTIPLIERS` (JSON, validate bằng Zod trong khoảng `[0.5, 1.5]`):
 

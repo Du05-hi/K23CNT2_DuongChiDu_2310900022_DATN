@@ -86,3 +86,6 @@ Tài liệu tổng hợp các câu hỏi thường gặp từ hội đồng bả
 
 **21. Nếu triển khai thực tế lên server, hệ thống cần bổ sung gì?**
 - *Trả lời*: Cần thay toàn bộ secret trong `.env` (JWT, MySQL, SMTP), chạy sau HTTPS/TLS (Nginx/Cloudflare), chuyển lưu trữ file đính kèm từ `/uploads` cục bộ sang Object Storage (S3/MinIO) và bổ sung sao lưu MySQL tự động hàng ngày.
+
+**22. KPI có bị gian lận bằng việc tự tạo không?**
+- *Trả lời*: Việc cá nhân tạo từ Lịch được lưu trong dự án ẩn và bị loại khỏi dữ liệu tính KPI, giờ công, hiệu suất và lương; chỉ task thuộc dự án thật mới đi vào các phép tính này. Người dùng vẫn xem và quản lý việc cá nhân của chính mình ở Lịch/“Việc của tôi”. Công thức KPI và lương không thay đổi. Số liệu kỳ cũ chỉ được cập nhật khi người có quyền chủ động tính lại; phiếu/kỳ đã `CONFIRMED` hoặc `LOCKED` được giữ nguyên.
