@@ -35,8 +35,7 @@ export const PayrollWhatIfPanel: React.FC<PayrollWhatIfPanelProps> = ({
 }) => {
   const selectableRecords = useMemo(() => {
     if (!isEmployee) return records;
-    const own = records.filter((r) => r.userId === currentUserId);
-    return own.length > 0 ? own : records.slice(0, 1);
+    return records.filter((r) => r.userId === currentUserId);
   }, [records, isEmployee, currentUserId]);
 
   const [selectedUserId, setSelectedUserId] = useState<string>('');
@@ -57,6 +56,11 @@ export const PayrollWhatIfPanel: React.FC<PayrollWhatIfPanelProps> = ({
   const [rdHours, setRdHours] = useState<number>(500);
   const [seniorityLevel, setSeniorityLevel] = useState<string>('MIDDLE');
   const [kpiRank, setKpiRank] = useState<'S' | 'A' | 'B' | 'C' | 'D'>('B');
+  const [standardHourRate, setStandardHourRate] = useState<number>(100000);
+  const [projectHourRate, setProjectHourRate] = useState<number>(180000);
+  const [projectScaleFactor, setProjectScaleFactor] = useState<number>(1.2);
+  const [simulationError, setSimulationError] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
   const [simResult, setSimResult] = useState<{
     p1Salary: number;
     p2Salary: number;
@@ -75,6 +79,9 @@ export const PayrollWhatIfPanel: React.FC<PayrollWhatIfPanelProps> = ({
     setProjectHours(Math.round(selectedRecord.projectHours || 0));
     setRdHours(Math.round(selectedRecord.rdHours || selectedRecord.rdCappedHours || 0));
     setSeniorityLevel(selectedRecord.seniorityLevel || 'MIDDLE');
+    setStandardHourRate(selectedRecord.standardHourRate || 100000);
+    setProjectHourRate(selectedRecord.projectHourRate || 180000);
+    setProjectScaleFactor(selectedRecord.projectScaleFactor || 1.2);
     const r = (selectedRecord.kpiRank || 'B').toUpperCase();
     setKpiRank((['S', 'A', 'B', 'C', 'D'].includes(r) ? r : 'B') as 'S' | 'A' | 'B' | 'C' | 'D');
   }, [selectedRecord?.userId]);
@@ -84,6 +91,7 @@ export const PayrollWhatIfPanel: React.FC<PayrollWhatIfPanelProps> = ({
     if (!selectedRecord) return;
     const timer = setTimeout(async () => {
       setCalculating(true);
+      setSimulationError(null);
       try {
         const res = await api.post<{
           success: boolean;
@@ -101,9 +109,9 @@ export const PayrollWhatIfPanel: React.FC<PayrollWhatIfPanelProps> = ({
           managementHours,
           projectHours,
           rdHours,
-          standardHourRate: selectedRecord.standardHourRate,
-          projectHourRate: selectedRecord.projectHourRate,
-          projectScaleFactor: selectedRecord.projectScaleFactor,
+          standardHourRate,
+          projectHourRate,
+          projectScaleFactor,
           seniorityLevel,
           kpiRank,
         });
@@ -120,15 +128,26 @@ export const PayrollWhatIfPanel: React.FC<PayrollWhatIfPanelProps> = ({
           setSimResult(simData);
         }
       } catch (err) {
-        console.warn('Lỗi mô phỏng lương 3P:', err);
-        // Giữ kết quả trước đó nếu lỗi tạm thời
+        console.error('Lỗi mô phỏng lương 3P:', err);
+        setSimulationError('Không thể tính mô phỏng. Vui lòng thử lại.');
       } finally {
         setCalculating(false);
       }
     }, 300);
 
     return () => clearTimeout(timer);
-  }, [selectedRecord, managementHours, projectHours, rdHours, seniorityLevel, kpiRank]);
+  }, [
+    selectedRecord,
+    managementHours,
+    projectHours,
+    rdHours,
+    seniorityLevel,
+    kpiRank,
+    standardHourRate,
+    projectHourRate,
+    projectScaleFactor,
+    retryCount,
+  ]);
 
   if (!selectedRecord) {
     return null;
@@ -165,7 +184,7 @@ export const PayrollWhatIfPanel: React.FC<PayrollWhatIfPanelProps> = ({
           </p>
         </div>
 
-        {!isEmployee ? (
+        {!isEmployee && selectableRecords.length > 1 ? (
           <select
             value={selectedRecord.userId}
             onChange={(e) => setSelectedUserId(e.target.value)}
@@ -269,6 +288,45 @@ export const PayrollWhatIfPanel: React.FC<PayrollWhatIfPanelProps> = ({
                 </button>
               ))}
             </div>
+
+            <div className="grid grid-cols-1 gap-3 border-t border-slate-100 pt-3 dark:border-slate-800 sm:grid-cols-2">
+              <label className="space-y-1 text-xs">
+                <span className="font-semibold text-slate-700 dark:text-slate-200">Đơn giá chuẩn (VNĐ/giờ)</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={10000}
+                  value={standardHourRate}
+                  onChange={(event) => setStandardHourRate(Number(event.target.value))}
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                />
+              </label>
+              <label className="space-y-1 text-xs">
+                <span className="font-semibold text-slate-700 dark:text-slate-200">Đơn giá dự án (VNĐ/giờ)</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={10000}
+                  value={projectHourRate}
+                  onChange={(event) => setProjectHourRate(Number(event.target.value))}
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                />
+              </label>
+              {selectedRecord.isManager && (
+                <label className="space-y-1 text-xs sm:col-span-2">
+                  <span className="font-semibold text-slate-700 dark:text-slate-200">Hệ số quy mô (1,0–1,5)</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={1.5}
+                    step={0.1}
+                    value={projectScaleFactor}
+                    onChange={(event) => setProjectScaleFactor(Number(event.target.value))}
+                    className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                  />
+                </label>
+              )}
+            </div>
           </div>
 
           {/* Thanh chọn Hạng KPI (S/A/B/C/D) */}
@@ -344,6 +402,18 @@ export const PayrollWhatIfPanel: React.FC<PayrollWhatIfPanelProps> = ({
                 {formatVnd(deltaTotal)}
               </span>
             </div>
+            {simulationError && (
+              <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200">
+                <span>{simulationError}</span>
+                <button
+                  type="button"
+                  onClick={() => setRetryCount((count) => count + 1)}
+                  className="shrink-0 rounded-lg border border-rose-300 px-2.5 py-1 font-bold hover:bg-rose-100 dark:border-rose-800 dark:hover:bg-rose-900/50"
+                >
+                  Thử lại
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>

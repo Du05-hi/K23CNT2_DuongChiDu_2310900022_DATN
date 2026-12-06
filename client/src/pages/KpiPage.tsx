@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { PayrollWhatIfPanel } from '@/components/kpi/PayrollWhatIfPanel';
+import { PayrollTab } from '@/components/payroll/PayrollTab';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -56,6 +56,7 @@ import axios from 'axios';
 import toast from 'react-hot-toast';
 import confetti from 'canvas-confetti';
 import { apiClient } from '@/services/apiClient';
+import { reportService } from '@/services/reportService';
 import { useAuth } from '../hooks/useAuth';
 import {
   KpiEmployeeRecord,
@@ -89,6 +90,7 @@ export const KpiPage: React.FC = () => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   });
+  const [payrollPeriod, setPayrollPeriod] = useState(selectedMonth);
   const [selectedDept, setSelectedDept] = useState('ALL');
   const [isCalculating, setIsCalculating] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -106,6 +108,7 @@ export const KpiPage: React.FC = () => {
   const [selectedCertificate, setSelectedCertificate] = useState<CertificateData | null>(null);
   const [userHistoryLogs, setUserHistoryLogs] = useState<any[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  const [selectedPayslipPeriod, setSelectedPayslipPeriod] = useState('');
 
   // AI KPI Review state
   const [aiReviewText, setAiReviewText] = useState<string | null>(null);
@@ -128,6 +131,11 @@ export const KpiPage: React.FC = () => {
     if (periodType === 'year') return selectedYear;
     return selectedMonth;
   }, [periodType, selectedYear, selectedQuarter, selectedMonth]);
+
+  const openPayrollPayslip = (record: EnterprisePayrollRecord) => {
+    setSelectedPayslipRecord(record);
+    setSelectedPayslipPeriod(payrollPeriod);
+  };
 
   // Fetch KPI data
   const { data: fetchedEmployees, isLoading } = useQuery({
@@ -159,14 +167,18 @@ export const KpiPage: React.FC = () => {
     },
   });
 
+  const payrollQueryPeriod = activeTab === 'payroll' ? payrollPeriod : activePeriod;
+  const payrollQueryDepartment = activeTab === 'payroll' ? 'ALL' : selectedDept;
+
   // Fetch Enterprise Payroll Data
   const {
     data: payrollData,
     isLoading: isLoadingPayroll,
+    isError: isPayrollError,
     refetch: refetchPayroll,
   } = useQuery({
-    queryKey: ['enterprisePayroll', activePeriod, selectedDept],
-    queryFn: () => kpiService.getEnterprisePayroll({ period: activePeriod, departmentId: selectedDept }),
+    queryKey: ['enterprisePayroll', payrollQueryPeriod, payrollQueryDepartment],
+    queryFn: () => kpiService.getEnterprisePayroll({ period: payrollQueryPeriod, departmentId: payrollQueryDepartment }),
   });
 
   // Fetch Enterprise 7-Step Workflow
@@ -180,165 +192,27 @@ export const KpiPage: React.FC = () => {
   });
 
   // Enterprise Payroll Records State (single source of truth for Tab 3 & Tab 4)
-  const calculatorRef = useRef<HTMLDivElement>(null);
   const [payrollRecords, setPayrollRecords] = useState<EnterprisePayrollRecord[]>([]);
   const [isConfirming, setIsConfirming] = useState(false);
   const [isConfirmingAll, setIsConfirmingAll] = useState(false);
   const [isUnlocking, setIsUnlocking] = useState(false);
+  const [isExportingPayroll, setIsExportingPayroll] = useState(false);
 
-  // Payroll Calculator Interactive State
-  const [simMode, setSimMode] = useState<'MANAGER' | 'EMPLOYEE'>('MANAGER');
-  const [simStaffId, setSimStaffId] = useState<string>('');
-  const [simMgmtHours, setSimMgmtHours] = useState<number>(660);
-  const [simProjHours, setSimProjHours] = useState<number>(200);
-  const [simRdHours, setSimRdHours] = useState<number>(500);
-  const [simStandardRate, setSimStandardRate] = useState<number>(100000);
-  const [simProjectRate, setSimProjectRate] = useState<number>(180000);
-  const [simScaleFactor, setSimScaleFactor] = useState<number>(1.2);
-  const [simSeniority, setSimSeniority] = useState<'JUNIOR' | 'MIDDLE' | 'SENIOR' | 'TECH_LEAD_DIRECTOR'>('SENIOR');
-
-  // Synchronize incoming API payrollData or fallback to kpiList
+  // Salary rows come only from the role-scoped payroll API.
   useEffect(() => {
     const list = Array.isArray(payrollData) ? payrollData : payrollData?.data;
-    if (list && list.length > 0) {
-      const isLocked =
-        (payrollData && !Array.isArray(payrollData) && (payrollData.isLocked || payrollData.status === 'LOCKED')) ||
-        list.every((e: any) => e.status === 'CONFIRMED');
-      if (isLocked) {
-        setPayrollRecords(list.map((r: any) => ({ ...r, status: 'CONFIRMED' })));
-      } else {
-        setPayrollRecords(list);
-      }
-    } else if (kpiList.length > 0 && payrollRecords.length === 0) {
-      const fallbackList: EnterprisePayrollRecord[] = kpiList.map((emp, idx) => {
-        const isMgr = emp.role === 'ADMIN' || emp.role === 'MANAGER';
-        const taskCount = emp.completedTasksCount || emp.tasksCompleted || 5 + (idx % 4);
-        const baseMgmt = isMgr ? 580 + (idx % 3) * 35 : 180 + (idx % 3) * 20;
-        const baseProj = isMgr ? 180 + (idx % 3) * 15 : 200 + (idx % 3) * 10;
-        const baseRd = 460 + (idx % 3) * 20;
-        const seniority: 'JUNIOR' | 'MIDDLE' | 'SENIOR' | 'TECH_LEAD_DIRECTOR' =
-          emp.role === 'ADMIN'
-            ? 'TECH_LEAD_DIRECTOR'
-            : emp.role === 'MANAGER'
-            ? 'SENIOR'
-            : idx % 2 === 0
-            ? 'MIDDLE'
-            : 'JUNIOR';
-        const stdRate = 100000;
-        const prjRate = 180000;
-        const scale = 1.2;
-        const projConv = baseProj * 3;
-        const rdCap = Math.min(baseRd, 500);
-        const rdExc = Math.max(0, baseRd - 500);
-        const totalConv = baseMgmt + projConv + rdCap;
-
-        let senFactor = 0.2;
-        if (seniority === 'JUNIOR') senFactor = 0.1;
-        else if (seniority === 'MIDDLE') senFactor = 0.2;
-        else if (seniority === 'SENIOR') senFactor = 0.4;
-        else if (seniority === 'TECH_LEAD_DIRECTOR') senFactor = 0.6;
-
-        let mgmtSal = 0;
-        let senAllow = 0;
-        let rdSal = rdCap * stdRate;
-        let prjSal = baseProj * prjRate;
-
-        if (isMgr) {
-          mgmtSal = Math.round(baseMgmt * stdRate * scale);
-          senAllow = Math.round(mgmtSal * senFactor);
-        } else {
-          mgmtSal = Math.round(baseMgmt * stdRate);
-          senAllow = 0;
-        }
-        const totalSal = mgmtSal + senAllow + rdSal + prjSal;
-
-        return {
-          id: emp.id || emp.userId,
-          userId: emp.userId,
-          userName: emp.userName || emp.name || 'Nhân sự',
-          userEmail: emp.userEmail || '',
-          userAvatar: emp.userAvatar || emp.avatar,
-          role: emp.role,
-          isManager: isMgr,
-          departmentName: emp.departmentName || emp.department || 'Phòng Dự Án & Vận Hành',
-          tasksCompleted: taskCount,
-          kpiScore: emp.totalScore || 85,
-          kpiRank: emp.rank || 'A',
-          managementHours: baseMgmt,
-          projectHours: baseProj,
-          projectConvertedHours: projConv,
-          rdHours: baseRd,
-          rdCappedHours: rdCap,
-          rdExceededHours: rdExc,
-          rdMeritEligible: baseRd > 500,
-          totalConvertedHours: totalConv,
-          managementTarget: 660,
-          projectTarget: 200,
-          projectConvertedTarget: 600,
-          rdTarget: 500,
-          totalTarget: 1760,
-          managementPercent: Math.round((baseMgmt / 660) * 100),
-          projectPercent: Math.round((projConv / 600) * 100),
-          rdPercent: Math.round((rdCap / 500) * 100),
-          totalPercent: Math.round((totalConv / 1760) * 100),
-          standardHourRate: stdRate,
-          projectHourRate: prjRate,
-          projectScaleFactor: scale,
-          seniorityLevel: seniority,
-          seniorityFactor: senFactor,
-          managementSalary: mgmtSal,
-          seniorityAllowance: senAllow,
-          rdSalary: rdSal,
-          projectSalary: prjSal,
-          totalSalary: totalSal,
-          monthlySalaryEstimate: totalSal,
-          formulaDescription: isMgr
-            ? `Lương quản lý + Phụ cấp thu hút + Lương R&D + Lương dự án`
-            : `Lương dự án + Lương R&D + Lương vận hành`,
-          status: 'PENDING',
-          confirmedAt: null,
-          confirmedBy: null,
-        };
-      });
-      setPayrollRecords(fallbackList);
-    }
-  }, [payrollData, kpiList]);
-
-  // Handler chọn nhân viên để tính lương
-  const handleSelectStaff = (userId: string) => {
-    setSimStaffId(userId);
-    const staff = payrollRecords.find((e) => e.userId === userId);
-    if (staff) {
-      const isMgr = staff.role === 'ADMIN' || staff.role === 'MANAGER' || staff.isManager;
-      setSimMode(isMgr ? 'MANAGER' : 'EMPLOYEE');
-      if (staff.seniorityLevel) {
-        setSimSeniority(staff.seniorityLevel as any);
-      } else {
-        setSimSeniority(staff.role === 'ADMIN' ? 'TECH_LEAD_DIRECTOR' : staff.role === 'MANAGER' ? 'SENIOR' : 'MIDDLE');
-      }
-      setSimMgmtHours(staff.managementHours > 0 ? staff.managementHours : isMgr ? 580 : 180);
-      setSimProjHours(staff.projectHours > 0 ? staff.projectHours : isMgr ? 180 : 200);
-      setSimRdHours(staff.rdHours > 0 ? staff.rdHours : 480);
-      setSimStandardRate(staff.standardHourRate || 100000);
-      setSimProjectRate(staff.projectHourRate || 180000);
-      setSimScaleFactor(staff.projectScaleFactor || 1.2);
-    }
-  };
-
-  // Đồng bộ nhân viên đầu tiên khi nạp danh sách
-  useEffect(() => {
-    if (payrollRecords.length > 0 && !simStaffId) {
-      handleSelectStaff(payrollRecords[0].userId);
-    }
-  }, [payrollRecords, simStaffId]);
-
+    setPayrollRecords(Array.isArray(list) ? list : []);
+  }, [payrollData]);
   // Recalculate KPI handler
-  const handleRecalculateKpi = async () => {
+  const handleRecalculateKpi = async (
+    targetPeriod = activePeriod,
+    targetDepartment = selectedDept
+  ) => {
     setIsCalculating(true);
     try {
       const res = await apiClient.post('/kpi/calculate', {
-        period: activePeriod,
-        departmentId: selectedDept,
+        period: targetPeriod,
+        departmentId: targetDepartment,
       });
       const raw = res.data;
       const items: KpiEmployeeRecord[] = Array.isArray(raw)
@@ -347,7 +221,7 @@ export const KpiPage: React.FC = () => {
         ? raw.data
         : [];
       setKpiList(items);
-      queryClient.setQueryData(['kpiEmployees', activePeriod, selectedDept], items);
+      queryClient.setQueryData(['kpiEmployees', targetPeriod, targetDepartment], items);
       toast.success(raw?.message || 'Đã tính toán lại điểm KPI toàn diện cho đội ngũ.');
       await queryClient.invalidateQueries({ queryKey: ['kpiEmployees'] });
       await queryClient.invalidateQueries({ queryKey: ['enterprisePayroll'] });
@@ -524,42 +398,6 @@ export const KpiPage: React.FC = () => {
   const targetAchievedCount = filteredEmployees.filter((e) => e.totalScore >= 80).length;
 
   // Danh sách lương đã phân quyền RBAC (dùng cho What-If Simulator để không bị mất lựa chọn khi gõ search)
-  const rbacPayrolls = useMemo(() => {
-    return payrollRecords.filter((p) => {
-      const dept = (p.departmentName || '').toLowerCase();
-      if (isEmployee) {
-        return p.userId === user?.id;
-      }
-      if (isManager && user?.departmentId) {
-        const mgrDeptName = user.department?.name?.toLowerCase();
-        return (
-          (p as any).departmentId === user.departmentId ||
-          (mgrDeptName && dept.includes(mgrDeptName))
-        );
-      }
-      return true;
-    });
-  }, [payrollRecords, isEmployee, isManager, user]);
-
-  const whatIfCurrentUser = useMemo(
-    () =>
-      user
-        ? {
-            id: user.id,
-            name: user.name,
-            email: user.email,
-            role: user.role,
-            avatar: user.avatar || user.avatarUrl || null,
-            departmentName:
-              departments.find((d) => d.id === user.departmentId)?.name ||
-              user.department?.name ||
-              undefined,
-          }
-        : null,
-    [user, departments]
-  );
-
-  // Filtered Payroll list (đồng bộ trực tiếp từ payrollRecords theo RBAC)
   const filteredPayrolls = useMemo(() => {
     return payrollRecords.filter((p) => {
       const name = (p.userName || '').toLowerCase();
@@ -587,48 +425,17 @@ export const KpiPage: React.FC = () => {
   }, [payrollRecords, searchQuery, isEmployee, isManager, user]);
 
   // Nhân sự hiện tại đang được chọn tính lương
-  const currentStaff = useMemo(() => {
-    if (isEmployee) {
-      return payrollRecords.find((e) => e.userId === user?.id) || filteredPayrolls[0] || null;
-    }
-    return (
-      payrollRecords.find((e) => e.userId === simStaffId) ||
-      filteredPayrolls[0] ||
-      payrollRecords[0] ||
-      null
-    );
-  }, [payrollRecords, filteredPayrolls, simStaffId, isEmployee, user]);
-
-  // Bản ghi lương riêng của cá nhân nhân viên (cho Tab 3 Phiếu Lương Cá Nhân)
-  const myEmployeeRecord = useMemo(() => {
-    return payrollRecords.find((r) => r.userId === user?.id) || filteredPayrolls[0] || null;
-  }, [payrollRecords, filteredPayrolls, user]);
-
-  // Trạng thái đã chốt lương của kỳ (đồng bộ từ DB PayrollPeriod)
   const isPeriodLocked = useMemo(() => {
     if (payrollData && !Array.isArray(payrollData)) {
       if (payrollData.isLocked || payrollData.status === 'LOCKED') return true;
     }
-    if (payrollRecords.length > 0 && payrollRecords.every((e) => e.status === 'CONFIRMED')) return true;
+    if (Array.isArray(payrollData) && payrollData.length > 0) {
+      return payrollData.every((record) => record.status === 'CONFIRMED' || record.status === 'LOCKED');
+    }
     return false;
   }, [payrollData, payrollRecords]);
 
   // Thống kê số lượng chốt lương & quỹ lương thực tế
-  const confirmedCount = useMemo(() => {
-    if (isPeriodLocked) return payrollRecords.length;
-    return payrollRecords.filter((e) => e.status === 'CONFIRMED').length;
-  }, [payrollRecords, isPeriodLocked]);
-
-  const pendingCount = useMemo(() => {
-    if (isPeriodLocked) return 0;
-    return payrollRecords.filter((e) => e.status !== 'CONFIRMED').length;
-  }, [payrollRecords, isPeriodLocked]);
-
-  const totalPayrollAmount = useMemo(() => {
-    return filteredPayrolls.reduce((sum, e) => sum + e.totalSalary, 0);
-  }, [filteredPayrolls]);
-
-  // Thống kê chỉ tiêu trung bình Tab 4 (đối sánh định mức 660h - 600h - 500h)
   const tab4Stats = useMemo(() => {
     const totalStaff = Math.max(1, filteredPayrolls.length);
     const totalMgmt = filteredPayrolls.reduce((acc, curr) => acc + curr.managementHours, 0);
@@ -654,126 +461,29 @@ export const KpiPage: React.FC = () => {
     };
   }, [payrollRecords]);
 
-  // Compute live simulated payroll result
-  const liveSimulatedPayroll = useMemo(() => {
-    const isMgr = simMode === 'MANAGER';
-    const mgmtH = Math.max(0, simMgmtHours);
-    const projH = Math.max(0, simProjHours);
-    const projConvH = projH * 3;
-    const rdH = Math.max(0, simRdHours);
-    const rdCapH = Math.min(rdH, 500);
-    const rdExcH = Math.max(0, rdH - 500);
-    const totalConvH = mgmtH + projConvH + rdCapH;
-
-    let seniorityFactor = 0.2;
-    if (simSeniority === 'JUNIOR') seniorityFactor = 0.1;
-    else if (simSeniority === 'MIDDLE') seniorityFactor = 0.2;
-    else if (simSeniority === 'SENIOR') seniorityFactor = 0.4;
-    else if (simSeniority === 'TECH_LEAD_DIRECTOR') seniorityFactor = 0.6;
-
-    let mgmtSal = 0;
-    let senAllow = 0;
-    let rdSal = rdCapH * simStandardRate;
-    let projSal = projH * simProjectRate;
-
-    if (isMgr) {
-      mgmtSal = Math.round(mgmtH * simStandardRate * simScaleFactor);
-      senAllow = Math.round(mgmtSal * seniorityFactor);
-    } else {
-      mgmtSal = Math.round(mgmtH * simStandardRate);
-      senAllow = 0;
-    }
-
-    const totalSal = mgmtSal + senAllow + rdSal + projSal;
-
-    const staffName = currentStaff?.userName || (isMgr ? 'Nguyễn Văn Quản Lý' : 'Trần Thị Chuyên Viên');
-    const staffEmail = currentStaff?.userEmail || (isMgr ? 'manager@taskflow.vn' : 'dev@taskflow.vn');
-    const deptName = currentStaff?.departmentName || 'Phòng Dự Án & Vận Hành';
-
-    const simulatedRecord: EnterprisePayrollRecord = {
-      id: currentStaff?.id || 'sim-1',
-      userId: currentStaff?.userId || 'sim-user',
-      userName: staffName,
-      userEmail: staffEmail,
-      userAvatar: currentStaff?.userAvatar,
-      role: isMgr ? (currentStaff?.role || 'MANAGER') : (currentStaff?.role || 'EMPLOYEE'),
-      isManager: isMgr,
-      departmentName: deptName,
-      tasksCompleted: currentStaff?.tasksCompleted || 8,
-      kpiScore: currentStaff?.kpiScore || 88,
-      kpiRank: currentStaff?.kpiRank || 'A',
-      status: currentStaff?.status || 'PENDING',
-      confirmedAt: currentStaff?.confirmedAt || null,
-      confirmedBy: currentStaff?.confirmedBy || null,
-      managementHours: mgmtH,
-      projectHours: projH,
-      projectConvertedHours: projConvH,
-      rdHours: rdH,
-      rdCappedHours: rdCapH,
-      rdExceededHours: rdExcH,
-      rdMeritEligible: rdH > 500,
-      totalConvertedHours: totalConvH,
-      managementTarget: 660,
-      projectTarget: 200,
-      projectConvertedTarget: 600,
-      rdTarget: 500,
-      totalTarget: 1760,
-      managementPercent: Math.round((mgmtH / 660) * 100),
-      projectPercent: Math.round((projConvH / 600) * 100),
-      rdPercent: Math.round((rdCapH / 500) * 100),
-      totalPercent: Math.round((totalConvH / 1760) * 100),
-      standardHourRate: simStandardRate,
-      projectHourRate: simProjectRate,
-      projectScaleFactor: simScaleFactor,
-      seniorityLevel: simSeniority,
-      seniorityFactor,
-      managementSalary: mgmtSal,
-      seniorityAllowance: senAllow,
-      rdSalary: rdSal,
-      projectSalary: projSal,
-      totalSalary: totalSal,
-      monthlySalaryEstimate: totalSal,
-      formulaDescription: isMgr
-        ? `Lương quản lý (${mgmtSal.toLocaleString('vi-VN')} đ) + Phụ cấp thu hút (${senAllow.toLocaleString('vi-VN')} đ) + Lương R&D (${rdSal.toLocaleString('vi-VN')} đ) + Lương dự án (${projSal.toLocaleString('vi-VN')} đ)`
-        : `Lương dự án (${projSal.toLocaleString('vi-VN')} đ) + Lương R&D (${rdSal.toLocaleString('vi-VN')} đ) + Lương vận hành (${mgmtSal.toLocaleString('vi-VN')} đ)`,
-    };
-
-    return simulatedRecord;
-  }, [
-    simMode,
-    currentStaff,
-    simMgmtHours,
-    simProjHours,
-    simRdHours,
-    simStandardRate,
-    simProjectRate,
-    simScaleFactor,
-    simSeniority,
-  ]);
-
-  // Xác nhận và chốt lương cho nhân sự đang chọn
-  const handleConfirmPayroll = async () => {
-    if (!currentStaff) return;
+  // Payroll confirmations use the server-calculated row, not what-if inputs.
+  const handleConfirmPayroll = async (targetRecord: EnterprisePayrollRecord) => {
+    if (isPeriodLocked || targetRecord.status === 'CONFIRMED' || targetRecord.status === 'LOCKED') return;
     setIsConfirming(true);
     try {
       const res = await kpiService.confirmEnterprisePayroll({
-        period: activePeriod,
-        userId: currentStaff.userId,
-        managementHours: simMgmtHours,
-        projectHours: simProjHours,
-        rdHours: simRdHours,
-        standardHourRate: simStandardRate,
-        projectHourRate: simProjectRate,
-        projectScaleFactor: simScaleFactor,
-        seniorityLevel: simSeniority,
-        totalSalary: liveSimulatedPayroll.totalSalary,
+        period: payrollPeriod,
+        userId: targetRecord.userId,
+        managementHours: targetRecord.managementHours,
+        projectHours: targetRecord.projectHours,
+        rdHours: targetRecord.rdHours,
+        standardHourRate: targetRecord.standardHourRate,
+        projectHourRate: targetRecord.projectHourRate,
+        projectScaleFactor: targetRecord.projectScaleFactor,
+        seniorityLevel: targetRecord.seniorityLevel,
+        totalSalary: targetRecord.totalSalary,
         confirmedBy: 'Tổng Giám Đốc Dương Chí Du',
       });
 
       // Cập nhật ngay State payrollRecords tại Frontend
       setPayrollRecords((prev) =>
         prev.map((rec) =>
-          rec.userId === currentStaff.userId
+          rec.userId === targetRecord.userId
             ? {
                 ...rec,
                 ...res.data,
@@ -790,10 +500,11 @@ export const KpiPage: React.FC = () => {
 
       toast.success(
         res.message ||
-          `🎉 Đã xác nhận chốt bảng lương kỳ này cho nhân sự ${currentStaff.userName} với mức thực nhận ${liveSimulatedPayroll.totalSalary.toLocaleString('vi-VN')} VNĐ!`
+          `Đã xác nhận chốt lương kỳ này cho ${targetRecord.userName}: ${targetRecord.totalSalary.toLocaleString('vi-VN')} VNĐ.`
       );
 
       await queryClient.invalidateQueries({ queryKey: ['enterprisePayroll'] });
+      await refetchPayroll();
     } catch (err: any) {
       toast.error(err?.response?.data?.message || err?.message || 'Có lỗi khi xác nhận bảng lương.');
     } finally {
@@ -806,7 +517,7 @@ export const KpiPage: React.FC = () => {
     setIsConfirmingAll(true);
     try {
       const res = await kpiService.confirmAllEnterprisePayroll({
-        period: activePeriod,
+        period: payrollPeriod,
         confirmedBy: 'Tổng Giám Đốc Dương Chí Du',
       });
 
@@ -843,7 +554,7 @@ export const KpiPage: React.FC = () => {
   const handleUnlockPayrollPeriod = async () => {
     setIsUnlocking(true);
     try {
-      const res = await kpiService.unlockPayrollPeriod(activePeriod);
+      const res = await kpiService.unlockPayrollPeriod(payrollPeriod);
 
       // Cập nhật trạng thái các bản ghi sang PENDING để kích hoạt lại điều chỉnh
       setPayrollRecords((prev) =>
@@ -865,12 +576,27 @@ export const KpiPage: React.FC = () => {
 
       toast.success(
         res.message ||
-          `🔓 Đã mở khóa kỳ lương ${activePeriod} thành công! Bây giờ bạn có thể điều chỉnh số giờ và tính lại KPI.`
+          `Đã mở khóa kỳ lương ${payrollPeriod} thành công.`
       );
     } catch (err: any) {
       toast.error(err?.response?.data?.message || err?.message || 'Có lỗi khi mở khóa kỳ lương.');
     } finally {
       setIsUnlocking(false);
+    }
+  };
+
+  const handleExportPayrollExcel = async () => {
+    setIsExportingPayroll(true);
+    try {
+      await reportService.downloadCompanyPayrollExcel(payrollPeriod);
+      toast.success('Đã xuất bảng lương kỳ này.');
+    } catch (error: unknown) {
+      const message = axios.isAxiosError<{ message?: string }>(error)
+        ? error.response?.data?.message
+        : undefined;
+      toast.error(message || 'Không thể xuất Excel bảng lương. Vui lòng thử lại.');
+    } finally {
+      setIsExportingPayroll(false);
     }
   };
 
@@ -1051,7 +777,7 @@ export const KpiPage: React.FC = () => {
         </div>
 
         {/* Action Buttons */}
-        <div className="flex flex-wrap items-center gap-3 self-start md:self-center">
+        <div className={`flex flex-wrap items-center gap-3 self-start md:self-center ${activeTab === 'payroll' ? 'hidden' : ''}`}>
           {/* AI VOICE READER BUTTON */}
           <button
             type="button"
@@ -1100,7 +826,7 @@ export const KpiPage: React.FC = () => {
               )}
               <button
                 type="button"
-                onClick={handleRecalculateKpi}
+                onClick={() => { void handleRecalculateKpi(); }}
                 disabled={isCalculating || isPeriodLocked}
                 className="flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-gradient-to-r from-indigo-600 to-blue-600 rounded-2xl shadow-md shadow-indigo-500/20 transition hover:from-indigo-500 hover:to-blue-500 active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 title={isPeriodLocked ? "Kỳ này đã chốt lương, không thể tính lại để tránh làm sai lệch dữ liệu" : undefined}
@@ -1145,11 +871,11 @@ export const KpiPage: React.FC = () => {
       {/* Printable Report Header */}
       <div className="hidden print:block text-center border-b pb-4 mb-6">
         <h2 className="text-xl font-bold uppercase">BÁO CÁO ĐỊNH MỨC GIỜ CÔNG & QUYẾT TOÁN LƯƠNG DOANH NGHIỆP</h2>
-        <p className="text-sm text-slate-600 mt-1">Kỳ đánh giá: {activePeriod} • Hệ thống Quản trị Doanh nghiệp TaskFlow Enterprise</p>
+        <p className="text-sm text-slate-600 mt-1">Kỳ đánh giá: {activeTab === 'payroll' ? payrollPeriod : activePeriod} • Hệ thống Quản trị Doanh nghiệp TaskFlow Enterprise</p>
       </div>
 
       {/* Filter & Period Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 p-5 rounded-3xl border border-slate-200 bg-white/90 shadow-sm dark:border-slate-800 dark:bg-slate-900/80 backdrop-blur-xl print:hidden">
+      <div className={`flex flex-wrap items-center justify-between gap-4 p-5 rounded-3xl border border-slate-200 bg-white/90 shadow-sm dark:border-slate-800 dark:bg-slate-900/80 backdrop-blur-xl print:hidden ${activeTab === 'payroll' ? 'hidden' : ''}`}>
         <div className="flex flex-wrap items-center gap-3">
           {/* Period Type Switcher */}
           <div className="flex p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
@@ -2082,910 +1808,34 @@ export const KpiPage: React.FC = () => {
         </section>
       )}
 
-      {/* ========================================================================= */}
-      {/* TAB 3: BẢNG QUY ĐỔI GIỜ CÔNG CHUẨN & TÍNH LƯƠNG DOANH NGHIỆP (3P PAYROLL)  */}
-      {/* ========================================================================= */}
       {activeTab === 'payroll' && (
-        <section className="space-y-6 animate-in fade-in duration-200">
-          {isEmployee ? (
-            /* ========================================================================= */
-            /* VIEW DÀNH RIÊNG CHO EMPLOYEE: PHIẾU LƯƠNG CÁ NHÂN CỦA BẠN                 */
-            /* ========================================================================= */
-            <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-6">
-              {/* Profile Header & Lock Status */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-5">
-                <div className="flex items-center gap-4">
-                  <div className="h-16 w-16 rounded-2xl bg-gradient-to-tr from-indigo-600 to-purple-600 text-white flex items-center justify-center font-black text-xl shadow-md overflow-hidden shrink-0">
-                    {myEmployeeRecord?.userAvatar ? (
-                      <img src={myEmployeeRecord.userAvatar} alt={myEmployeeRecord.userName} className="h-full w-full object-cover" />
-                    ) : (
-                      (myEmployeeRecord?.userName || user?.name || 'U').charAt(0).toUpperCase()
-                    )}
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">
-                        {myEmployeeRecord?.userName || user?.name}
-                      </h2>
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
-                        {myEmployeeRecord?.seniorityLevel || 'CHUYÊN VIÊN'}
-                      </span>
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                        {myEmployeeRecord?.departmentName || (user as any)?.department?.name || 'Phòng Ban'}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-400 mt-1">
-                      {myEmployeeRecord?.userEmail || user?.email} • Phiếu lương kỳ: <strong>{activePeriod}</strong>
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2.5 flex-wrap">
-                  {isPeriodLocked || myEmployeeRecord?.status === 'CONFIRMED' ? (
-                    <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl text-xs font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300">
-                      <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                      <span>✓ Đã Chốt Lương Kỳ Này</span>
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300 border border-amber-300">
-                      <Clock className="w-4 h-4 text-amber-600" />
-                      <span>⏳ Đang Tạm Tính (Chưa Chốt)</span>
-                    </span>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => myEmployeeRecord && setSelectedPayslipRecord(myEmployeeRecord)}
-                    className="flex items-center gap-2 px-4 py-2 rounded-2xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-600/25 transition cursor-pointer active:scale-95"
-                  >
-                    <FileText className="w-4 h-4 text-amber-300" />
-                    <span>📄 Xem & In Phiếu Lương Chi Tiết</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* 4 Thẻ Định Mức Giờ Công Cá Nhân */}
-              <div>
-                <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-3 flex items-center gap-2">
-                  <Clock className="w-4 h-4 text-indigo-600" />
-                  Giờ Công Định Mức Thực Tế Trong Kỳ
-                </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  {/* Card 1: Vận hành */}
-                  <div className="p-4 rounded-2xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-100 dark:border-indigo-900/40">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">1. Giờ Vận Hành & Quản Trị</span>
-                    <div className="mt-1 flex items-baseline justify-between">
-                      <p className="text-2xl font-black text-indigo-600 dark:text-indigo-400 font-mono">
-                        {myEmployeeRecord?.managementHours || 0}h
-                      </p>
-                      <span className="text-xs font-bold text-slate-500">Định mức: 660h</span>
-                    </div>
-                    <div className="mt-2 w-full bg-slate-200 dark:bg-slate-700 rounded-full h-1.5 overflow-hidden">
-                      <div
-                        className="bg-indigo-600 h-1.5 rounded-full"
-                        style={{ width: `${Math.min(100, myEmployeeRecord?.managementPercent || 0)}%` }}
-                      />
-                    </div>
-                    <span className="text-[10px] text-slate-400 mt-1 block">
-                      Đạt {myEmployeeRecord?.managementPercent || 0}% định mức
-                    </span>
-                  </div>
-
-                  {/* Card 2: Dự án cốt lõi */}
-                  <div className="p-4 rounded-2xl bg-purple-50/50 dark:bg-purple-950/20 border border-purple-100 dark:border-purple-900/40">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">2. Giờ Dự Án Cốt Lõi</span>
-                    <div className="mt-1 flex items-baseline justify-between">
-                      <p className="text-2xl font-black text-purple-600 dark:text-purple-400 font-mono">
-                        {myEmployeeRecord?.projectHours || 0}h
-                      </p>
-                      <span className="text-xs font-bold text-purple-600">Quy đổi 1:3 = {myEmployeeRecord?.projectConvertedHours || 0}h</span>
-                    </div>
-                    <div className="mt-2 w-full bg-slate-200 dark:bg-slate-700 rounded-full h-1.5 overflow-hidden">
-                      <div
-                        className="bg-purple-600 h-1.5 rounded-full"
-                        style={{ width: `${Math.min(100, myEmployeeRecord?.projectPercent || 0)}%` }}
-                      />
-                    </div>
-                    <span className="text-[10px] text-slate-400 mt-1 block">
-                      Đạt {myEmployeeRecord?.projectPercent || 0}% định mức (600h chuẩn)
-                    </span>
-                  </div>
-
-                  {/* Card 3: R&D */}
-                  <div className="p-4 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-900/40">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">3. Giờ R&D & Sáng Kiến</span>
-                    <div className="mt-1 flex items-baseline justify-between">
-                      <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 font-mono">
-                        {myEmployeeRecord?.rdHours || 0}h
-                      </p>
-                      <span className="text-xs font-bold text-slate-500">Trần: 500h</span>
-                    </div>
-                    <div className="mt-2 w-full bg-slate-200 dark:bg-slate-700 rounded-full h-1.5 overflow-hidden">
-                      <div
-                        className="bg-emerald-600 h-1.5 rounded-full"
-                        style={{ width: `${Math.min(100, myEmployeeRecord?.rdPercent || 0)}%` }}
-                      />
-                    </div>
-                    <span className="text-[10px] text-slate-400 mt-1 block">
-                      Tính trần: {myEmployeeRecord?.rdCappedHours || 0}h ({myEmployeeRecord?.rdPercent || 0}%)
-                    </span>
-                  </div>
-
-                  {/* Card 4: Tổng giờ */}
-                  <div className="p-4 rounded-2xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-100 dark:border-amber-900/40">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Tổng Giờ Quy Đổi Chuẩn</span>
-                    <div className="mt-1 flex items-baseline justify-between">
-                      <p className="text-2xl font-black text-amber-600 dark:text-amber-400 font-mono">
-                        {myEmployeeRecord?.totalConvertedHours || 0}h
-                      </p>
-                      <span className="text-xs font-bold text-slate-500">Chuẩn: 1,760h</span>
-                    </div>
-                    <div className="mt-2 w-full bg-slate-200 dark:bg-slate-700 rounded-full h-1.5 overflow-hidden">
-                      <div
-                        className="bg-amber-500 h-1.5 rounded-full"
-                        style={{ width: `${Math.min(100, myEmployeeRecord?.totalPercent || 0)}%` }}
-                      />
-                    </div>
-                    <span className="text-[10px] text-slate-400 mt-1 block font-bold text-amber-600">
-                      Đạt {myEmployeeRecord?.totalPercent || 0}% định mức tổng
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Công Cụ Mô Phỏng Lương 3P What-If Cá Nhân (EMPLOYEE) */}
-              <PayrollWhatIfPanel
-                records={rbacPayrolls}
-                isEmployee={isEmployee}
-                currentUserId={user?.id}
-              />
-
-              {/* Bảng Cơ Cấu Thu Nhập 3P Cá Nhân */}
-              <div className="p-6 rounded-3xl bg-gradient-to-br from-indigo-950 via-slate-900 to-purple-950 text-white shadow-xl space-y-6">
-                <div>
-                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-indigo-300 flex items-center gap-2">
-                    <Calculator className="w-4 h-4 text-indigo-400" />
-                    Cơ Cấu Thu Nhập 3P Chi Tiết Của Bạn (Position - Person - Performance)
-                  </h3>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Quyết toán theo quy chế định mức chuẩn doanh nghiệp 3P
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  {/* P1: Vị trí & Vận hành */}
-                  <div className="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-2">
-                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-indigo-500 text-white">
-                      KHOẢN 1 (P1 - POSITION)
-                    </span>
-                    <p className="text-xs font-bold text-slate-300">Lương Vị Trí & Vận Hành</p>
-                    <p className="text-xl font-black text-indigo-300 font-mono">
-                      {(myEmployeeRecord?.managementSalary || 0).toLocaleString('vi-VN')} VNĐ
-                    </p>
-                    {(myEmployeeRecord?.seniorityAllowance || 0) > 0 && (
-                      <p className="text-[11px] text-slate-400">
-                        + Phụ cấp cấp bậc: {(myEmployeeRecord?.seniorityAllowance || 0).toLocaleString('vi-VN')} đ
-                      </p>
-                    )}
-                  </div>
-
-                  {/* P2: Dự án */}
-                  <div className="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-2">
-                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-purple-500 text-white">
-                      KHOẢN 2 (P2 - PERFORMANCE)
-                    </span>
-                    <p className="text-xs font-bold text-slate-300">Lương Hiệu Suất Dự Án Cốt Lõi</p>
-                    <p className="text-xl font-black text-purple-300 font-mono">
-                      {(myEmployeeRecord?.projectSalary || 0).toLocaleString('vi-VN')} VNĐ
-                    </p>
-                    <p className="text-[11px] text-slate-400">
-                      Quy đổi: {myEmployeeRecord?.projectConvertedHours || 0}h × {(myEmployeeRecord?.projectHourRate || 180000).toLocaleString('vi-VN')}đ
-                    </p>
-                  </div>
-
-                  {/* P3: R&D */}
-                  <div className="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-2">
-                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-500 text-white">
-                      KHOẢN 3 (P3 - INNOVATION)
-                    </span>
-                    <p className="text-xs font-bold text-slate-300">Lương Nghiên Cứu R&D & Sáng Kiến</p>
-                    <p className="text-xl font-black text-emerald-300 font-mono">
-                      {(myEmployeeRecord?.rdSalary || 0).toLocaleString('vi-VN')} VNĐ
-                    </p>
-                    <p className="text-[11px] text-slate-400">
-                      Trần 500h ({myEmployeeRecord?.rdCappedHours || 0}h tính lương)
-                    </p>
-                  </div>
-                </div>
-
-                {/* Tổng Thực Lĩnh Nổi Bật */}
-                <div className="p-6 rounded-2xl bg-white/10 border border-white/20 text-center space-y-1">
-                  <span className="text-xs font-black uppercase tracking-widest text-amber-300">
-                    TỔNG LƯƠNG THỰC LĨNH THÁNG NÀY CỦA BẠN
-                  </span>
-                  <p className="text-3xl sm:text-4xl font-black text-amber-300 font-mono tracking-tight">
-                    {(myEmployeeRecord?.totalSalary || 0).toLocaleString('vi-VN')} VNĐ
-                  </p>
-                  <p className="text-xs text-indigo-200">
-                    Xếp loại hiệu suất KPI: <strong>Hạng {myEmployeeRecord?.kpiRank || 'A'}</strong> ({myEmployeeRecord?.kpiScore || 85} điểm)
-                  </p>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <>
-              {/* Norms & Ratio Specification Card */}
-              <div className="p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
-              <div>
-                <h2 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
-                  <Sliders className="w-5 h-5 text-indigo-600" />
-                  Bảng Chuẩn Hóa Định Mức & Quy Đổi Giờ Công Chuẩn Doanh Nghiệp
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Định mức chuẩn doanh nghiệp cho 3 nhóm công việc cốt lõi • Tỷ lệ quy đổi 1h dự án = 3h hành chính.
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <span className="px-3 py-1 rounded-full text-xs font-black bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300 border border-indigo-200">
-                  Tổng định mức quy đổi: 1,760 giờ chuẩn/kỳ
-                </span>
-              </div>
-            </div>
-
-            {/* 3 Core Job Norms Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {/* Nhóm 1: Quản trị & Vận hành */}
-              <div className="p-4 rounded-2xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200/80 dark:border-indigo-900/60 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-indigo-600 text-white">
-                    NHÓM 1
-                  </span>
-                  <span className="text-xs font-mono font-bold text-indigo-600 dark:text-indigo-400">1:1 Giờ chuẩn</span>
-                </div>
-                <h3 className="font-extrabold text-sm text-slate-900 dark:text-white">
-                  Quản Trị Dự Án & Vận Hành Nội Bộ
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Công tác điều hành, lập kế hoạch, họp giao ban, review chất lượng và vận hành hệ thống.
-                </p>
-                <div className="pt-2 border-t border-indigo-200/60 dark:border-indigo-900/40">
-                  <span className="text-[10px] text-slate-400 uppercase font-bold block">Định mức quy đổi chuẩn</span>
-                  <strong className="text-lg font-black text-indigo-600 dark:text-indigo-400">
-                    660 giờ chuẩn / kỳ
-                  </strong>
-                </div>
-              </div>
-
-              {/* Nhóm 2: Dự án trọng điểm */}
-              <div className="p-4 rounded-2xl bg-purple-50/60 dark:bg-purple-950/30 border border-purple-200/80 dark:border-purple-900/60 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-purple-600 text-white">
-                    NHÓM 2
-                  </span>
-                  <span className="text-xs font-mono font-bold text-purple-600 dark:text-purple-400">
-                    Hệ số 1h = 3h chuẩn
-                  </span>
-                </div>
-                <h3 className="font-extrabold text-sm text-slate-900 dark:text-white">
-                  Thực Thi Dự Án Trọng Điểm & Sản Phẩm
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Phát triển chức năng, lập trình chuyên sâu, giải quyết bài toán phức tạp và bàn giao sprint.
-                </p>
-                <div className="pt-2 border-t border-purple-200/60 dark:border-purple-900/40">
-                  <span className="text-[10px] text-slate-400 uppercase font-bold block">
-                    Giờ cốt lõi & Quy đổi (1:3)
-                  </span>
-                  <strong className="text-lg font-black text-purple-600 dark:text-purple-400">
-                    200h cốt lõi = 600h chuẩn
-                  </strong>
-                </div>
-              </div>
-
-              {/* Nhóm 3: R&D & Sáng kiến */}
-              <div className="p-4 rounded-2xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-900/60 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-600 text-white">
-                    NHÓM 3
-                  </span>
-                  <span className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                    Trần tối đa 500h
-                  </span>
-                </div>
-                <h3 className="font-extrabold text-sm text-slate-900 dark:text-white">
-                  Nghiên Cứu R&D, Sáng Kiến & Tối Ưu
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Nghiên cứu công nghệ mới, AI/ML, tối ưu kiến trúc. Phần vượt 500h được xét Bằng khen Hạng A.
-                </p>
-                <div className="pt-2 border-t border-emerald-200/60 dark:border-emerald-900/40">
-                  <span className="text-[10px] text-slate-400 uppercase font-bold block">Định mức khống chế trần</span>
-                  <strong className="text-lg font-black text-emerald-600 dark:text-emerald-400">
-                    500 giờ chuẩn / kỳ
-                  </strong>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Công Cụ Mô Phỏng Lương 3P What-If (ADMIN & MANAGER) */}
-          <PayrollWhatIfPanel
-            records={rbacPayrolls}
-            isEmployee={isEmployee}
-            currentUserId={user?.id}
-          />
-
-          {/* Interactive Live Payroll Calculator & Simulation Frame */}
-          <div ref={calculatorRef} className="grid grid-cols-1 lg:grid-cols-12 gap-6 scroll-mt-20">
-            {/* Left Controls (Inputs & Selectors) - 7 cols */}
-            <div className="lg:col-span-7 space-y-5 p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
-                <div>
-                  <h3 className="text-sm font-black uppercase text-slate-900 dark:text-white flex items-center gap-2">
-                    <Sliders className="w-4 h-4 text-indigo-600" />
-                    Bộ Điều Khiển Mô Phỏng Lương Tháng
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Chọn nhân sự đồng bộ từ Tasks hoặc điều chỉnh giờ công & tham số để tính toán tức thời
-                  </p>
-                </div>
-
-                {/* Role Switcher */}
-                <div className="flex p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-                  <button
-                    type="button"
-                    onClick={() => setSimMode('MANAGER')}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-                      simMode === 'MANAGER'
-                        ? 'bg-indigo-600 text-white shadow-sm'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
-                    }`}
-                  >
-                    Cấp Quản Lý (PM/Lead)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSimMode('EMPLOYEE')}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-                      simMode === 'EMPLOYEE'
-                        ? 'bg-indigo-600 text-white shadow-sm'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
-                    }`}
-                  >
-                    Nhân Viên Dự Án (Dev)
-                  </button>
-                </div>
-              </div>
-
-              {/* Staff Select Dropdown */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-                  Chọn Nhân Viên Để Tính Lương & Quyết Toán (100% Nhân Sự Hệ Thống):
-                </label>
-                <select
-                  value={simStaffId}
-                  onChange={(e) => handleSelectStaff(e.target.value)}
-                  className="w-full text-xs rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3.5 py-2.5 text-slate-900 dark:text-white font-medium focus:ring-2 focus:ring-indigo-500"
-                >
-                  {filteredPayrolls.map((staff) => {
-                    const isMgr = staff.role === 'ADMIN' || staff.role === 'MANAGER' || staff.isManager;
-                    return (
-                      <option key={staff.userId} value={staff.userId}>
-                        [{staff.userName}] - [{isMgr ? 'Quản lý' : 'Nhân viên'}] - [{staff.departmentName}] - [{staff.kpiScore} điểm (Hạng {staff.kpiRank})]
-                      </option>
-                    );
-                  })}
-                </select>
-              </div>
-
-              {/* Thẻ Thông Tin Nhân Viên Đang Được Chọn */}
-              {currentStaff && (
-                <div className="p-4 rounded-2xl bg-gradient-to-r from-indigo-50/80 via-purple-50/50 to-slate-50 dark:from-slate-800/80 dark:via-indigo-950/30 dark:to-slate-800/80 border border-indigo-200/80 dark:border-indigo-900/60 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="h-12 w-12 rounded-2xl bg-gradient-to-tr from-indigo-600 to-purple-600 text-white flex items-center justify-center font-black text-sm shadow-sm overflow-hidden shrink-0">
-                      {currentStaff.userAvatar ? (
-                        <img src={currentStaff.userAvatar} alt={currentStaff.userName} className="h-full w-full object-cover" />
-                      ) : (
-                        currentStaff.userName.charAt(0)
-                      )}
-                    </div>
-                    <div className="space-y-0.5">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h4 className="text-sm font-black text-slate-900 dark:text-white">
-                          {currentStaff.userName}
-                        </h4>
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                            currentStaff.isManager || currentStaff.role === 'ADMIN' || currentStaff.role === 'MANAGER'
-                              ? 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300'
-                              : 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300'
-                          }`}
-                        >
-                          {currentStaff.isManager || currentStaff.role === 'ADMIN' || currentStaff.role === 'MANAGER'
-                            ? 'Quản lý (PM/Lead)'
-                            : 'Nhân viên (Dev)'}
-                        </span>
-                        {currentStaff.status === 'CONFIRMED' || isPeriodLocked ? (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300">
-                            ✅ Đã chốt
-                          </span>
-                        ) : (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border border-amber-300">
-                            ⏳ Đang tạm tính
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
-                        <span>{currentStaff.userEmail}</span>
-                        <span>•</span>
-                        <span className="text-slate-700 dark:text-slate-300 font-semibold">{currentStaff.departmentName}</span>
-                        <span>•</span>
-                        <span>
-                          Đã hoàn thành: <strong className="text-indigo-600 dark:text-indigo-400 font-bold">{currentStaff.tasksCompleted} tasks</strong>
-                        </span>
-                        <span>•</span>
-                        <span>
-                          KPI: <strong className="text-emerald-600 dark:text-emerald-400 font-bold">{currentStaff.kpiScore} điểm (Hạng {currentStaff.kpiRank})</strong>
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="text-left sm:text-right shrink-0">
-                    <span className="text-[10px] text-slate-400 uppercase font-bold block">Lương Quyết Toán Dự Kiến</span>
-                    <span className="text-base font-black text-indigo-600 dark:text-indigo-400 font-mono">
-                      {liveSimulatedPayroll.totalSalary.toLocaleString('vi-VN')} đ
-                    </span>
-                  </div>
-                </div>
-              )}
-
-              {/* 3 Hours Inputs */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="p-3.5 rounded-2xl bg-indigo-50/50 dark:bg-slate-800/80 border border-indigo-200/60 dark:border-slate-700">
-                  <label className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300 uppercase block">
-                    Giờ Quản Trị / Vận Hành (h)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="5"
-                    value={simMgmtHours}
-                    onChange={(e) => setSimMgmtHours(Number(e.target.value))}
-                    className="w-full mt-1.5 px-3 py-1.5 rounded-xl text-sm font-black bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-indigo-600 dark:text-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
-                  <span className="text-[10px] text-slate-400 block mt-1">Định mức chuẩn: 660h</span>
-                </div>
-
-                <div className="p-3.5 rounded-2xl bg-purple-50/50 dark:bg-slate-800/80 border border-purple-200/60 dark:border-slate-700">
-                  <label className="text-[11px] font-bold text-purple-700 dark:text-purple-300 uppercase block">
-                    Giờ Dự Án Cốt Lõi (h)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="5"
-                    value={simProjHours}
-                    onChange={(e) => setSimProjHours(Number(e.target.value))}
-                    className="w-full mt-1.5 px-3 py-1.5 rounded-xl text-sm font-black bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-purple-600 dark:text-purple-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
-                  <span className="text-[10px] text-purple-600 dark:text-purple-400 font-bold block mt-1">
-                    Quy đổi 1:3 = {simProjHours * 3}h chuẩn
-                  </span>
-                </div>
-
-                <div className="p-3.5 rounded-2xl bg-emerald-50/50 dark:bg-slate-800/80 border border-emerald-200/60 dark:border-slate-700">
-                  <label className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 uppercase block">
-                    Giờ R&D & Sáng Kiến (h)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="5"
-                    value={simRdHours}
-                    onChange={(e) => setSimRdHours(Number(e.target.value))}
-                    className="w-full mt-1.5 px-3 py-1.5 rounded-xl text-sm font-black bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-emerald-600 dark:text-emerald-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
-                  <span className="text-[10px] text-slate-400 block mt-1">
-                    Trần tối đa nhận thưởng: 500h
-                  </span>
-                </div>
-              </div>
-
-              {/* R&D Exceeded Ceiling Alert */}
-              {simRdHours > 500 && (
-                <div className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-xs flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                  <span>
-                    <strong>Cảnh báo khống chế trần:</strong> Số giờ R&D vượt trần <strong>{simRdHours - 500}h</strong>! Phần vượt không tính tiền thưởng trực tiếp mà được cộng điểm xét <strong>Bằng khen Nhân viên Xuất Sắc Hạng A</strong>.
-                  </span>
-                </div>
-              )}
-
-              {/* Parameter Settings */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
-                <div>
-                  <label className="text-[10px] font-bold uppercase text-slate-400 block">Đơn Giá Chuẩn (VNĐ/h)</label>
-                  <input
-                    type="number"
-                    step="10000"
-                    value={simStandardRate}
-                    onChange={(e) => setSimStandardRate(Number(e.target.value))}
-                    className="w-full mt-1 px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-bold uppercase text-slate-400 block">Đơn Giá Dự Án (VNĐ/h)</label>
-                  <input
-                    type="number"
-                    step="10000"
-                    value={simProjectRate}
-                    onChange={(e) => setSimProjectRate(Number(e.target.value))}
-                    className="w-full mt-1 px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-bold uppercase text-slate-400 block">Hệ Số Quy Mô (1.0-1.5)</label>
-                  <input
-                    type="number"
-                    step="0.1"
-                    min="1.0"
-                    max="1.5"
-                    value={simScaleFactor}
-                    onChange={(e) => setSimScaleFactor(Number(e.target.value))}
-                    className="w-full mt-1 px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-bold uppercase text-slate-400 block">Cấp Bậc Thâm Niên</label>
-                  <select
-                    value={simSeniority}
-                    onChange={(e) => setSimSeniority(e.target.value as any)}
-                    className="w-full mt-1 px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold"
-                  >
-                    <option value="JUNIOR">Junior (+10%)</option>
-                    <option value="MIDDLE">Middle (+20%)</option>
-                    <option value="SENIOR">Senior (+40%)</option>
-                    <option value="TECH_LEAD_DIRECTOR">Tech Lead / Dir (+60%)</option>
-                  </select>
-                </div>
-              </div>
-            </div>
-
-            {/* Right Live Formula Card & Confirm Button - 5 cols */}
-            <div className="lg:col-span-5 p-6 rounded-3xl bg-gradient-to-b from-indigo-900 to-slate-900 text-white shadow-xl space-y-4 flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between border-b border-indigo-700/50 pb-3">
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-amber-300" />
-                    <h3 className="text-sm font-black uppercase tracking-wider text-indigo-100">
-                      Hộp Công Thức Trực Quan (Live Formula)
-                    </h3>
-                  </div>
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-indigo-500/40 text-indigo-200 border border-indigo-400/30">
-                    {simMode === 'MANAGER' ? 'CÔNG THỨC 1 (QUẢN LÝ)' : 'CÔNG THỨC 2 (NHÂN VIÊN)'}
-                  </span>
-                </div>
-
-                {/* Mathematical Formula Display */}
-                <div className="mt-3 p-3 rounded-2xl bg-white/5 border border-white/10 font-mono text-xs text-indigo-200 space-y-1">
-                  {simMode === 'MANAGER' ? (
-                    <>
-                      <p className="text-amber-300 font-bold">Tổng lương = Lương QL + Phụ cấp + Lương R&D + Lương Dự án</p>
-                      <p className="text-[11px] text-slate-300">
-                        • Lương QL = {simMgmtHours}h × {simStandardRate.toLocaleString('vi-VN')}đ × {simScaleFactor} ={' '}
-                        <strong>{liveSimulatedPayroll.managementSalary.toLocaleString('vi-VN')} đ</strong>
-                      </p>
-                      <p className="text-[11px] text-slate-300">
-                        • Phụ cấp thu hút = Lương QL × {liveSimulatedPayroll.seniorityFactor * 100}% ={' '}
-                        <strong>{liveSimulatedPayroll.seniorityAllowance.toLocaleString('vi-VN')} đ</strong>
-                      </p>
-                      <p className="text-[11px] text-slate-300">
-                        • Lương R&D = min({simRdHours}, 500) × {simStandardRate.toLocaleString('vi-VN')}đ ={' '}
-                        <strong>{liveSimulatedPayroll.rdSalary.toLocaleString('vi-VN')} đ</strong>
-                      </p>
-                      <p className="text-[11px] text-slate-300">
-                        • Lương Dự án = {simProjHours}h × {simProjectRate.toLocaleString('vi-VN')}đ ={' '}
-                        <strong>{liveSimulatedPayroll.projectSalary.toLocaleString('vi-VN')} đ</strong>
-                      </p>
-                    </>
-                  ) : (
-                    <>
-                      <p className="text-amber-300 font-bold">Tổng lương = Lương Dự án + Lương R&D + Lương Vận hành</p>
-                      <p className="text-[11px] text-slate-300">
-                        • Lương Dự án = {simProjHours}h × {simProjectRate.toLocaleString('vi-VN')}đ ={' '}
-                        <strong>{liveSimulatedPayroll.projectSalary.toLocaleString('vi-VN')} đ</strong>
-                      </p>
-                      <p className="text-[11px] text-slate-300">
-                        • Lương R&D = min({simRdHours}, 500) × {simStandardRate.toLocaleString('vi-VN')}đ ={' '}
-                        <strong>{liveSimulatedPayroll.rdSalary.toLocaleString('vi-VN')} đ</strong>
-                      </p>
-                      <p className="text-[11px] text-slate-300">
-                        • Lương Vận hành = {simMgmtHours}h × {simStandardRate.toLocaleString('vi-VN')}đ ={' '}
-                        <strong>{liveSimulatedPayroll.managementSalary.toLocaleString('vi-VN')} đ</strong>
-                      </p>
-                    </>
-                  )}
-                </div>
-
-                {/* Net Income Showcase */}
-                <div className="mt-4 p-4 rounded-2xl bg-white/10 border border-white/20 text-center space-y-1">
-                  <span className="text-[11px] uppercase font-bold text-indigo-300 block">
-                    TỔNG LƯƠNG CHÍNH THỨC & THỰC NHẬN THÁNG
-                  </span>
-                  <p className="text-2xl sm:text-3xl font-black text-amber-300 tracking-tight font-mono">
-                    {liveSimulatedPayroll.totalSalary.toLocaleString('vi-VN')} VNĐ
-                  </p>
-                  <p className="text-xs text-indigo-200">
-                    Tổng giờ công chuẩn: <strong>{liveSimulatedPayroll.totalConvertedHours}h</strong> (Đạt{' '}
-                    <strong>{liveSimulatedPayroll.totalPercent}%</strong> định mức)
-                  </p>
-                </div>
-              </div>
-
-              {/* Action Buttons: Confirm & Lock Payroll + Enterprise Payslip */}
-              <div className="space-y-2.5 mt-4">
-                <button
-                  type="button"
-                  onClick={handleConfirmPayroll}
-                  disabled={isConfirming || isPeriodLocked || currentStaff?.status === 'CONFIRMED'}
-                  className={`w-full py-3 px-4 rounded-2xl text-xs font-black uppercase tracking-wider shadow-lg active:scale-95 transition flex items-center justify-center gap-2 border ${
-                    isPeriodLocked || currentStaff?.status === 'CONFIRMED'
-                      ? 'bg-slate-200 dark:bg-slate-800 text-slate-500 border-slate-300 dark:border-slate-700 cursor-not-allowed opacity-80'
-                      : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-600/30 cursor-pointer border-emerald-400/40'
-                  }`}
-                >
-                  <CheckCircle className="w-4 h-4 text-emerald-100" />
-                  <span>
-                    {isConfirming
-                      ? 'Đang xử lý chốt lương...'
-                      : currentStaff?.status === 'CONFIRMED'
-                      ? `✓ Đã Chốt Bảng Lương Cho ${currentStaff?.userName || 'Nhân Viên Này'}`
-                      : `✅ Xác Nhận & Chốt Lương Cho ${currentStaff?.userName || 'Nhân Viên Này'}`}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setSelectedPayslipRecord(liveSimulatedPayroll)}
-                  className="w-full py-2.5 px-4 rounded-2xl text-xs font-bold uppercase tracking-wider bg-white/10 hover:bg-white/20 text-white border border-white/20 transition active:scale-95 cursor-pointer flex items-center justify-center gap-2"
-                >
-                  <FileText className="w-4 h-4 text-amber-300" />
-                  <span>📄 Xuất Phiếu Lương Điện Tử (Enterprise Payslip)</span>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* All Personnel Payroll Breakdown Table */}
-          <div className="p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h3 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
-                  <Users className="w-5 h-5 text-indigo-600" />
-                  {isManager
-                    ? 'Bảng Tổng Hợp Giờ Công & Lương Quyết Toán Phòng Ban'
-                    : 'Bảng Tổng Hợp Giờ Công & Lương Quyết Toán Toàn Công Ty'}
-                </h3>
-                <p className="text-xs text-slate-500">
-                  {isManager
-                    ? 'Dữ liệu tự động quét từ Task DONE của nhân sự phòng ban, đối sánh định mức 660h - 600h - 500h.'
-                    : 'Dữ liệu tự động quét từ Task DONE của nhân viên, đối sánh định mức 660h - 600h - 500h.'}
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="text-xs text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-3.5 py-1.5 rounded-2xl border border-slate-200 dark:border-slate-700">
-                  Tổng nhân sự: <strong>{filteredPayrolls.length}</strong> • Đã chốt:{' '}
-                  <strong className="text-emerald-600 font-bold">{confirmedCount}</strong> • Tạm tính:{' '}
-                  <strong className="text-amber-600 font-bold">{pendingCount}</strong> • Quỹ lương:{' '}
-                  <strong className="text-indigo-600 dark:text-indigo-400 font-bold font-mono">
-                    {totalPayrollAmount.toLocaleString('vi-VN')} VNĐ
-                  </strong>
-                </div>
-
-                {isPeriodLocked ? (
-                  <div className="flex items-center gap-2 shrink-0">
-                    <div className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl text-xs font-black bg-emerald-600 text-white shadow-md shadow-emerald-500/20 shrink-0">
-                      <ShieldCheck className="w-4 h-4 text-emerald-200" />
-                      <span>✓ Đã Chốt Lương Toàn Công Ty</span>
-                    </div>
-
-                    {(isAdmin || isManager) && (
-                      <button
-                        type="button"
-                        onClick={handleUnlockPayrollPeriod}
-                        disabled={isUnlocking}
-                        className="px-3.5 py-2 rounded-2xl text-xs font-black bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white shadow-md shadow-amber-500/20 active:scale-95 transition cursor-pointer flex items-center gap-1.5 shrink-0 disabled:opacity-50"
-                        title="Mở khóa kỳ lương để chỉnh sửa số giờ và tính lại KPI"
-                      >
-                        {isUnlocking ? <Loader2 className="w-3.5 h-3.5 animate-spin text-white" /> : <LockOpen className="w-3.5 h-3.5 text-white" />}
-                        <span>🔓 Mở Khóa Kỳ Lương Để Chỉnh Sửa</span>
-                      </button>
-                    )}
-                  </div>
-                ) : (
-                  isAdmin && (
-                    <button
-                      type="button"
-                      onClick={handleConfirmAllPayroll}
-                      disabled={isConfirmingAll}
-                      className="px-3.5 py-2 rounded-2xl text-xs font-black bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-md shadow-emerald-500/20 active:scale-95 transition cursor-pointer flex items-center gap-1.5 shrink-0 disabled:opacity-50"
-                    >
-                      {isConfirmingAll ? <Loader2 className="w-3.5 h-3.5 animate-spin text-white" /> : <Zap className="w-3.5 h-3.5 text-amber-300" />}
-                      <span>⚡ Chốt Lương Hàng Loạt Toàn Công Ty</span>
-                    </button>
-                  )
-                )}
-              </div>
-            </div>
-
-            <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
-              <table className="min-w-full text-xs text-left border-collapse">
-                <thead>
-                  <tr className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold uppercase border-b border-slate-200 dark:border-slate-700">
-                    <th className="py-3 px-4">Nhân Sự</th>
-                    <th className="py-3 px-3 text-center">Vai Trò / Cấp Bậc</th>
-                    <th className="py-3 px-3 text-center">Giờ Quản Trị (660h)</th>
-                    <th className="py-3 px-3 text-center">Giờ Dự Án (200h cốt lõi)</th>
-                    <th className="py-3 px-3 text-center">Giờ R&D (500h trần)</th>
-                    <th className="py-3 px-3 text-center">Tổng Giờ Quy Đổi</th>
-                    <th className="py-3 px-3 text-center">% Hoàn Thành</th>
-                    <th className="py-3 px-3 text-center">Thưởng/Phạt KPI</th>
-                    <th className="py-3 px-3 text-right">Tổng Lương Tháng</th>
-                    <th className="py-3 px-3 text-center">Trạng Thái</th>
-                    <th className="py-3 px-4 text-center">Thao Tác</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
-                  {filteredPayrolls.map((emp) => (
-                    <tr
-                      key={emp.userId}
-                      className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition bg-white/40 dark:bg-slate-900/40"
-                    >
-                      <td className="py-3 px-4">
-                        <div className="flex items-center gap-3">
-                          <div className="h-8 w-8 rounded-full bg-indigo-600 text-white flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden">
-                            {emp.userAvatar ? (
-                              <img src={emp.userAvatar} alt={emp.userName} className="h-full w-full object-cover" />
-                            ) : (
-                              emp.userName.charAt(0)
-                            )}
-                          </div>
-                          <div>
-                            <strong className="text-slate-900 dark:text-white block">{emp.userName}</strong>
-                            <span className="text-[11px] text-slate-400 block">{emp.departmentName}</span>
-                          </div>
-                        </div>
-                      </td>
-
-                      <td className="py-3 px-3 text-center">
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                            emp.isManager
-                              ? 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300'
-                              : 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300'
-                          }`}
-                        >
-                          {emp.role} • {emp.seniorityLevel}
-                        </span>
-                      </td>
-
-                      <td className="py-3 px-3 text-center font-semibold text-slate-800 dark:text-slate-200">
-                        {emp.managementHours}h ({emp.managementPercent}%)
-                      </td>
-
-                      <td className="py-3 px-3 text-center font-semibold text-purple-600 dark:text-purple-400">
-                        {emp.projectHours}h ({emp.projectConvertedHours}h chuẩn)
-                      </td>
-
-                      <td className="py-3 px-3 text-center font-semibold text-emerald-600 dark:text-emerald-400">
-                        {emp.rdCappedHours}h
-                        {emp.rdExceededHours > 0 && <span className="text-amber-500 font-bold ml-1">(+{emp.rdExceededHours}h)</span>}
-                      </td>
-
-                      <td className="py-3 px-3 text-center font-black text-indigo-600 dark:text-indigo-400">
-                        {emp.totalConvertedHours}h
-                      </td>
-
-                      <td className="py-3 px-3 text-center">
-                        <span
-                          className={`font-black ${
-                            emp.totalPercent >= 100
-                              ? 'text-emerald-600 dark:text-emerald-400'
-                              : emp.totalPercent >= 80
-                              ? 'text-indigo-600 dark:text-indigo-400'
-                              : 'text-amber-600 dark:text-amber-400'
-                          }`}
-                        >
-                          {emp.totalPercent}%
-                        </span>
-                      </td>
-
-                      <td className="py-3 px-3 text-center">
-                        <span className="block text-[10px] font-bold text-slate-500 dark:text-slate-400">
-                          {emp.kpiRank ? `Hạng ${emp.kpiRank} (×${(emp.kpiMultiplier ?? 1).toFixed(2)})` : 'Chưa có KPI'}
-                        </span>
-                        <span
-                          className={`font-mono font-bold text-[11px] ${
-                            (emp.performanceBonus ?? 0) > 0
-                              ? 'text-emerald-600 dark:text-emerald-400'
-                              : (emp.performanceBonus ?? 0) < 0
-                              ? 'text-rose-600 dark:text-rose-400'
-                              : 'text-slate-500 dark:text-slate-400'
-                          }`}
-                        >
-                          {(emp.performanceBonus ?? 0) > 0 ? '+' : ''}
-                          {(emp.performanceBonus ?? 0).toLocaleString('vi-VN')} đ
-                        </span>
-                      </td>
-
-                      <td className="py-3 px-3 text-right font-mono font-black text-slate-900 dark:text-white">
-                        {emp.totalSalary.toLocaleString('vi-VN')} đ
-                      </td>
-
-                      <td className="py-3 px-3 text-center">
-                        {emp.status === 'CONFIRMED' || isPeriodLocked ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300">
-                            ✅ Đã chốt
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300 border border-amber-300">
-                            ⏳ Đang tạm tính
-                          </span>
-                        )}
-                      </td>
-
-                      <td className="py-3 px-4 text-center">
-                        <div className="flex items-center justify-center gap-1.5">
-                          <button
-                            type="button"
-                            disabled={isPeriodLocked}
-                            onClick={() => {
-                              handleSelectStaff(emp.userId);
-                              calculatorRef.current?.scrollIntoView({ behavior: 'smooth' });
-                              toast(`🎯 Đã nạp nhân sự ${emp.userName} lên bộ điều khiển tính lương!`);
-                            }}
-                            className={`px-2.5 py-1 text-xs font-bold rounded-xl border transition ${
-                              isPeriodLocked
-                                ? 'border-slate-200 bg-slate-50 text-slate-400 dark:border-slate-800 dark:bg-slate-900 cursor-not-allowed opacity-60'
-                                : 'border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950 dark:text-indigo-300 cursor-pointer'
-                            }`}
-                            title={isPeriodLocked ? "Bảng lương kỳ này đã chốt, không thể tính lại" : undefined}
-                          >
-                            🎯 Chọn tính lại
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setSelectedPayslipRecord(emp)}
-                            className="px-2.5 py-1 text-xs font-bold rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer"
-                          >
-                            📄 Phiếu lương
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </>
+        <PayrollTab
+          role={user?.role || ''}
+          currentUserId={user?.id}
+          departmentId={user?.departmentId}
+          departmentName={user?.department?.name}
+          period={payrollPeriod}
+          monthValue={payrollPeriod}
+          onMonthChange={setPayrollPeriod}
+          records={payrollRecords}
+          isLoading={isLoadingPayroll}
+          isError={isPayrollError}
+          isPeriodLocked={isPeriodLocked}
+          isCalculating={isCalculating}
+          isConfirming={isConfirming}
+          isConfirmingAll={isConfirmingAll}
+          isUnlocking={isUnlocking}
+          isExporting={isExportingPayroll}
+          onRetry={() => { void refetchPayroll(); }}
+          onRecalculate={() => { void handleRecalculateKpi(payrollPeriod, 'ALL'); }}
+          onConfirm={(record) => { void handleConfirmPayroll(record); }}
+          onConfirmAll={() => { void handleConfirmAllPayroll(); }}
+          onUnlock={() => { void handleUnlockPayrollPeriod(); }}
+          onExportExcel={() => { void handleExportPayrollExcel(); }}
+          onPrint={handlePrintReport}
+          onOpenPayslip={openPayrollPayslip}
+        />
       )}
-
-      {/* Khung Mô phỏng What-if Lương 3P (Không lưu DB) */}
-      <PayrollWhatIfPanel
-        records={rbacPayrolls}
-        isEmployee={isEmployee}
-        currentUserId={user?.id}
-      />
-    </section>
-  )}
-
       {/* ========================================================================= */}
       {/* TAB 4: THỐNG KÊ BÁO CÁO THEO CHỈ TIÊU (TARGET VS ACTUAL ANALYTICS)        */}
       {/* ========================================================================= */}
@@ -3560,7 +2410,7 @@ export const KpiPage: React.FC = () => {
         isOpen={Boolean(selectedPayslipRecord)}
         onClose={() => setSelectedPayslipRecord(null)}
         record={selectedPayslipRecord}
-        period={activePeriod}
+        period={selectedPayslipPeriod}
       />
     </div>
   );

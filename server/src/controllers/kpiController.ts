@@ -1842,9 +1842,22 @@ export const getEnterprisePayroll = async (req: AuthenticatedRequest, res: Respo
         recordsList = recordsList.filter((r) => r.departmentId === departmentId);
       }
 
-      const totalCompanyConvertedHours = existingPeriod.totalCompanyConvertedHours || recordsList.reduce((sum, e) => sum + e.totalConvertedHours, 0);
-      const totalCompanyPayroll = existingPeriod.totalCompanyPayroll || recordsList.reduce((sum, e) => sum + e.totalSalary, 0);
-      const avgCompletionPercent = existingPeriod.avgCompletionPercent || (recordsList.length > 0 ? Math.round(recordsList.reduce((sum, e) => sum + e.totalPercent, 0) / recordsList.length) : 0);
+      const isUnfilteredAdminView =
+        user.role === 'ADMIN' && (!departmentId || departmentId === 'ALL' || departmentId === 'all');
+      const totalCompanyConvertedHours =
+        isUnfilteredAdminView && existingPeriod.totalCompanyConvertedHours
+          ? existingPeriod.totalCompanyConvertedHours
+          : recordsList.reduce((sum, e) => sum + e.totalConvertedHours, 0);
+      const totalCompanyPayroll =
+        isUnfilteredAdminView && existingPeriod.totalCompanyPayroll
+          ? existingPeriod.totalCompanyPayroll
+          : recordsList.reduce((sum, e) => sum + e.totalSalary, 0);
+      const avgCompletionPercent =
+        isUnfilteredAdminView && existingPeriod.avgCompletionPercent
+          ? existingPeriod.avgCompletionPercent
+          : recordsList.length > 0
+            ? Math.round(recordsList.reduce((sum, e) => sum + e.totalPercent, 0) / recordsList.length)
+            : 0;
 
       res.status(200).json({
         success: true,

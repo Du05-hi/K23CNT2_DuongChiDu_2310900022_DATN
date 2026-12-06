@@ -623,7 +623,7 @@ async function main(): Promise<void> {
             isActive: true,
             departmentId: { not: manager.user.departmentId },
           },
-          select: { id: true },
+          select: { id: true, departmentId: true },
         })
       : null;
     const managerPayrollScopeChecks = otherDepartmentEmployee
@@ -673,6 +673,10 @@ async function main(): Promise<void> {
         isLocked: true,
         lockedAt: startedAt,
         lockedBy: admin.user.id,
+        totalStaff: 2,
+        totalCompanyConvertedHours: 9999,
+        totalCompanyPayroll: 9999999,
+        avgCompletionPercent: 99,
       },
     });
     const lockedRecord = await smokePrisma.payrollRecord.create({
@@ -687,6 +691,124 @@ async function main(): Promise<void> {
         confirmedBy: admin.user.id,
       },
     });
+    const lockedOtherDepartmentRecord = otherDepartmentEmployee
+      ? await smokePrisma.payrollRecord.create({
+          data: {
+            periodId: lockedPeriod.id,
+            period: calculationPeriod,
+            userId: otherDepartmentEmployee.id,
+            status: 'LOCKED',
+            projectHours: 222,
+            totalSalary: 765432,
+            confirmedAt: startedAt,
+            confirmedBy: admin.user.id,
+          },
+        })
+      : null;
+    const [adminLockedPayroll, managerLockedPayroll, employeeLockedPayroll] =
+      await Promise.all([
+        apiReq('GET', `/payroll?period=${calculationPeriod}`, admin.token),
+        apiReq(
+          'GET',
+          `/payroll?period=${calculationPeriod}&departmentId=${encodeURIComponent(otherDepartmentEmployee?.departmentId || '')}`,
+          manager.token
+        ),
+        apiReq('GET', `/payroll?period=${calculationPeriod}`, employee.token),
+      ]);
+    const adminLockedRows: any[] = Array.isArray(adminLockedPayroll.json?.data)
+      ? adminLockedPayroll.json.data
+      : [];
+    const managerLockedRows: any[] = Array.isArray(managerLockedPayroll.json?.data)
+      ? managerLockedPayroll.json.data
+      : [];
+    const employeeLockedRows: any[] = Array.isArray(employeeLockedPayroll.json?.data)
+      ? employeeLockedPayroll.json.data
+      : [];
+    const managerRowsPayrollTotal = managerLockedRows.reduce(
+      (sum, row) => sum + Number(row.totalSalary || 0),
+      0
+    );
+    const employeeRowsPayrollTotal = employeeLockedRows.reduce(
+      (sum, row) => sum + Number(row.totalSalary || 0),
+      0
+    );
+    const managerRowsConvertedHours = managerLockedRows.reduce(
+      (sum, row) => sum + Number(row.totalConvertedHours || 0),
+      0
+    );
+    const employeeRowsConvertedHours = employeeLockedRows.reduce(
+      (sum, row) => sum + Number(row.totalConvertedHours || 0),
+      0
+    );
+    const managerRowsAverageCompletion =
+      managerLockedRows.length > 0
+        ? Math.round(
+            managerLockedRows.reduce((sum, row) => sum + Number(row.totalPercent || 0), 0) /
+              managerLockedRows.length
+          )
+        : 0;
+    const employeeRowsAverageCompletion =
+      employeeLockedRows.length > 0
+        ? Math.round(
+            employeeLockedRows.reduce((sum, row) => sum + Number(row.totalPercent || 0), 0) /
+              employeeLockedRows.length
+          )
+        : 0;
+    const lockedPayrollScopeValid =
+      Boolean(lockedOtherDepartmentRecord) &&
+      adminLockedPayroll.status === 200 &&
+      adminLockedRows.some((row) => row.userId === otherDepartmentEmployee?.id) &&
+      adminLockedPayroll.json?.summary?.totalCompanyPayroll === 9999999 &&
+      adminLockedPayroll.json?.summary?.totalCompanyConvertedHours === 9999 &&
+      adminLockedPayroll.json?.summary?.avgCompletionPercent === 99 &&
+      managerLockedPayroll.status === 200 &&
+      managerLockedRows.every(
+        (row) =>
+          row.departmentId === manager.user.departmentId ||
+          row.userId === manager.user.id
+      ) &&
+      managerLockedPayroll.json?.summary?.totalStaff === managerLockedRows.length &&
+      !managerLockedRows.some((row) => row.userId === otherDepartmentEmployee?.id) &&
+      managerLockedPayroll.json?.summary?.totalCompanyPayroll === managerRowsPayrollTotal &&
+      managerLockedPayroll.json?.summary?.totalCompanyConvertedHours === managerRowsConvertedHours &&
+      managerLockedPayroll.json?.summary?.avgCompletionPercent === managerRowsAverageCompletion &&
+      employeeLockedPayroll.status === 200 &&
+      employeeLockedPayroll.json?.summary?.totalStaff === employeeLockedRows.length &&
+      employeeLockedRows.every((row) => row.userId === employee.user.id) &&
+      !employeeLockedRows.some(
+        (row) => row.userId === manager.user.id || row.userId === otherDepartmentEmployee?.id
+      ) &&
+      employeeLockedPayroll.json?.summary?.totalCompanyPayroll === employeeRowsPayrollTotal &&
+      employeeLockedPayroll.json?.summary?.totalCompanyConvertedHours === employeeRowsConvertedHours &&
+      employeeLockedPayroll.json?.summary?.avgCompletionPercent === employeeRowsAverageCompletion;
+    record(
+      'GET /api/payroll giữ dữ liệu LOCKED trong đúng phạm vi vai trò',
+      lockedPayrollScopeValid,
+      `admin=${adminLockedRows.length}, manager=${managerLockedRows.length}, employee=${employeeLockedRows.length}; tổng quỹ theo dòng của Manager/Employee`
+    );
+    const employeePayrollMutationChecks = await Promise.all([
+      apiReq('POST', '/kpi/payroll-what-if', employee.token, {
+        userId: admin.user.id,
+        managementHours: 0,
+        projectHours: 0,
+        rdHours: 0,
+      }),
+      apiReq('POST', '/kpi/enterprise-payroll/confirm', employee.token, {
+        period: '2035-04',
+        userId: employee.user.id,
+        managementHours: 0,
+        projectHours: 0,
+        rdHours: 0,
+      }),
+      apiReq('POST', '/kpi/enterprise-payroll/confirm-all', employee.token, { period: '2035-04' }),
+      apiReq('POST', '/payroll/lock-period', employee.token, { period: '2035-04' }),
+      apiReq('POST', '/payroll/unlock-period', employee.token, { period: '2035-04' }),
+    ]);
+    record(
+      'EMPLOYEE chỉ mô phỏng lương của mình và không thể chốt/mở khóa',
+      employeePayrollMutationChecks.every((result) => result.status === 403),
+      employeePayrollMutationChecks.map((result) => result.status).join(', ')
+    );
     const lockedRecordBefore = {
       id: lockedRecord.id,
       status: lockedRecord.status,

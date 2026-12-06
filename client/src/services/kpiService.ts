@@ -140,6 +140,7 @@ export interface EnterprisePayrollRecord {
   role: string;
   isManager: boolean;
   departmentName: string;
+  departmentId?: string | null;
   tasksCompleted: number;
   kpiScore: number;
   kpiRank: string | null;
