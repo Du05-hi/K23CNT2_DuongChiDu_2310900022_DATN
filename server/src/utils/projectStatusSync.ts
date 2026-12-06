@@ -1,4 +1,5 @@
 import { prisma } from '../config/database';
+import { excludePersonalProjectWhere } from './personalProject';
 
 export interface ProjectStatusSyncResult {
   projectId: string;
@@ -105,11 +106,7 @@ export async function syncProjectStatus(
 export async function syncAllProjectsStatus(): Promise<number> {
   try {
     const projects = await prisma.project.findMany({
-      where: {
-        NOT: {
-          name: 'Công việc cá nhân & Lịch hẹn',
-        },
-      },
+      where: excludePersonalProjectWhere,
       select: {
         id: true,
         status: true,

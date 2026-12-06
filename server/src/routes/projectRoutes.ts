@@ -20,6 +20,7 @@ import { getProjectRisks } from '../controllers/riskController';
 import { authenticateToken, authorizeRoles } from '../middlewares/authMiddleware';
 import { validate } from '../middlewares/validate';
 import { createProjectSchema } from '../validators/schemas';
+import { rejectPersonalProject } from '../middlewares/rejectPersonalProject';
 
 const router = express.Router();
 
@@ -29,6 +30,8 @@ router.use(authenticateToken);
 // 1. Quản lý danh sách & khởi tạo dự án
 router.post('/', authorizeRoles('ADMIN', 'MANAGER'), validate({ body: createProjectSchema }), createProject);
 router.get('/', getAllProjects);
+
+router.use('/:id', rejectPersonalProject);
 
 // 2. Thống kê dự án
 router.get('/:id/stats', getProjectStats);

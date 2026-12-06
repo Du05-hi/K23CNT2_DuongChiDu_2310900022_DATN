@@ -4,6 +4,11 @@ import { prisma } from '../config/prisma';
 import { AuthenticatedRequest } from '../middlewares/authMiddleware';
 import { numberToVietnameseWords } from '../utils/vietnameseCurrency';
 import {
+  excludePersonalProjectWhere,
+  excludePersonalTaskWhere,
+  isPersonalProject,
+} from '../utils/personalProject';
+import {
   ENTERPRISE_NORMS,
   categorizeTaskHours,
   computeEnterprisePayroll,
@@ -1003,9 +1008,17 @@ export const exportTeamProductivityExcel = async (
   try {
     const { projectId } = req.query;
 
-    const whereTask: any = {};
+    const whereTask: any = { ...excludePersonalTaskWhere };
     if (typeof projectId === 'string' && projectId.trim() && projectId !== 'ALL') {
       whereTask.projectId = projectId.trim();
+      const selectedProject = await prisma.project.findUnique({
+        where: { id: projectId.trim() },
+        select: { name: true },
+      });
+      if (isPersonalProject(selectedProject)) {
+        res.status(404).json({ success: false, message: 'Dự án không tồn tại.' });
+        return;
+      }
     }
 
     const tasks = await prisma.task.findMany({
@@ -1500,6 +1513,7 @@ export const getCompanyAnalytics = async (
 
     // 5. Thống kê Tình trạng Dự án
     const projects = await prisma.project.findMany({
+      where: excludePersonalProjectWhere,
       include: {
         tasks: {
           select: {
@@ -1606,13 +1620,13 @@ export const getProjectWbsVelocity = async (
     const projectWhere =
       req.user?.role === 'MANAGER'
         ? {
-            OR: [
+            AND: [excludePersonalProjectWhere, { OR: [
               { createdById: req.user.id },
               { members: { some: { userId: req.user.id } } },
               ...(req.user.departmentId ? [{ departmentId: req.user.departmentId }] : []),
-            ],
+            ] }],
           }
-        : undefined;
+        : excludePersonalProjectWhere;
 
     const allProjects = await prisma.project.findMany({
       where: projectWhere,
@@ -1903,17 +1917,20 @@ export const getReportProjects = async (
     if (user.role === 'ADMIN') {
       // ADMIN: Trả về toàn bộ dự án đang có trong DB
       projects = await prisma.project.findMany({
+        where: excludePersonalProjectWhere,
         orderBy: [{ createdAt: 'asc' }],
       });
     } else if (user.role === 'MANAGER') {
       // MANAGER: Trả về dự án do user quản lý, tham gia hoặc thuộc phòng ban quản lý
       projects = await prisma.project.findMany({
         where: {
+          AND: [excludePersonalProjectWhere, {
           OR: [
             { createdById: user.id },
             { members: { some: { userId: user.id } } },
             ...(user.departmentId ? [{ departmentId: user.departmentId }] : []),
           ],
+          }],
         },
         orderBy: [{ createdAt: 'asc' }],
       });
@@ -1921,10 +1938,12 @@ export const getReportProjects = async (
       // EMPLOYEE: Chỉ trả về dự án tham gia hoặc tạo bởi user
       projects = await prisma.project.findMany({
         where: {
+          AND: [excludePersonalProjectWhere, {
           OR: [
             { createdById: user.id },
             { members: { some: { userId: user.id } } },
           ],
+          }],
         },
         orderBy: [{ createdAt: 'asc' }],
       });

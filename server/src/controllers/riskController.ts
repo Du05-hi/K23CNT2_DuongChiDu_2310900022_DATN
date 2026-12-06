@@ -4,6 +4,7 @@ import { AuthenticatedRequest } from '../middlewares/authMiddleware';
 import { canAccessProject } from '../utils/projectAccess';
 import { computeCriticalPath } from '../services/schedulingService';
 import { computeTaskRisk, RiskLevel } from '../services/riskScoreService';
+import { excludePersonalTaskWhere } from '../utils/personalProject';
 
 /**
  * GET /api/projects/:projectId/risks
@@ -96,6 +97,7 @@ export const getProjectRisks = async (req: AuthenticatedRequest, res: Response):
             where: {
               assigneeId: { in: assigneeIds },
               status: { not: 'DONE' },
+              ...excludePersonalTaskWhere,
             },
             select: {
               assigneeId: true,

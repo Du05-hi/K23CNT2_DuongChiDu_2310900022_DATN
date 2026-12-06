@@ -146,6 +146,7 @@ export interface Task {
     id: string;
     name: string;
   };
+  isPersonal?: boolean;
   assigneeId?: string | null;
   assignee?: UserSummary;
   reviewerId?: string | null;

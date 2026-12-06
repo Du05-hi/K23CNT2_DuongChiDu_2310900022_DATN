@@ -221,6 +221,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
     ) {
       let targetProjectId: string | null = null;
       let targetTaskId: string | null = null;
+      let isPersonalTask = false;
 
       if (notif.relatedId) {
         if (notif.relatedId.includes(':')) {
@@ -228,16 +229,26 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
           targetProjectId = pId;
           targetTaskId = tId;
         } else {
+          targetTaskId = notif.relatedId;
+        }
+
+        if (targetTaskId) {
           try {
-            const task = await taskService.getTaskById(notif.relatedId);
-            if (task && task.projectId) {
+            const task = await taskService.getTaskById(targetTaskId);
+            if (task?.projectId) {
               targetProjectId = task.projectId;
               targetTaskId = task.id;
+              isPersonalTask = task.isPersonal === true;
             }
           } catch (error) {
             console.warn('Không thể truy xuất thông tin dự án của task:', error);
           }
         }
+      }
+
+      if (isPersonalTask && targetTaskId) {
+        navigate(`/calendar?taskId=${encodeURIComponent(targetTaskId)}`);
+        return;
       }
 
       if (targetProjectId && targetTaskId) {

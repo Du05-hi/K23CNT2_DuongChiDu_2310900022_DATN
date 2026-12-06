@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import bcrypt from 'bcryptjs';
 import { prisma } from '../config/prisma';
+import { excludePersonalProjectWhere, excludePersonalTaskWhere } from '../utils/personalProject';
 import { AuthenticatedRequest } from '../middlewares/authMiddleware';
 import { logActivity } from '../services/activityLogService';
 import { maskSensitive } from '../utils/maskSensitive';
@@ -490,19 +491,24 @@ export const getRoleDashboard = async (req: AuthenticatedRequest, res: Response)
     }
 
     const projectScope: any = user.role === 'ADMIN'
-      ? {}
+      ? excludePersonalProjectWhere
       : user.role === 'MANAGER'
-      ? { OR: [
+      ? { AND: [excludePersonalProjectWhere, { OR: [
           ...(user.departmentId ? [{ departmentId: user.departmentId }] : []),
           { createdById: user.id },
           { members: { some: { userId: user.id } } },
-        ] }
+        ] }] }
       : { OR: [{ createdById: user.id }, { members: { some: { userId: user.id } } }] };
     const taskScope: any = user.role === 'ADMIN'
-      ? {}
+      ? excludePersonalTaskWhere
       : user.role === 'MANAGER'
-      ? { project: projectScope }
-      : { assigneeId: user.id };
+      ? {
+          AND: [
+            excludePersonalTaskWhere,
+            { project: { AND: [excludePersonalProjectWhere, projectScope] } },
+          ],
+        }
+      : { assigneeId: user.id, ...excludePersonalTaskWhere };
 
     const currentPeriod = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
     const now = new Date();
@@ -797,11 +803,7 @@ export const getDashboardStats = async (req: AuthenticatedRequest, res: Response
       prisma.user.count({ where: { isActive: true } }),
       prisma.department.count(),
       prisma.project.findMany({
-        where: {
-          NOT: {
-            name: 'Công việc cá nhân & Lịch hẹn',
-          },
-        },
+        where: excludePersonalProjectWhere,
         select: {
           id: true,
           status: true,
@@ -817,9 +819,10 @@ export const getDashboardStats = async (req: AuthenticatedRequest, res: Response
       // Lấy toàn bộ task hợp lệ trong hệ thống (loại bỏ orphan tasks)
       prisma.task.findMany({
         where: {
-          project: {
-            id: { not: '' },
-          },
+          AND: [
+            excludePersonalTaskWhere,
+            { project: { id: { not: '' } } },
+          ],
         },
         select: {
           id: true,
@@ -1341,8 +1344,8 @@ export const getSystemHealth = async (req: AuthenticatedRequest, res: Response):
       prisma.user.count(),
       prisma.user.count({ where: { isActive: true } }),
       prisma.department.count(),
-      prisma.project.count(),
-      prisma.task.count(),
+      prisma.project.count({ where: excludePersonalProjectWhere }),
+      prisma.task.count({ where: excludePersonalTaskWhere }),
     ]);
 
     res.status(200).json({

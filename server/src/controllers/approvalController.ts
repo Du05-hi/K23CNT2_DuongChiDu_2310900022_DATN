@@ -1,5 +1,9 @@
 import { Response } from 'express';
 import { prisma } from '../config/prisma';
+import {
+  excludePersonalProjectWhere,
+  excludePersonalTaskWhere,
+} from '../utils/personalProject';
 import { AuthenticatedRequest } from '../middlewares/authMiddleware';
 import { createNotification, sendRealtimeNotification } from '../services/notificationService';
 import { logActivity } from '../services/activityLogService';
@@ -125,11 +129,13 @@ export const getApprovals = async (req: AuthenticatedRequest, res: Response): Pr
       // MANAGER: Xem đề xuất của chính mình VÀ của thành viên trong dự án/phòng ban mình phụ trách
       const managedProjects = await prisma.project.findMany({
         where: {
+          AND: [excludePersonalProjectWhere, {
           OR: [
             { createdById: user.id },
             { members: { some: { userId: user.id, role: 'PROJECT_MANAGER' } } },
             ...(user.departmentId ? [{ departmentId: user.departmentId }] : []),
           ],
+          }],
         },
         select: {
           members: { select: { userId: true } },
@@ -161,6 +167,17 @@ export const getApprovals = async (req: AuthenticatedRequest, res: Response): Pr
 
     // Điều kiện lọc query bổ sung
     const whereClause: Record<string, any> = { ...userFilter };
+    if (user.role !== 'EMPLOYEE') {
+      whereClause.AND = [
+        ...(whereClause.AND || []),
+        {
+          OR: [
+            { taskId: null },
+            { task: excludePersonalTaskWhere },
+          ],
+        },
+      ];
+    }
 
     if (status && typeof status === 'string' && status !== 'ALL') {
       whereClause.status = status;
@@ -217,15 +234,29 @@ export const getApprovals = async (req: AuthenticatedRequest, res: Response): Pr
     });
 
     // Tính toán Top Metrics Cards dựa trên quyền của user
+    const countWhere = user.role !== 'EMPLOYEE'
+      ? {
+          AND: [
+            userFilter,
+            {
+              OR: [
+                { taskId: null },
+                { task: excludePersonalTaskWhere },
+              ],
+            },
+          ],
+        }
+      : userFilter;
+
     const [totalCount, pendingCount, approvedCount, rejectedCount, cancelledCount] =
       await Promise.all([
         prisma.approvalRequest.count({
-          where: Object.keys(userFilter).length > 0 ? userFilter : undefined,
+          where: Object.keys(countWhere).length > 0 ? countWhere : undefined,
         }),
-        prisma.approvalRequest.count({ where: { ...userFilter, status: 'PENDING' } }),
-        prisma.approvalRequest.count({ where: { ...userFilter, status: 'APPROVED' } }),
-        prisma.approvalRequest.count({ where: { ...userFilter, status: 'REJECTED' } }),
-        prisma.approvalRequest.count({ where: { ...userFilter, status: 'CANCELLED' } }),
+        prisma.approvalRequest.count({ where: { ...countWhere, status: 'PENDING' } }),
+        prisma.approvalRequest.count({ where: { ...countWhere, status: 'APPROVED' } }),
+        prisma.approvalRequest.count({ where: { ...countWhere, status: 'REJECTED' } }),
+        prisma.approvalRequest.count({ where: { ...countWhere, status: 'CANCELLED' } }),
       ]);
 
     const stats = {
@@ -876,6 +907,7 @@ export const analyzeApprovalWithAI = async (req: AuthenticatedRequest, res: Resp
       where: {
         assigneeId: approval.requesterId,
         status: { in: ['TODO', 'IN_PROGRESS', 'REVIEW'] },
+        ...excludePersonalTaskWhere,
       },
       select: {
         id: true,

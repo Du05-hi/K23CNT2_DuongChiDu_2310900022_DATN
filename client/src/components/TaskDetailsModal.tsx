@@ -69,6 +69,9 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
 }) => {
   const { user } = useAuth();
   const [task, setTask] = useState<Task | null>(null);
+  const canEditOwnPersonalTask = task?.isPersonal === true && task.createdById === user?.id;
+  const canEditTaskMetadata = canAssignTask || canEditOwnPersonalTask;
+  const canEditTaskSubtasks = canEditSubtasks && !task?.isPersonal;
   const [assigneeId, setAssigneeId] = useState('');
   const [reviewerId, setReviewerId] = useState('');
   const [milestoneId, setMilestoneId] = useState('');
@@ -170,7 +173,7 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
         setDependedBy(result.dependedBy || []);
 
         // Load project milestones & other tasks
-        if (result.projectId) {
+        if (result.projectId && !result.isPersonal) {
           taskService
             .getProjectMilestones(result.projectId)
             .then((mList) => active && setProjectMilestones(mList))
@@ -315,20 +318,26 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
     }
     setIsSavingMeta(true);
     try {
-      const updatedTask = await taskService.updateTask(task.id, {
-        assigneeId: assigneeId || null,
-        reviewerId: reviewerId || null,
-        milestoneId: milestoneId || null,
-        category,
-        priority,
-        startDate: startDate ? new Date(startDate).toISOString() : null,
-        estimatedHours: estimatedHours !== '' ? Number(estimatedHours) : undefined,
-        kpiBonusScore: Number(kpiBonusScore) || 0,
-        kpiPenaltyScore: Number(kpiPenaltyScore) || 0,
-      });
+      const metadata = task.isPersonal
+        ? {
+            priority,
+            startDate: startDate ? new Date(startDate).toISOString() : null,
+          }
+        : {
+            assigneeId: assigneeId || null,
+            reviewerId: reviewerId || null,
+            milestoneId: milestoneId || null,
+            category,
+            priority,
+            startDate: startDate ? new Date(startDate).toISOString() : null,
+            estimatedHours: estimatedHours !== '' ? Number(estimatedHours) : undefined,
+            kpiBonusScore: Number(kpiBonusScore) || 0,
+            kpiPenaltyScore: Number(kpiPenaltyScore) || 0,
+          };
+      const updatedTask = await taskService.updateTask(task.id, metadata);
       setTask(updatedTask);
       onTaskUpdated(updatedTask);
-      toast.success('Đã lưu cập nhật thông tin định mức & quản trị thành công!');
+      toast.success(task.isPersonal ? 'Đã lưu cập nhật việc cá nhân.' : 'Đã lưu cập nhật thông tin định mức & quản trị thành công!');
     } catch (error: any) {
       toast.error(error?.response?.data?.message || 'Không thể lưu thông tin công việc.');
     } finally {
@@ -667,7 +676,7 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
             {task?.project && (
               <p className="text-xs text-slate-500 flex items-center gap-1.5 font-medium pt-0.5">
                 <Briefcase className="w-3.5 h-3.5 text-slate-400" />
-                Dự án: <strong className="text-slate-700 dark:text-slate-300">{task.project.name}</strong>
+                {task.isPersonal ? 'Việc cá nhân' : <>Dự án: <strong className="text-slate-700 dark:text-slate-300">{task.project.name}</strong></>}
               </p>
             )}
           </div>
@@ -944,7 +953,7 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                       </p>
                     </div>
                   </div>
-                  {canEditSubtasks && (
+                  {canEditTaskSubtasks && (
                     <button
                       type="button"
                       onClick={() => setShowWbsForm(!showWbsForm)}
@@ -1069,7 +1078,7 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                           <ExternalLink className="w-3.5 h-3.5" />
                         </button>
 
-                        {canEditSubtasks && (
+                        {canEditTaskSubtasks && (
                           <button
                             type="button"
                             onClick={() => handleDeleteWbsSubtask(st.id)}
@@ -1298,9 +1307,9 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                 <div className="flex items-center justify-between">
                   <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
                     <Sliders className="w-4 h-4 text-indigo-500" />
-                    Cấu hình Quản trị & Định mức 3P
+                    {task?.isPersonal ? 'Tùy chỉnh việc cá nhân' : 'Cấu hình Quản trị & Định mức 3P'}
                   </h3>
-                  {canAssignTask && (
+                  {canEditTaskMetadata && (
                     <button
                       type="button"
                       onClick={handleSaveMetadata}
@@ -1313,6 +1322,8 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {!task?.isPersonal && (
+                  <>
                   {/* Milestone */}
                   <div>
                     <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
@@ -1321,7 +1332,7 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                     <select
                       value={milestoneId}
                       onChange={(e) => setMilestoneId(e.target.value)}
-                      disabled={!canAssignTask}
+                      disabled={!canEditTaskMetadata}
                       className="w-full text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2"
                     >
                       <option value="">Chưa gán Milestone</option>
@@ -1341,7 +1352,7 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                     <select
                       value={reviewerId}
                       onChange={(e) => setReviewerId(e.target.value)}
-                      disabled={!canAssignTask}
+                      disabled={!canEditTaskMetadata}
                       className="w-full text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2"
                     >
                       <option value="">Chưa gán Reviewer</option>
@@ -1361,7 +1372,7 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                     <select
                       value={assigneeId}
                       onChange={(e) => setAssigneeId(e.target.value)}
-                      disabled={!canAssignTask}
+                      disabled={!canEditTaskMetadata}
                       className="w-full text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2"
                     >
                       <option value="">Chưa giao việc</option>
@@ -1384,6 +1395,8 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                       />
                     </div>
                   </div>
+                  </>
+                  )}
 
                   {/* Priority */}
                   <div>
@@ -1393,7 +1406,7 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                     <select
                       value={priority}
                       onChange={(e) => setPriority(e.target.value as TaskPriority)}
-                      disabled={!canAssignTask}
+                      disabled={!canEditTaskMetadata}
                       className="w-full text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2"
                     >
                       <option value="LOW">Thấp (LOW)</option>
@@ -1403,6 +1416,8 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                     </select>
                   </div>
 
+                  {!task?.isPersonal && (
+                  <>
                   {/* Category Norm */}
                   <div>
                     <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
@@ -1435,6 +1450,8 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                       className="w-full text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2"
                     />
                   </div>
+                  </>
+                  )}
 
                   {/* Start Date */}
                   <div>
@@ -1445,13 +1462,14 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                       type="date"
                       value={startDate}
                       onChange={(e) => setStartDate(e.target.value)}
-                      disabled={!canAssignTask}
+                      disabled={!canEditTaskMetadata}
                       className="w-full text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2"
                     />
                   </div>
                 </div>
 
                 {/* Time & Log Work summary */}
+                {!task?.isPersonal && (
                 <div className="pt-2 flex items-center justify-between bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-100 dark:border-slate-800">
                   <div className="space-y-0.5">
                     <span className="text-[11px] font-bold text-slate-500">Giờ thực tế đã ghi nhận:</span>
@@ -1467,6 +1485,7 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                     + Log Giờ Làm
                   </button>
                 </div>
+                )}
               </section>
 
               {/* KHỐI 3: HỆ THỐNG TABS (TRAO ĐỔI | WORKLOGS | AUDIT TRAIL) */}

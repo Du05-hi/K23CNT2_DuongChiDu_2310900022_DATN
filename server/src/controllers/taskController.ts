@@ -7,6 +7,7 @@ import { AuthenticatedRequest } from '../middlewares/authMiddleware';
 import { logActivity } from '../services/activityLogService';
 import { createNotification, sendRealtimeNotification } from '../services/notificationService';
 import { canAccessProject, canManageProject } from '../utils/projectAccess';
+import { excludePersonalProjectWhere, isPersonalProject, personalProjectWhere } from '../utils/personalProject';
 
 /**
  * Hàm hỗ trợ tính toán cập nhật KPI tạm thời khi một task chuyển sang DONE
@@ -346,7 +347,13 @@ export const getMyTasks = async (req: AuthenticatedRequest, res: Response): Prom
     const now = new Date();
     const [tasks, kpiLogs] = await Promise.all([
       prisma.task.findMany({
-        where: { assigneeId: userId },
+        where: {
+          assigneeId: userId,
+          OR: [
+            { project: excludePersonalProjectWhere },
+            { project: personalProjectWhere, createdById: userId },
+          ],
+        },
         include: {
           project: {
             select: {
@@ -426,6 +433,7 @@ export const getMyTasks = async (req: AuthenticatedRequest, res: Response): Prom
 
       return {
         ...task,
+        isPersonal: isPersonalProject(task.project),
         dueDate: dueDate ? dueDate.toISOString() : null,
         progress,
         isOverdue,
@@ -541,6 +549,10 @@ export const getTaskById = async (req: AuthenticatedRequest, res: Response): Pro
       res.status(404).json({ success: false, message: 'Công việc không tồn tại.' });
       return;
     }
+    if (isPersonalProject(task.project) && task.createdById !== req.user?.id) {
+      res.status(404).json({ success: false, message: 'Công việc không tồn tại.' });
+      return;
+    }
     if (!req.user || !(await canAccessProject(req.user, task.projectId))) {
       res.status(403).json({ success: false, message: 'Bạn không có quyền xem công việc này.' });
       return;
@@ -548,7 +560,10 @@ export const getTaskById = async (req: AuthenticatedRequest, res: Response): Pro
 
     res.status(200).json({
       success: true,
-      data: task,
+      data: {
+        ...task,
+        isPersonal: isPersonalProject(task.project),
+      },
     });
   } catch (error: any) {
     console.error('Lỗi getTaskById:', error);
@@ -907,14 +922,40 @@ export const updateTask = async (req: AuthenticatedRequest, res: Response): Prom
 
     const currentTask = await prisma.task.findUnique({
       where: { id },
+      include: { project: { select: { name: true } } },
     });
 
     if (!currentTask) {
       res.status(404).json({ success: false, message: 'Công việc không tồn tại.' });
       return;
     }
-    if (!req.user || !(await canManageProject(req.user, currentTask.projectId))) {
+    const isOwnedPersonalTask =
+      isPersonalProject(currentTask.project) && currentTask.createdById === userId;
+    if (!req.user || (!isOwnedPersonalTask && !(await canManageProject(req.user, currentTask.projectId)))) {
       res.status(403).json({ success: false, message: 'Chỉ quản trị viên hoặc quản lý dự án mới được chỉnh sửa công việc.' });
+      return;
+    }
+    if (
+      isOwnedPersonalTask &&
+      [
+        category,
+        assigneeId,
+        reviewerId,
+        milestoneId,
+        rejectReason,
+        estimatedHours,
+        actualHours,
+        kpiBonusScore,
+        kpiPenaltyScore,
+        position,
+        parentId,
+        isParent,
+      ].some((value) => value !== undefined)
+    ) {
+      res.status(403).json({
+        success: false,
+        message: 'Không thể thay đổi thông tin quản trị hoặc định mức của việc cá nhân.',
+      });
       return;
     }
 

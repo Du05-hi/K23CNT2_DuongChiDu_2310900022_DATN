@@ -18,11 +18,13 @@ import { exportAiProjectReportExcel } from '../controllers/projectReportControll
 import { authenticateToken, authorizeRoles } from '../middlewares/authMiddleware';
 import { validate } from '../middlewares/validate';
 import { auditLogExportQuerySchema, projectReportQuerySchema } from '../validators/schemas';
+import { rejectPersonalProject } from '../middlewares/rejectPersonalProject';
 
 const router = express.Router();
 
 // Tất cả các API trong phân hệ Report yêu cầu đăng nhập
 router.use(authenticateToken);
+router.use('/projects/:projectId', rejectPersonalProject);
 
 // =========================================================
 // 1. DÀNH CHO TẤT CẢ CÁC VAI TRÒ (EMPLOYEE, MANAGER, ADMIN)
@@ -49,10 +51,10 @@ router.get('/projects/:projectId/evm', authorizeRoles('ADMIN', 'MANAGER'), getPr
 router.get('/company-analytics', authorizeRoles('ADMIN', 'MANAGER'), getCompanyAnalytics);
 
 // Dữ liệu tiến độ và giờ công nhóm (Team Velocity & WBS)
-router.get('/projects/:projectId/wbs-velocity', authorizeRoles('ADMIN', 'MANAGER'), getProjectWbsVelocity);
-router.get('/projects/:id/wbs', authorizeRoles('ADMIN', 'MANAGER'), getProjectWbsVelocity);
-router.get('/manager-summary', authorizeRoles('ADMIN', 'MANAGER'), getProjectWbsVelocity);
-router.get('/project-wbs-velocity', authorizeRoles('ADMIN', 'MANAGER'), getProjectWbsVelocity);
+router.get('/projects/:projectId/wbs-velocity', rejectPersonalProject, authorizeRoles('ADMIN', 'MANAGER'), getProjectWbsVelocity);
+router.get('/projects/:id/wbs', rejectPersonalProject, authorizeRoles('ADMIN', 'MANAGER'), getProjectWbsVelocity);
+router.get('/manager-summary', rejectPersonalProject, authorizeRoles('ADMIN', 'MANAGER'), getProjectWbsVelocity);
+router.get('/project-wbs-velocity', rejectPersonalProject, authorizeRoles('ADMIN', 'MANAGER'), getProjectWbsVelocity);
 
 // Danh sách dự án cho Dropdown & Báo cáo chi tiết WBS
 router.get('/projects', authorizeRoles('ADMIN', 'MANAGER', 'EMPLOYEE'), getReportProjects);
@@ -69,7 +71,7 @@ router.get(
 );
 
 // Xuất báo cáo năng suất nhóm ra file Excel (.xlsx)
-router.get('/team-productivity-excel', authorizeRoles('ADMIN', 'MANAGER'), exportTeamProductivityExcel);
+router.get('/team-productivity-excel', rejectPersonalProject, authorizeRoles('ADMIN', 'MANAGER'), exportTeamProductivityExcel);
 
 // =========================================================
 // 3. DÀNH RIÊNG CHO QUẢN TRỊ VIÊN (ADMIN) & MANAGER

@@ -2,6 +2,7 @@ import { Response } from 'express';
 import { prisma } from '../config/database';
 import { AuthenticatedRequest } from '../middlewares/authMiddleware';
 import { canAccessProject } from '../utils/projectAccess';
+import { excludePersonalProjectWhere } from '../utils/personalProject';
 import {
   rebalanceProjectWorkloadWithGemini,
   RebalanceMemberInput,
@@ -23,7 +24,7 @@ interface ProjectMemberInfo {
  */
 async function computeProjectWorkloadData(projectId: string, standardCapacity: number = DEFAULT_STANDARD_CAPACITY) {
   const project = await prisma.project.findUnique({
-    where: { id: projectId },
+    where: { id: projectId, AND: [excludePersonalProjectWhere] },
     include: {
       creator: {
         select: {

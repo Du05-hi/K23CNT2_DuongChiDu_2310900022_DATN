@@ -1,16 +1,11 @@
 import { prisma } from '../config/prisma';
+import { PERSONAL_PROJECT_NAME, personalProjectWhere } from '../utils/personalProject';
 
 export async function cleanupPersonalProjects() {
   console.log('--- Bắt đầu quét & dọn dẹp dự án cá nhân rác ---');
 
-  // Lấy toàn bộ các project có tên "Công việc cá nhân & Lịch hẹn"
   const personalProjects = await prisma.project.findMany({
-    where: {
-      OR: [
-        { name: 'Công việc cá nhân & Lịch hẹn' },
-        { name: { contains: 'Công việc cá nhân' } },
-      ],
-    },
+    where: personalProjectWhere,
     include: {
       tasks: true,
       members: true,
@@ -42,7 +37,7 @@ export async function cleanupPersonalProjects() {
         data: {
           startDate: null,
           endDate: null,
-          name: 'Công việc cá nhân & Lịch hẹn',
+          name: PERSONAL_PROJECT_NAME,
         },
       });
       console.log(`- Đã chuẩn hóa ngày của dự án ${single.id} (endDate = null)`);
@@ -63,7 +58,7 @@ export async function cleanupPersonalProjects() {
       data: {
         startDate: null,
         endDate: null,
-        name: 'Công việc cá nhân & Lịch hẹn',
+        name: PERSONAL_PROJECT_NAME,
       },
     });
 

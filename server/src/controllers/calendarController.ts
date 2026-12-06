@@ -4,6 +4,12 @@ import { AuthenticatedRequest } from '../middlewares/authMiddleware';
 import { logActivity } from '../services/activityLogService';
 import { createNotification, sendRealtimeNotification } from '../services/notificationService';
 import { parseVoiceIntent, processMultiIntentVoiceCommand, VoiceCommandUserTask } from '../services/geminiService';
+import {
+  excludePersonalProjectWhere,
+  isPersonalProject,
+  PERSONAL_PROJECT_NAME,
+  personalProjectWhere,
+} from '../utils/personalProject';
 
 /**
  * Lấy toàn bộ sự kiện và công việc trên lịch biểu (Calendar Matrix)
@@ -23,23 +29,8 @@ export const getCalendarEvents = async (req: AuthenticatedRequest, res: Response
     const now = new Date();
 
     // Điều kiện nhận diện dự án cá nhân & lịch hẹn riêng
-    const isPersonalProjectCondition = {
-      OR: [
-        { name: 'Công việc cá nhân & Lịch hẹn' },
-        { name: { contains: 'cá nhân' } },
-        { name: { contains: 'lịch hẹn' } },
-      ],
-    };
-
-    const excludePersonalProjectCondition = {
-      NOT: {
-        OR: [
-          { name: 'Công việc cá nhân & Lịch hẹn' },
-          { name: { contains: 'cá nhân' } },
-          { name: { contains: 'lịch hẹn' } },
-        ],
-      },
-    };
+    const isPersonalProjectCondition = personalProjectWhere;
+    const excludePersonalProjectCondition = excludePersonalProjectWhere;
 
     // 1. Lọc Dự Án: Tuyệt đối loại trừ dự án cá nhân khỏi danh sách Project trên Lịch biểu
     // Chỉ trả về các dự án mà user là người tạo hoặc thành viên tham gia
@@ -132,8 +123,7 @@ export const getCalendarEvents = async (req: AuthenticatedRequest, res: Response
 
       const isPersonal =
         !t.projectId ||
-        t.project?.name?.toLowerCase().includes('cá nhân') ||
-        t.project?.name?.toLowerCase().includes('lịch hẹn');
+        isPersonalProject(t.project);
 
       return {
         id: t.id,
@@ -222,7 +212,7 @@ export const createQuickCalendarTask = async (req: AuthenticatedRequest, res: Re
           status: existingTask.status,
           priority: existingTask.priority,
           projectId: existingTask.projectId,
-          projectName: existingTask.project?.name || 'Công việc cá nhân & Lịch hẹn',
+          projectName: existingTask.project?.name || PERSONAL_PROJECT_NAME,
           assigneeId: existingTask.assigneeId,
           assigneeName: existingTask.assignee?.name,
           assigneeAvatar: existingTask.assignee?.avatar,
@@ -259,7 +249,7 @@ export const createQuickCalendarTask = async (req: AuthenticatedRequest, res: Re
     }
 
     // 2. Xử lý Dự án:
-    // TUYỆT ĐỐI KHÔNG TỰ ĐỘNG TẠO DỰ ÁN MỚI mang tên "Công việc cá nhân & Lịch hẹn" mỗi khi người dùng thêm lịch!
+    // Chỉ tạo một dự án riêng cho người dùng khi thêm việc cá nhân.
     let targetProjectId = projectId;
     const isPersonalChoice = !targetProjectId || targetProjectId === 'PERSONAL' || targetProjectId === '__personal__';
 
@@ -268,7 +258,7 @@ export const createQuickCalendarTask = async (req: AuthenticatedRequest, res: Re
       let personalProject = await prisma.project.findFirst({
         where: {
           createdById: user.id,
-          name: 'Công việc cá nhân & Lịch hẹn',
+          name: PERSONAL_PROJECT_NAME,
         },
       });
 
@@ -277,7 +267,7 @@ export const createQuickCalendarTask = async (req: AuthenticatedRequest, res: Re
       if (!personalProject) {
         personalProject = await prisma.project.create({
           data: {
-            name: 'Công việc cá nhân & Lịch hẹn',
+            name: PERSONAL_PROJECT_NAME,
             description: 'Lưu trữ các công việc cá nhân, lịch hẹn và ghi chú trên lịch biểu',
             status: 'IN_PROGRESS',
             createdById: user.id,
@@ -293,8 +283,8 @@ export const createQuickCalendarTask = async (req: AuthenticatedRequest, res: Re
       const existingProject = await prisma.project.findUnique({
         where: { id: targetProjectId },
       });
-      if (!existingProject) {
-        res.status(404).json({ success: false, message: 'Dự án đã chọn không tồn tại.' });
+      if (!existingProject || isPersonalProject(existingProject)) {
+        res.status(404).json({ success: false, message: 'Dự án không tồn tại.' });
         return;
       }
     }
@@ -357,7 +347,7 @@ export const createQuickCalendarTask = async (req: AuthenticatedRequest, res: Re
         status: newTask.status,
         priority: newTask.priority,
         projectId: newTask.projectId,
-        projectName: newTask.project?.name || (isPersonalChoice ? 'Việc cá nhân & Lịch hẹn' : 'Dự án'),
+        projectName: newTask.project?.name || (isPersonalChoice ? PERSONAL_PROJECT_NAME : 'Dự án'),
         assigneeId: newTask.assigneeId,
         assigneeName: newTask.assignee?.name || user.name,
         assigneeAvatar: newTask.assignee?.avatar,
@@ -397,9 +387,15 @@ export const getCalendarReminders = async (req: AuthenticatedRequest, res: Respo
       where: {
         status: { not: 'DONE' },
         dueDate: { not: null },
-        OR: [
-          { assigneeId: user.id },
-          { createdById: user.id },
+        AND: [
+          { OR: [
+            { project: excludePersonalProjectWhere },
+            { project: personalProjectWhere, createdById: user.id },
+          ] },
+          { OR: [
+            { assigneeId: user.id },
+            { createdById: user.id },
+          ] },
         ],
       },
       include: {

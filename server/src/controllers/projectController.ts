@@ -5,6 +5,7 @@ import { AuthenticatedRequest } from '../middlewares/authMiddleware';
 import { logActivity } from '../services/activityLogService';
 import { createNotification, sendRealtimeNotification } from '../services/notificationService';
 import { canAccessProject, canManageProject } from '../utils/projectAccess';
+import { excludePersonalProjectWhere, isPersonalProject } from '../utils/personalProject';
 
 /**
  * 1. Tạo project mới, tự động add creator làm member với role PROJECT_MANAGER
@@ -190,15 +191,9 @@ export const getAllProjects = async (req: AuthenticatedRequest, res: Response): 
 
     // DỌN DẸP & ẨN DỰ ÁN HỆ THỐNG CÁ NHÂN:
     // Chỉ trả về các dự án thực tế do người dùng chủ động tạo, ẩn toàn bộ các dự án phục vụ ghi chú lịch cá nhân
-    const excludePersonalProject = {
-      NOT: {
-        name: 'Công việc cá nhân & Lịch hẹn',
-      },
-    };
-
     whereClause.AND = [
       ...(whereClause.AND || []),
-      excludePersonalProject,
+      excludePersonalProjectWhere,
     ];
 
     // Phân quyền theo Role
@@ -375,6 +370,10 @@ export const getProjectById = async (req: AuthenticatedRequest, res: Response): 
     });
 
     if (!project) {
+      res.status(404).json({ success: false, message: 'Dự án không tồn tại.' });
+      return;
+    }
+    if (isPersonalProject(project)) {
       res.status(404).json({ success: false, message: 'Dự án không tồn tại.' });
       return;
     }
@@ -571,6 +570,10 @@ export const addMember = async (req: AuthenticatedRequest, res: Response): Promi
       res.status(404).json({ success: false, message: 'Dự án không tồn tại.' });
       return;
     }
+    if (isPersonalProject(project)) {
+      res.status(404).json({ success: false, message: 'Dự án không tồn tại.' });
+      return;
+    }
     if (!req.user || !(await canManageProject(req.user, projectId))) {
       res.status(403).json({ success: false, message: 'Bạn không có quyền quản lý thành viên dự án này.' });
       return;
@@ -714,6 +717,10 @@ export const getProjectStats = async (req: AuthenticatedRequest, res: Response):
     });
 
     if (!project) {
+      res.status(404).json({ success: false, message: 'Dự án không tồn tại.' });
+      return;
+    }
+    if (isPersonalProject(project)) {
       res.status(404).json({ success: false, message: 'Dự án không tồn tại.' });
       return;
     }

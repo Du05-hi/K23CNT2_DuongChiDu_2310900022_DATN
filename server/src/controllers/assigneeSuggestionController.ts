@@ -3,6 +3,7 @@ import { TaskCategory } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { AuthenticatedRequest } from '../middlewares/authMiddleware';
 import { canManageProjectOrProjectManager } from '../utils/projectAccess';
+import { excludePersonalProjectWhere, excludePersonalTaskWhere } from '../utils/personalProject';
 import { sendError, sendSuccess } from '../utils/responseHelper';
 import {
   AssigneeCandidateInput,
@@ -37,7 +38,7 @@ export const getAssigneeSuggestions = async (
     const topN = req.query.topN !== undefined ? Number(req.query.topN) : 3;
 
     const project = await prisma.project.findUnique({
-      where: { id: projectId },
+      where: { id: projectId, AND: [excludePersonalProjectWhere] },
       select: {
         id: true,
         members: {
@@ -104,6 +105,7 @@ export const getAssigneeSuggestions = async (
           where: {
             assigneeId: { in: candidateIds },
             status: { not: 'DONE' },
+            ...excludePersonalTaskWhere,
           },
           select: {
             assigneeId: true,
@@ -117,6 +119,7 @@ export const getAssigneeSuggestions = async (
             assigneeId: { in: candidateIds },
             status: 'DONE',
             category,
+            ...excludePersonalTaskWhere,
           },
           select: {
             assigneeId: true,

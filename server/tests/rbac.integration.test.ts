@@ -96,7 +96,7 @@ describe('RBAC & Security Integration Tests (Supertest + Mock Prisma)', () => {
 
   it('EMPLOYEE không xem được chi tiết dự án mình không thuộc (403)', async () => {
     mockPrisma.project.findFirst.mockResolvedValueOnce(null);
-    mockPrisma.project.findUnique.mockResolvedValueOnce({
+    mockPrisma.project.findUnique.mockResolvedValue({
       id: 'proj-secret',
       name: 'Dự án mật',
       createdById: 'admin-1',

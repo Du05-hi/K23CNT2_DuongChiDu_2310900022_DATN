@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Calendar as CalendarIcon,
   ChevronLeft,
@@ -74,6 +74,7 @@ const DAYS_OF_WEEK = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Th
 
 export const CalendarPage: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const { socket } = useSocket();
@@ -84,6 +85,15 @@ export const CalendarPage: React.FC = () => {
   const [filterType, setFilterType] = useState<'ALL' | 'PROJECTS' | 'TASKS' | 'PENDING'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const taskIdFromUrl = searchParams.get('taskId');
+
+  useEffect(() => {
+    if (!taskIdFromUrl) return;
+    setSelectedTaskId(taskIdFromUrl);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('taskId');
+    setSearchParams(nextParams, { replace: true });
+  }, [taskIdFromUrl, searchParams, setSearchParams]);
 
   // Quick Task Creation Modal State
   const [isQuickTaskModalOpen, setIsQuickTaskModalOpen] = useState(false);
@@ -141,13 +151,10 @@ export const CalendarPage: React.FC = () => {
       const res = await apiClient.get<any>('/calendar/events', {
         params: { year, month: month + 1 },
       });
-      // Do apiClient response interceptor tự động unwrap body.data (nếu có { success, data }),
-      // ta xử lý an toàn cho cả hai trường hợp
-      const raw = res.data;
-      if (!raw) return { projects: [], tasks: [] };
-      if (raw.tasks || raw.projects) return raw;
-      if (raw.data && (raw.data.tasks || raw.data.projects)) return raw.data;
-      return { projects: [], tasks: [] };
+      return unwrap<{ projects?: ProjectDeadlineItem[]; tasks?: TaskDeadlineItem[] }>(res) || {
+        projects: [],
+        tasks: [],
+      };
     },
     enabled: Boolean(user?.id),
   });
@@ -155,12 +162,7 @@ export const CalendarPage: React.FC = () => {
   // Đồng bộ tasks từ server vào local state khi calendarData thay đổi
   useEffect(() => {
     if (!calendarData) return;
-    const raw = calendarData;
-    let serverTasks: TaskDeadlineItem[] = [];
-    if (Array.isArray(raw.tasks)) serverTasks = raw.tasks;
-    else if (Array.isArray(raw.data?.tasks)) serverTasks = raw.data.tasks;
-    else if (Array.isArray(raw)) serverTasks = raw;
-
+    const serverTasks = Array.isArray(calendarData.tasks) ? calendarData.tasks : [];
     setTasks(serverTasks);
     // Xóa sạch mảng tạm createdTasks để chống cộng dồn trùng lặp sau khi server đã đồng bộ
     setCreatedTasks([]);
@@ -222,7 +224,6 @@ export const CalendarPage: React.FC = () => {
     const raw = calendarData;
     if (!raw) return [];
     if (Array.isArray(raw.projects)) return raw.projects;
-    if (Array.isArray(raw.data?.projects)) return raw.data.projects;
     return [];
   }, [calendarData]);
 
@@ -795,6 +796,8 @@ export const CalendarPage: React.FC = () => {
     const dayTasks = allTasksList.filter((t) => toDateKey(t.deadline || t.dueDate) === key);
     return { projects: dayProjects, tasks: dayTasks };
   }, [selectedDayEventsDate, projects, allTasksList]);
+
+  const selectedCalendarTask = allTasksList.find((task) => task.id === selectedTaskId);
 
   return (
     <div className="min-h-screen bg-slate-50/60 p-4 transition-colors duration-200 dark:bg-slate-950 sm:p-6 lg:p-8 space-y-6">
@@ -1541,7 +1544,7 @@ export const CalendarPage: React.FC = () => {
                                 </span>
                               ) : (
                                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-                                  📁 {t.projectName || 'Dự án'}
+                                  📁 {t.isPersonal ? 'Việc cá nhân' : t.projectName || 'Dự án'}
                                 </span>
                               )}
                               {isDueSoon && (
@@ -1556,7 +1559,7 @@ export const CalendarPage: React.FC = () => {
                               )}
                             </div>
                             <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mt-0.5 flex-wrap">
-                              <span>{t.projectName || 'Dự án'}</span>
+                              <span>{t.isPersonal ? 'Việc cá nhân' : t.projectName || 'Dự án'}</span>
                               <span>•</span>
                               <span className="text-indigo-600 dark:text-indigo-400 font-medium">
                                 Phụ trách: {t.assigneeName || 'Tôi'}
@@ -1636,8 +1639,12 @@ export const CalendarPage: React.FC = () => {
       {selectedTaskId && (
         <TaskDetailsModal
           taskId={selectedTaskId}
-          canEditSubtasks={true}
-          canAssignTask={user?.role === 'ADMIN' || user?.role === 'MANAGER'}
+          canEditSubtasks={Boolean(selectedCalendarTask && !selectedCalendarTask.isPersonal)}
+          canAssignTask={
+            Boolean(selectedCalendarTask?.isPersonal) ||
+            (Boolean(selectedCalendarTask && !selectedCalendarTask.isPersonal) &&
+              (user?.role === 'ADMIN' || user?.role === 'MANAGER'))
+          }
           usersList={[]}
           onTaskUpdated={() => {
             queryClient.invalidateQueries({ queryKey: ['calendar-events'] });

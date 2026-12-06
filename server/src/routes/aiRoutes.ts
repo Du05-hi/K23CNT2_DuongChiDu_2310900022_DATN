@@ -1,4 +1,5 @@
 import express from 'express';
+import { rejectPersonalProject } from '../middlewares/rejectPersonalProject';
 import {
   breakdownTask,
   enterpriseTaskBreakdown,
@@ -32,7 +33,7 @@ router.post('/breakdown', breakdownTask);
 router.post('/task-breakdown', enterpriseTaskBreakdown);
 
 // 3. Nhận xét và phân tích tiến độ dự án
-router.post('/summary', generateSummary);
+router.post('/summary', rejectPersonalProject, generateSummary);
 
 // Nhận xét công việc cá nhân dựa trên task của người dùng đang đăng nhập
 router.post('/my-work', generateMyWorkInsights);
@@ -43,12 +44,12 @@ router.post('/department-risk', detectRisks);
 router.get('/department-risk', detectRisks);
 
 // 5. Tìm kiếm tác vụ thông minh bằng ngôn ngữ tự nhiên
-router.post('/search', searchTasksNL);
+router.post('/search', rejectPersonalProject, searchTasksNL);
 
 // 6. Huấn luyện Gemini AI Voice đa ý định tiếng Việt tự nhiên
 router.post('/voice-command', validate({ body: aiVoiceSchema }), handleVoiceCommand);
 
 // 7. Báo cáo dự án tự động bằng AI (kèm Smart Fallback)
-router.post('/project-report', validate({ body: aiProjectReportSchema }), generateAiProjectReport);
+router.post('/project-report', rejectPersonalProject, validate({ body: aiProjectReportSchema }), generateAiProjectReport);
 
 export default router;

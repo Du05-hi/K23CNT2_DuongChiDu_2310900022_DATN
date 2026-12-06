@@ -34,6 +34,7 @@ interface MyTask {
   status: TaskStatus;
   priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
   dueDate: string | null;
+  isPersonal?: boolean;
   project: { id: string; name: string; status?: string; description?: string | null };
   assignee?: { id: string; name: string; avatar?: string | null } | null;
   creator?: { id: string; name: string; avatar?: string | null } | null;
@@ -313,7 +314,7 @@ const MyWorkPage: React.FC = () => {
                         <div className="flex items-start justify-between gap-3">
                           <div>
                             <p className="font-semibold text-slate-900 dark:text-white">{task.title}</p>
-                            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{task.project?.name} • {task.assignee?.name ?? 'Bạn'}</p>
+                            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{task.isPersonal ? 'Việc cá nhân' : task.project?.name} • {task.assignee?.name ?? 'Bạn'}</p>
                           </div>
                           <span className="rounded-full bg-rose-500/10 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-rose-600 dark:text-rose-300">
                             {task.priority}
@@ -441,7 +442,7 @@ const MyWorkPage: React.FC = () => {
                             </span>
                           </div>
                           <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
-                            <span>{task.project?.name}</span>
+                            <span>{task.isPersonal ? 'Việc cá nhân' : task.project?.name}</span>
                             <span>•</span>
                             <span>Hạn: {formatDate(task.dueDate)}</span>
                             <span>•</span>
@@ -557,7 +558,7 @@ const MyWorkPage: React.FC = () => {
                   >
                     <div>
                       <p className="font-semibold text-slate-800 dark:text-slate-100">{task.title}</p>
-                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{task.project?.name} • {task.assignee?.name ?? 'Bạn'}</p>
+                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{task.isPersonal ? 'Việc cá nhân' : task.project?.name} • {task.assignee?.name ?? 'Bạn'}</p>
                     </div>
                     <div className="flex flex-col items-end gap-1 text-xs text-slate-500 dark:text-slate-400">
                       <div className="flex items-center gap-2">

@@ -16,6 +16,12 @@ import {
   VoiceCommandUserTask,
 } from '../services/geminiService';
 import { canAccessProject } from '../utils/projectAccess';
+import {
+  excludePersonalProjectWhere,
+  excludePersonalTaskWhere,
+  isPersonalProject,
+  personalProjectWhere,
+} from '../utils/personalProject';
 
 /**
  * 1. Tự động phân rã công việc lớn thành tối đa 8 sub-tasks chi tiết bằng Gemini AI
@@ -219,10 +225,10 @@ export const generateSummary = async (req: AuthenticatedRequest, res: Response):
       },
     });
 
-    if (!project) {
-      res.status(200).json({
+    if (!project || isPersonalProject(project)) {
+      res.status(404).json({
         success: false,
-        message: 'Không tìm thấy thông tin dự án chỉ định.',
+        message: 'Dự án không tồn tại.',
       });
       return;
     }
@@ -273,7 +279,13 @@ export const generateMyWorkInsights = async (req: AuthenticatedRequest, res: Res
     }
 
     const tasks = await prisma.task.findMany({
-      where: { assigneeId: user.id },
+      where: {
+        assigneeId: user.id,
+        OR: [
+          { project: excludePersonalProjectWhere },
+          { project: personalProjectWhere, createdById: user.id },
+        ],
+      },
       orderBy: [{ dueDate: 'asc' }, { updatedAt: 'desc' }],
       select: {
         id: true,
@@ -327,6 +339,7 @@ export const detectRisks = async (req: AuthenticatedRequest, res: Response): Pro
 
     const whereClause: any = {
       status: { in: ['PLANNING', 'IN_PROGRESS'] },
+      ...excludePersonalProjectWhere,
     };
 
     if (user.role === 'ADMIN') {
@@ -451,7 +464,9 @@ export const searchTasksNL = async (req: AuthenticatedRequest, res: Response): P
 
     const parsed = await parseNaturalLanguageSearch(query.trim());
 
-    const taskWhere: any = {};
+    const taskWhere: any = {
+      AND: [excludePersonalTaskWhere],
+    };
 
     if (projectId) {
       taskWhere.projectId = projectId;
@@ -561,7 +576,7 @@ export const chatWithLiveData = async (req: AuthenticatedRequest, res: Response)
     }
 
     // 1. Phân quyền và truy vấn toàn bộ dữ liệu dự án thời gian thực mà user có quyền truy cập
-    let projectWhere: any = {};
+    let projectWhere: any = excludePersonalProjectWhere;
     if (user.role !== 'ADMIN') {
       const orConditions: any[] = [
         { createdById: user.id },
@@ -573,14 +588,17 @@ export const chatWithLiveData = async (req: AuthenticatedRequest, res: Response)
         orConditions.push({ departmentId: user.departmentId });
       }
 
-      projectWhere = { OR: orConditions };
+      projectWhere = { AND: [excludePersonalProjectWhere, { OR: orConditions }] };
     }
 
     const projects = await prisma.project.findMany({
       where: projectWhere,
       include: {
         tasks: {
-          ...(user.role === 'EMPLOYEE' ? { where: { assigneeId: user.id } } : {}),
+          where: {
+            project: excludePersonalProjectWhere,
+            ...(user.role === 'EMPLOYEE' ? { assigneeId: user.id } : {}),
+          },
           include: {
             assignee: { select: { id: true, name: true, email: true } },
           },

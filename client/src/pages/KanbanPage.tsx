@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import confetti from 'canvas-confetti';
 import {
@@ -163,6 +163,18 @@ export const KanbanPage: React.FC = () => {
   const highlightTaskId = searchParams.get('highlightTaskId');
 
   const navigate = useNavigate();
+  const missingProjectRedirected = useRef(false);
+  const redirectMissingProject = (error: unknown) => {
+    const responseStatus =
+      typeof error === 'object' && error !== null && 'response' in error
+        ? (error as { response?: { status?: number } }).response?.status
+        : undefined;
+    if (responseStatus !== 404 || missingProjectRedirected.current) return false;
+    missingProjectRedirected.current = true;
+    toast.info('Dự án không tồn tại. Đã quay về Lịch.');
+    navigate('/calendar', { replace: true });
+    return true;
+  };
   const { joinProject, leaveProject, socket } = useSocket();
   const { user } = useAuth();
   const canManageTasks = user?.role === 'ADMIN' || user?.role === 'MANAGER';
@@ -243,6 +255,7 @@ export const KanbanPage: React.FC = () => {
         if (active) setProjectDetails(data);
       })
       .catch((err) => {
+        if (redirectMissingProject(err)) return;
         console.warn('Không thể tải chi tiết dự án:', err);
       });
 
@@ -251,6 +264,7 @@ export const KanbanPage: React.FC = () => {
         if (active) setMilestonesList(data);
       })
       .catch((err) => {
+        if (redirectMissingProject(err)) return;
         console.warn('Không thể tải mốc bàn giao dự án:', err);
       });
 
@@ -287,6 +301,7 @@ export const KanbanPage: React.FC = () => {
         setRiskMap(nextMap);
       })
       .catch((err) => {
+        if (redirectMissingProject(err)) return;
         console.warn('Không thể tải điểm rủi ro công việc:', err);
         if (active) setRiskMap({});
       });
@@ -321,6 +336,7 @@ export const KanbanPage: React.FC = () => {
         );
       })
       .catch((error: unknown) => {
+        if (redirectMissingProject(error)) return;
         console.error('Không thể tải công việc của dự án:', error);
         toast.error('Không thể tải danh sách công việc.');
       });

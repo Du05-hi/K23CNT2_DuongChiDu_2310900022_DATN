@@ -147,14 +147,23 @@ async function main(): Promise<void> {
   });
 
   let serverProc: ChildProcess | null = null;
+  let smokeDbCreated = false;
   const startedAt = new Date();
 
   try {
     console.log(`[SMOKE] Tạo DB tạm ${SMOKE_DB_NAME}...`);
-    await adminPrisma.$executeRawUnsafe(`DROP DATABASE IF EXISTS \`${SMOKE_DB_NAME}\``);
+    const existingSmokeDb = await adminPrisma.$queryRaw<Array<{ SCHEMA_NAME: string }>>`
+      SELECT SCHEMA_NAME
+      FROM INFORMATION_SCHEMA.SCHEMATA
+      WHERE SCHEMA_NAME = ${SMOKE_DB_NAME}
+    `;
+    if (existingSmokeDb.length > 0) {
+      throw new Error(`Từ chối ghi đè DB tạm đã tồn tại: ${SMOKE_DB_NAME}.`);
+    }
     await adminPrisma.$executeRawUnsafe(
       `CREATE DATABASE \`${SMOKE_DB_NAME}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`
     );
+    smokeDbCreated = true;
 
     const childEnv = {
       ...process.env,
@@ -220,6 +229,188 @@ async function main(): Promise<void> {
     );
 
     const projectId = mainProj?.id;
+
+    // Kiểm thử riêng tư việc cá nhân và cách ly API dự án cho đủ 3 vai trò.
+    const calendarDate = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const roleUsers = [
+      { role: 'ADMIN', account: admin },
+      { role: 'MANAGER', account: manager },
+      { role: 'EMPLOYEE', account: employee },
+    ];
+    const personalCases: Array<{ role: string; userId: string; taskId: string; projectId: string; title: string }> = [];
+    for (const { role, account } of roleUsers) {
+      const title = `SMOKE_PRIVATE_${role}_${Date.now()}`;
+      const created = await apiReq('POST', '/calendar/quick-task', account.token, {
+        title,
+        date: calendarDate,
+        time: '15:45',
+        projectId: 'PERSONAL',
+        priority: 'MEDIUM',
+      });
+      const item = created.json?.data;
+      if (created.status === 201 && item?.id && item?.projectId) {
+        personalCases.push({
+          role,
+          userId: account.user.id,
+          taskId: item.id,
+          projectId: item.projectId,
+          title,
+        });
+      }
+    }
+    record(
+      'Tạo việc cá nhân bằng API Lịch cho đủ 3 vai trò',
+      personalCases.length === 3,
+      `ADMIN=${personalCases.some((x) => x.role === 'ADMIN')}, MANAGER=${personalCases.some((x) => x.role === 'MANAGER')}, EMPLOYEE=${personalCases.some((x) => x.role === 'EMPLOYEE')}`
+    );
+
+    if (personalCases.length === 3) {
+      let privateViewsOk = true;
+      const privateTitles = personalCases.map((item) => item.title);
+      for (const { role, account } of roleUsers) {
+        const reportEndpoint = role === 'ADMIN'
+          ? '/reports/enterprise-summary'
+          : role === 'MANAGER'
+            ? '/reports/manager-summary'
+            : '/reports/my-performance';
+        const [calendar, myTasks, projectsRes, dashboard, report] = await Promise.all([
+          apiReq('GET', '/calendar/events', account.token),
+          apiReq('GET', '/tasks/my-tasks', account.token),
+          apiReq('GET', '/projects', account.token),
+          apiReq('GET', '/users/role-dashboard', account.token),
+          apiReq('GET', reportEndpoint, account.token),
+        ]);
+        const events: any[] = calendar.json?.data?.tasks || [];
+        const myTaskItems: any[] = myTasks.json?.data?.tasks || myTasks.json?.data || [];
+        const projectItems: any[] = projectsRes.json?.data || [];
+        const ownCase = personalCases.find((item) => item.role === role)!;
+        const dashboardJson = JSON.stringify(dashboard.json || {});
+        const reportJson = JSON.stringify(report.json || {});
+        const foreignTaskReads = await Promise.all(
+          personalCases
+            .filter((item) => item.userId !== account.user.id)
+            .map((item) => apiReq('GET', `/tasks/${item.taskId}`, account.token))
+        );
+        const ownVisible =
+          events.some((item) => item.id === ownCase.taskId) &&
+          myTaskItems.some((item) => item.id === ownCase.taskId);
+        const otherPrivateDataHidden =
+          personalCases
+            .filter((item) => item.userId !== account.user.id)
+            .every((item) =>
+              !events.some((event) => event.id === item.taskId) &&
+              !myTaskItems.some((task) => task.id === item.taskId)
+            ) &&
+          foreignTaskReads.every((result) => result.status === 404) &&
+          privateTitles.every((title) => !dashboardJson.includes(title));
+        const otherPrivateDataHiddenFromReport = personalCases
+          .filter((item) => item.userId !== account.user.id)
+          .every((item) => !reportJson.includes(item.title));
+        const noPersonalProject =
+          !projectItems.some((project: any) => personalCases.some((item) => item.projectId === project.id));
+        privateViewsOk =
+          privateViewsOk &&
+          ownVisible &&
+          otherPrivateDataHidden &&
+          otherPrivateDataHiddenFromReport &&
+          noPersonalProject;
+      }
+      record(
+        'Riêng tư Lịch/Việc của tôi/Dashboard và danh sách dự án',
+        privateViewsOk,
+        'Mỗi vai trò chỉ thấy việc cá nhân của mình ở Lịch/Việc của tôi; dashboard và danh sách dự án không lộ dự án cá nhân'
+      );
+
+      let hiddenProjectApisReturn404 = true;
+      const hiddenProjectFailures: string[] = [];
+      for (const { role, account } of roleUsers) {
+        for (const personal of personalCases) {
+          const checks = await Promise.all([
+            apiReq('GET', `/projects/${personal.projectId}`, account.token),
+            apiReq('GET', `/tasks/project/${personal.projectId}`, account.token),
+            apiReq('GET', `/projects/${personal.projectId}/gantt`, account.token),
+            apiReq('GET', `/projects/${personal.projectId}/risks`, account.token),
+            apiReq('GET', `/projects/${personal.projectId}/workload`, account.token),
+            apiReq('GET', `/reports/projects/${personal.projectId}/burndown`, account.token),
+            apiReq('GET', `/reports/projects/${personal.projectId}/evm`, account.token),
+            apiReq('GET', `/reports/projects/${personal.projectId}/ai-report-excel`, account.token),
+            apiReq('GET', `/reports/projects/${personal.projectId}/export-excel`, account.token),
+            apiReq('GET', `/tasks/assignee-suggestions?projectId=${personal.projectId}&category=CORE_PROJECT`, account.token),
+            apiReq('POST', '/ai/project-report', account.token, {
+              projectId: personal.projectId,
+              period: 'week',
+            }),
+          ]);
+          if (checks.some((result) => result.status !== 404)) {
+            hiddenProjectApisReturn404 = false;
+            hiddenProjectFailures.push(`${role}/${personal.role}: ${checks.map((result) => result.status).join(',')}`);
+          }
+        }
+
+        const ownCase = personalCases.find((item) => item.role === role)!;
+        const ownTaskRead = await apiReq('GET', `/tasks/${ownCase.taskId}`, account.token);
+        const ownTaskEdit = await apiReq('PUT', `/tasks/${ownCase.taskId}`, account.token, {
+          title: `${ownCase.title}_UPDATED`,
+        });
+        if (ownTaskRead.status !== 200 || ownTaskEdit.status !== 200) {
+          hiddenProjectApisReturn404 = false;
+          hiddenProjectFailures.push(`${role}/own-task read=${ownTaskRead.status}, edit=${ownTaskEdit.status}`);
+        }
+      }
+      record(
+        'Dự án cá nhân trả 404 qua mọi API; chủ sở hữu vẫn xem/sửa task',
+        hiddenProjectApisReturn404,
+        hiddenProjectFailures.length ? hiddenProjectFailures.join('; ') : 'Tất cả API bị chặn đúng cho cả 3 vai trò, task của chính chủ vẫn thao tác được'
+      );
+    }
+
+    const projectEmployeeUser = await smokePrisma.user.findFirst({
+      where: {
+        role: 'EMPLOYEE',
+        departmentId: manager.user.departmentId,
+        isActive: true,
+      },
+      select: { email: true },
+    });
+    if (!projectEmployeeUser) {
+      throw new Error('Không tìm thấy nhân viên cùng phòng ban với manager để kiểm tra quyền dự án thật.');
+    }
+    const projectEmployee = await login(projectEmployeeUser.email);
+    const projectRoleUsers = roleUsers.map((entry) =>
+      entry.role === 'EMPLOYEE' ? { ...entry, account: projectEmployee } : entry
+    );
+    const realProjectCreate = await apiReq('POST', '/projects', manager.token, {
+      name: `SMOKE_REAL_PROJECT_${Date.now()}`,
+      description: 'Dự án kiểm thử quyền truy cập 3 vai trò',
+      status: 'IN_PROGRESS',
+      memberIds: [projectEmployee.user.id],
+    });
+    const realProjectId = realProjectCreate.json?.data?.id;
+    let realProjectWorksForAllRoles = Boolean(realProjectId);
+    if (realProjectId) {
+      for (const { account } of projectRoleUsers) {
+        const [details, projectTasks, gantt, risks, burndown] = await Promise.all([
+          apiReq('GET', `/projects/${realProjectId}`, account.token),
+          apiReq('GET', `/tasks/project/${realProjectId}`, account.token),
+          apiReq('GET', `/projects/${realProjectId}/gantt`, account.token),
+          apiReq('GET', `/projects/${realProjectId}/risks`, account.token),
+          apiReq('GET', `/reports/projects/${realProjectId}/burndown`, account.token),
+        ]);
+        realProjectWorksForAllRoles =
+          realProjectWorksForAllRoles &&
+          details.status === 200 &&
+          projectTasks.status === 200 &&
+          gantt.status === 200 &&
+          risks.status === 200 &&
+          burndown.status === 200;
+      }
+    }
+    record(
+      'Dự án thật hoạt động cho ADMIN, MANAGER, EMPLOYEE có quyền',
+      realProjectWorksForAllRoles,
+      `create=${realProjectCreate.status}, projectId=${realProjectId || 'none'}`
+    );
+
     const myTasksRes = await apiReq('GET', '/tasks/my-tasks', employee.token);
     const projTasksRes = await apiReq('GET', `/tasks/project/${projectId}`, manager.token);
     record(
@@ -632,11 +823,16 @@ async function main(): Promise<void> {
       serverProc.kill();
     }
 
-    console.log(`[SMOKE] Đang xóa DB tạm ${SMOKE_DB_NAME}...`);
-    try {
-      await adminPrisma.$executeRawUnsafe(`DROP DATABASE IF EXISTS \`${SMOKE_DB_NAME}\``);
-      console.log(`[SMOKE] Đã xóa DB tạm ${SMOKE_DB_NAME}.`);
-    } finally {
+    if (smokeDbCreated) {
+      console.log(`[SMOKE] Đang xóa DB tạm ${SMOKE_DB_NAME}...`);
+      try {
+        await adminPrisma.$executeRawUnsafe(`DROP DATABASE \`${SMOKE_DB_NAME}\``);
+        console.log(`[SMOKE] Đã xóa DB tạm ${SMOKE_DB_NAME}.`);
+      } finally {
+        await smokePrisma.$disconnect();
+        await adminPrisma.$disconnect();
+      }
+    } else {
       await smokePrisma.$disconnect();
       await adminPrisma.$disconnect();
     }

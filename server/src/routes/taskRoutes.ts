@@ -45,11 +45,14 @@ import {
   updateTaskSchema,
 } from '../validators/schemas';
 import { uploadTaskFiles } from '../config/upload';
+import { rejectPersonalProject } from '../middlewares/rejectPersonalProject';
+import { rejectForeignPersonalTask } from '../middlewares/rejectForeignPersonalTask';
 
 const router = express.Router();
 
 // Mọi route về tasks đều yêu cầu xác thực
 router.use(authenticateToken);
+router.use('/:id', rejectForeignPersonalTask);
 
 // 1. Quản lý công việc
 router.post('/', validate({ body: createTaskSchema }), createTask);
@@ -57,9 +60,10 @@ router.get('/my-tasks', getMyTasks);
 router.get(
   '/assignee-suggestions',
   validate({ query: assigneeSuggestionsQuerySchema }),
+  rejectPersonalProject,
   getAssigneeSuggestions
 );
-router.get('/project/:projectId', getTasksByProject);
+router.get('/project/:projectId', rejectPersonalProject, getTasksByProject);
 router.post('/search-nl', searchTasksNL);
 
 // 2. Chi tiết và cập nhật công việc
@@ -90,8 +94,8 @@ router.post('/:id/dependencies', createTaskDependency);
 router.delete('/dependencies/:dependencyId', deleteTaskDependency);
 
 // 7. Mốc bàn giao dự án (Milestones)
-router.get('/milestones/project/:projectId', getProjectMilestones);
-router.post('/milestones/project/:projectId', authorizeRoles('ADMIN', 'MANAGER'), createProjectMilestone);
+router.get('/milestones/project/:projectId', rejectPersonalProject, getProjectMilestones);
+router.post('/milestones/project/:projectId', authorizeRoles('ADMIN', 'MANAGER'), rejectPersonalProject, createProjectMilestone);
 router.put('/milestones/:id', authorizeRoles('ADMIN', 'MANAGER'), updateProjectMilestone);
 router.delete('/milestones/:id', authorizeRoles('ADMIN', 'MANAGER'), deleteProjectMilestone);
 

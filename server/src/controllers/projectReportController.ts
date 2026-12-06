@@ -6,6 +6,11 @@ import { canManageProjectOrProjectManager } from '../utils/projectAccess';
 import { computeCriticalPath } from '../services/schedulingService';
 import { DEFAULT_EVM_HOURLY_RATE } from '../services/evmService';
 import {
+  excludePersonalProjectWhere,
+  excludePersonalTaskWhere,
+  isPersonalProject,
+} from '../utils/personalProject';
+import {
   generateContentWithFallback,
   getCurrentAiMeta,
   markAiFallback,
@@ -58,7 +63,7 @@ async function loadProjectReportContext(
 } | null> {
   const [project, tasks, dependencies, workLogs, pendingApprovals, hourlyRate] = await Promise.all([
     prisma.project.findUnique({
-      where: { id: projectId },
+      where: { id: projectId, AND: [excludePersonalProjectWhere] },
       select: {
         id: true,
         name: true,
@@ -157,7 +162,11 @@ async function loadProjectReportContext(
       : Promise.resolve([]),
     assigneeIds.length > 0
       ? prisma.task.findMany({
-          where: { assigneeId: { in: assigneeIds }, status: { not: 'DONE' } },
+          where: {
+            assigneeId: { in: assigneeIds },
+            status: { not: 'DONE' },
+            ...excludePersonalTaskWhere,
+          },
           select: { assigneeId: true, estimatedHours: true, actualHours: true },
         })
       : Promise.resolve([]),
@@ -301,9 +310,9 @@ export const generateAiProjectReport = async (
 
     const existingProject = await prisma.project.findUnique({
       where: { id: projectId },
-      select: { id: true },
+      select: { id: true, name: true },
     });
-    if (!existingProject) {
+    if (!existingProject || isPersonalProject(existingProject)) {
       res.status(404).json({ success: false, message: 'Dự án không tồn tại.' });
       return;
     }
@@ -413,9 +422,9 @@ export const exportAiProjectReportExcel = async (
 
     const existingProject = await prisma.project.findUnique({
       where: { id: projectId },
-      select: { id: true },
+      select: { id: true, name: true },
     });
-    if (!existingProject) {
+    if (!existingProject || isPersonalProject(existingProject)) {
       res.status(404).json({ success: false, message: 'Dự án không tồn tại.' });
       return;
     }

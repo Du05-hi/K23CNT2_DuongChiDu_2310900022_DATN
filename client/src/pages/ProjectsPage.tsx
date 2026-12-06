@@ -1107,11 +1107,13 @@ export const ProjectsPage: React.FC = () => {
                           {/* Project Name */}
                           <td className="py-4 px-5">
                             <span className="font-semibold text-slate-800 dark:text-slate-200 block">
-                              {task.project?.name || 'Dự án'}
+                              {task.isPersonal ? 'Việc cá nhân' : task.project?.name || 'Dự án'}
                             </span>
-                            <span className="text-[10px] text-slate-400">
-                              Mã: {task.projectId}
-                            </span>
+                            {!task.isPersonal && (
+                              <span className="text-[10px] text-slate-400">
+                                Mã: {task.projectId}
+                              </span>
+                            )}
                           </td>
 
                           {/* Priority */}
@@ -1163,11 +1165,17 @@ export const ProjectsPage: React.FC = () => {
                             <div className="flex items-center justify-end gap-2">
                               <button
                                 type="button"
-                                onClick={() => navigate(`/projects/${task.projectId}/kanban?highlightTaskId=${task.id}`)}
+                                onClick={() => {
+                                  if (task.isPersonal) {
+                                    setSelectedTaskId(task.id);
+                                  } else {
+                                    navigate(`/projects/${task.projectId}/kanban?highlightTaskId=${task.id}`);
+                                  }
+                                }}
                                 className="flex items-center gap-1 px-3 py-1.5 rounded-xl font-bold text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-600 dark:bg-indigo-950/40 dark:hover:bg-indigo-900/60 dark:text-indigo-300 transition cursor-pointer shadow-sm"
-                                title="Mở bảng Kanban và cuộn tới thẻ công việc này"
+                                title={task.isPersonal ? 'Mở chi tiết việc cá nhân' : 'Mở bảng Kanban và cuộn tới thẻ công việc này'}
                               >
-                                <span>Mở Kanban</span>
+                                <span>{task.isPersonal ? 'Chi tiết' : 'Mở Kanban'}</span>
                                 <ArrowUpRight className="w-3.5 h-3.5" />
                               </button>
                             </div>
@@ -1187,8 +1195,8 @@ export const ProjectsPage: React.FC = () => {
       {selectedTaskId && (
         <TaskDetailsModal
           taskId={selectedTaskId}
-          canEditSubtasks={true}
-          canAssignTask={canManage}
+          canEditSubtasks={!myTasks.find((task) => task.id === selectedTaskId)?.isPersonal}
+          canAssignTask={Boolean(myTasks.find((task) => task.id === selectedTaskId)?.isPersonal) || canManage}
           usersList={formattedUsersList}
           onTaskUpdated={() => {
             void refetchMyTasks();
