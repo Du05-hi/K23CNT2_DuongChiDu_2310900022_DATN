@@ -1,5 +1,7 @@
 # TaskFlow AI — Hệ thống Quản lý Công việc, Tiến độ Dự án, KPI & Lương 3P Tích hợp AI
 
+Giao diện ADMIN, MANAGER và EMPLOYEE có màu nhấn, nhóm menu và trang chủ riêng theo từng vai trò.
+
 **TaskFlow AI** là nền tảng quản trị dự án và đánh giá hiệu suất nhân sự doanh nghiệp (Đồ án Tốt nghiệp), kết hợp giữa quản lý công việc thời gian thực (Kanban, Gantt/CPM, Burndown/EVM, Risk Scoring), quy trình phê duyệt đề xuất, tính điểm KPI tự động, bảng lương 3P (kèm mô phỏng What-if) và Trợ lý AI Gemini có cơ chế dự phòng an toàn.
 
 ---

@@ -95,9 +95,15 @@ interface SystemHealthData {
 }
 
 const roleBadgeStyles: Record<Role, string> = {
-  ADMIN: 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30',
-  MANAGER: 'bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30',
-  EMPLOYEE: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30',
+  ADMIN: 'role-chip-admin',
+  MANAGER: 'role-chip-manager',
+  EMPLOYEE: 'role-chip-employee',
+};
+
+const roleDisplayNames: Record<Role, string> = {
+  ADMIN: 'Quản trị viên',
+  MANAGER: 'Quản lý',
+  EMPLOYEE: 'Nhân viên',
 };
 
 const actionBadgeStyles: Record<string, string> = {
@@ -105,18 +111,18 @@ const actionBadgeStyles: Record<string, string> = {
   USER_ACTIVATED: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30',
   USER_SUSPENDED: 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-500/30',
   USER_ROLE_CHANGED: 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-500/30',
-  USER_DEPARTMENT_CHANGED: 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-500/30',
-  USER_PASSWORD_RESET: 'bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-500/30',
+  USER_DEPARTMENT_CHANGED: 'role-accent-bg-soft role-accent-text role-accent-border',
+  USER_PASSWORD_RESET: 'role-accent-bg-soft role-accent-text role-accent-border',
   DEPARTMENT_CREATED: 'bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-500/30',
   DEPARTMENT_UPDATED: 'bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border-cyan-200 dark:border-cyan-500/30',
   DEPARTMENT_DELETED: 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-500/30',
-  PROJECT_CREATED: 'bg-violet-500/10 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-500/30',
+  PROJECT_CREATED: 'role-accent-bg-soft role-accent-text role-accent-border',
 };
 
 export const AdminPage: React.FC = () => {
   const { user: currentUser } = useAppSelector((state) => state.auth);
   const isAdmin = currentUser?.role === 'ADMIN';
-  const [activeTab, setActiveTab] = useState<'users' | 'departments' | 'stats' | 'audit'>('stats');
+  const [activeTab, setActiveTab] = useState<'users' | 'departments' | 'stats' | 'audit'>('audit');
   const [deptViewMode, setDeptViewMode] = useState<'grid' | 'organogram'>('grid');
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -479,9 +485,9 @@ export const AdminPage: React.FC = () => {
     const managerCount = users.filter((u) => u.role === 'MANAGER').length;
     const employeeCount = users.filter((u) => u.role === 'EMPLOYEE').length;
     return [
-      { name: 'Admin', value: adminCount, color: '#ef4444' },
-      { name: 'Manager', value: managerCount, color: '#3b82f6' },
-      { name: 'Employee', value: employeeCount, color: '#10b981' },
+      { name: 'Quản trị viên', value: adminCount, color: '#7c3aed' },
+      { name: 'Quản lý', value: managerCount, color: '#2563eb' },
+      { name: 'Nhân viên', value: employeeCount, color: '#0f766e' },
     ];
   }, [users]);
 
@@ -533,7 +539,7 @@ export const AdminPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setIsCreateUserModalOpen(true)}
-            className="role-accent-gradient flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-2xl text-white shadow-md shadow-violet-500/20 transition hover:brightness-110 cursor-pointer"
+            className="role-accent-gradient flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-2xl text-white shadow-md transition hover:brightness-110 cursor-pointer"
           >
             <UserPlus className="w-4 h-4" />
             <span>Thêm Người Dùng</span>
@@ -549,11 +555,11 @@ export const AdminPage: React.FC = () => {
         <button
           type="button"
           onClick={() => setDrillDownModal('users')}
-          className="group rounded-3xl border border-slate-200 bg-white/90 p-5 text-left shadow-sm transition duration-200 hover:-translate-y-1 hover:border-indigo-300 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900/80 cursor-pointer"
+          className="role-accent-hover-border group rounded-3xl border border-slate-200 bg-white/90 p-5 text-left shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900/80 cursor-pointer"
         >
           <div className="flex items-center justify-between text-sm text-slate-500 dark:text-slate-400">
-            <span className="font-medium">Người dùng</span>
-            <div className="p-2.5 rounded-2xl bg-blue-500/10 text-blue-600 dark:text-blue-400 group-hover:bg-blue-500 group-hover:text-white transition-colors">
+            <span className="role-accent-text font-medium">Người dùng</span>
+            <div className="role-accent-bg-soft role-accent-text p-2.5 rounded-2xl group-hover:bg-[var(--role-accent)] group-hover:text-white transition-colors">
               <Users className="h-5 w-5" />
             </div>
           </div>
@@ -569,7 +575,7 @@ export const AdminPage: React.FC = () => {
                 • {dashboardStats?.users.inactive ?? users.filter((u) => !u.isActive).length} đã khóa
               </p>
             </div>
-            <span className="rounded-full bg-blue-500/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-300 border border-blue-500/20 group-hover:bg-blue-500 group-hover:text-white transition-colors">
+            <span className="role-accent-border role-accent-bg-soft role-accent-text group-hover:bg-[var(--role-accent)] group-hover:text-white rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider transition-colors">
               Chi tiết →
             </span>
           </div>
@@ -579,11 +585,11 @@ export const AdminPage: React.FC = () => {
         <button
           type="button"
           onClick={() => setDrillDownModal('departments')}
-          className="group rounded-3xl border border-slate-200 bg-white/90 p-5 text-left shadow-sm transition duration-200 hover:-translate-y-1 hover:border-purple-300 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900/80 cursor-pointer"
+          className="role-accent-hover-border group rounded-3xl border border-slate-200 bg-white/90 p-5 text-left shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900/80 cursor-pointer"
         >
           <div className="flex items-center justify-between text-sm text-slate-500 dark:text-slate-400">
-            <span className="font-medium">Phòng ban</span>
-            <div className="p-2.5 rounded-2xl bg-purple-500/10 text-purple-600 dark:text-purple-400 group-hover:bg-purple-500 group-hover:text-white transition-colors">
+            <span className="role-accent-text font-medium">Phòng ban</span>
+            <div className="role-accent-bg-soft role-accent-text p-2.5 rounded-2xl group-hover:bg-[var(--role-accent)] group-hover:text-white transition-colors">
               <Building className="h-5 w-5" />
             </div>
           </div>
@@ -596,7 +602,7 @@ export const AdminPage: React.FC = () => {
                 Cơ cấu tổ chức
               </p>
             </div>
-            <span className="rounded-full bg-purple-500/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-purple-600 dark:text-purple-300 border border-purple-500/20 group-hover:bg-purple-500 group-hover:text-white transition-colors">
+            <span className="role-accent-border role-accent-bg-soft role-accent-text group-hover:bg-[var(--role-accent)] group-hover:text-white rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider transition-colors">
               Cơ cấu →
             </span>
           </div>
@@ -606,11 +612,11 @@ export const AdminPage: React.FC = () => {
         <button
           type="button"
           onClick={() => setDrillDownModal('projects')}
-          className="group rounded-3xl border border-slate-200 bg-white/90 p-5 text-left shadow-sm transition duration-200 hover:-translate-y-1 hover:border-amber-300 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900/80 cursor-pointer"
+          className="role-accent-hover-border group rounded-3xl border border-slate-200 bg-white/90 p-5 text-left shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900/80 cursor-pointer"
         >
           <div className="flex items-center justify-between text-sm text-slate-500 dark:text-slate-400">
-            <span className="font-medium">Dự án</span>
-            <div className="p-2.5 rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-400 group-hover:bg-amber-500 group-hover:text-white transition-colors">
+            <span className="role-accent-text font-medium">Dự án</span>
+            <div className="role-accent-bg-soft role-accent-text p-2.5 rounded-2xl group-hover:bg-[var(--role-accent)] group-hover:text-white transition-colors">
               <FolderKanban className="h-5 w-5" />
             </div>
           </div>
@@ -623,7 +629,7 @@ export const AdminPage: React.FC = () => {
                 {dashboardStats?.tasks.completionRate ?? 0}% công việc hoàn thành
               </p>
             </div>
-            <span className="rounded-full bg-amber-500/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-300 border border-amber-500/20 group-hover:bg-amber-500 group-hover:text-white transition-colors">
+            <span className="role-accent-border role-accent-bg-soft role-accent-text group-hover:bg-[var(--role-accent)] group-hover:text-white rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider transition-colors">
               Tiến độ →
             </span>
           </div>
@@ -633,10 +639,10 @@ export const AdminPage: React.FC = () => {
         <button
           type="button"
           onClick={() => setDrillDownModal('system')}
-          className="group rounded-3xl border border-slate-200 bg-white/90 p-5 text-left shadow-sm transition duration-200 hover:-translate-y-1 hover:border-emerald-300 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900/80 cursor-pointer"
+          className="role-accent-hover-border group rounded-3xl border border-slate-200 bg-white/90 p-5 text-left shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900/80 cursor-pointer"
         >
           <div className="flex items-center justify-between text-sm text-slate-500 dark:text-slate-400">
-            <span className="font-medium">Trạng Thái Hệ Thống</span>
+            <span className="role-accent-text font-medium">Trạng thái hệ thống</span>
             <div className="p-2.5 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 group-hover:bg-emerald-500 group-hover:text-white transition-colors">
               <Activity className="h-5 w-5" />
             </div>
@@ -654,7 +660,7 @@ export const AdminPage: React.FC = () => {
               </p>
             </div>
             <span className="rounded-full bg-emerald-500/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-300 border border-emerald-500/20 group-hover:bg-emerald-500 group-hover:text-white transition-colors">
-              Health →
+              Tình trạng →
             </span>
           </div>
         </button>
@@ -700,7 +706,7 @@ export const AdminPage: React.FC = () => {
           }`}
         >
           <BarChart3 className="w-4 h-4" />
-          <span>Nhật Ký & Analytics</span>
+          <span>Thống kê hệ thống</span>
         </button>
 
         {isAdmin && (
@@ -747,7 +753,7 @@ export const AdminPage: React.FC = () => {
                       setUserSearch(e.target.value);
                       setUserPage(1);
                     }}
-                    className="w-full pl-10 pr-3.5 py-2 text-xs rounded-2xl bg-slate-100/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="role-accent-ring w-full pl-10 pr-3.5 py-2 text-xs rounded-2xl bg-slate-100/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2"
                   />
                 </div>
 
@@ -758,12 +764,12 @@ export const AdminPage: React.FC = () => {
                     setRoleFilter(e.target.value);
                     setUserPage(1);
                   }}
-                  className="text-xs bg-slate-100/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3 py-2 text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"
+                  className="role-accent-ring text-xs bg-slate-100/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3 py-2 text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 cursor-pointer"
                 >
                   <option value="ALL">Mọi vai trò</option>
-                  <option value="ADMIN">ADMIN</option>
-                  <option value="MANAGER">MANAGER</option>
-                  <option value="EMPLOYEE">EMPLOYEE</option>
+                  <option value="ADMIN">{roleDisplayNames.ADMIN}</option>
+                  <option value="MANAGER">{roleDisplayNames.MANAGER}</option>
+                  <option value="EMPLOYEE">{roleDisplayNames.EMPLOYEE}</option>
                 </select>
 
                 {/* Status Filter */}
@@ -773,7 +779,7 @@ export const AdminPage: React.FC = () => {
                     setStatusFilter(e.target.value);
                     setUserPage(1);
                   }}
-                  className="text-xs bg-slate-100/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3 py-2 text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"
+                  className="role-accent-ring text-xs bg-slate-100/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3 py-2 text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 cursor-pointer"
                 >
                   <option value="ALL">Mọi trạng thái</option>
                   <option value="ACTIVE">Đang hoạt động</option>
@@ -787,7 +793,7 @@ export const AdminPage: React.FC = () => {
                     setDeptFilter(e.target.value);
                     setUserPage(1);
                   }}
-                  className="text-xs bg-slate-100/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3 py-2 text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer max-w-[180px] truncate"
+                  className="role-accent-ring text-xs bg-slate-100/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3 py-2 text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 cursor-pointer max-w-[180px] truncate"
                 >
                   <option value="ALL">Mọi phòng ban</option>
                   <option value="NONE">Chưa gán phòng ban</option>
@@ -847,7 +853,7 @@ export const AdminPage: React.FC = () => {
                           {/* Member info */}
                           <td className="py-4 px-5">
                             <div className="flex items-center gap-3">
-                              <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 text-xs font-bold text-white shadow-sm">
+                              <div className="role-accent-gradient flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-2xl text-xs font-bold text-white shadow-sm">
                                 {u.avatar ? (
                                   <img src={u.avatar} alt={u.name} className="h-full w-full object-cover" />
                                 ) : (
@@ -874,7 +880,7 @@ export const AdminPage: React.FC = () => {
                             <select
                               value={u.departmentId || ''}
                               onChange={(e) => handleDepartmentChange(u.id, e.target.value)}
-                              className="text-xs bg-slate-100/90 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-slate-800 dark:text-slate-200 font-medium focus:ring-2 focus:ring-indigo-500 cursor-pointer max-w-[200px]"
+                              className="role-accent-ring text-xs bg-slate-100/90 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-slate-800 dark:text-slate-200 font-medium focus:ring-2 cursor-pointer max-w-[200px]"
                             >
                               <option value="">Chưa phân bổ</option>
                               {departments.map((dept) => (
@@ -890,7 +896,7 @@ export const AdminPage: React.FC = () => {
                             <select
                               value={u.role}
                               onChange={(e) => handleRoleChange(u.id, e.target.value as Role)}
-                              className={`text-[11px] font-bold px-3 py-1.5 rounded-xl cursor-pointer transition focus:ring-2 focus:ring-indigo-500 ${roleBadgeStyles[u.role]}`}
+                              className={`role-accent-ring text-[11px] font-bold px-3 py-1.5 rounded-xl cursor-pointer transition focus:ring-2 ${roleBadgeStyles[u.role]}`}
                             >
                               <option value="ADMIN">ADMIN</option>
                               <option value="MANAGER">MANAGER</option>
@@ -996,7 +1002,7 @@ export const AdminPage: React.FC = () => {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-3xl border border-slate-200 bg-white/90 shadow-sm dark:border-slate-800 dark:bg-slate-900/80 backdrop-blur-xl">
               <div>
                 <h3 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-                  <Building className="w-5 h-5 text-indigo-500" />
+                  <Building className="w-5 h-5 role-accent-text" />
                   Cơ Cấu Phòng Ban & Phân Cấp Doanh Nghiệp
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -1036,7 +1042,7 @@ export const AdminPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={openCreateDepartment}
-                  className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 rounded-2xl shadow-md shadow-indigo-600/20 cursor-pointer transition"
+                  className="role-accent-gradient flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white rounded-2xl shadow-md cursor-pointer transition hover:brightness-110"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Tạo Phòng Ban Mới</span>
@@ -1055,13 +1061,13 @@ export const AdminPage: React.FC = () => {
                   return (
                     <div
                       key={dept.id}
-                      className="p-6 rounded-3xl border border-slate-200 bg-white/90 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-indigo-300 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900/80 backdrop-blur-xl flex flex-col justify-between"
+                      className="role-accent-hover-border p-6 rounded-3xl border border-slate-200 bg-white/90 shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900/80 backdrop-blur-xl flex flex-col justify-between"
                     >
                       <div>
                         {/* Card Header */}
                         <div className="flex items-start justify-between gap-2 mb-4">
                           <div className="flex items-center gap-3">
-                            <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold">
+                            <div className="role-accent-bg-soft role-accent-text w-12 h-12 rounded-2xl flex items-center justify-center font-bold">
                               <Building className="w-6 h-6" />
                             </div>
                             <div>
@@ -1087,7 +1093,7 @@ export const AdminPage: React.FC = () => {
                         {/* Head of Department (Manager) Card */}
                         <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 mb-5">
                           <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5 flex items-center gap-1">
-                            <UserCheck className="w-3.5 h-3.5 text-indigo-500" />
+                            <UserCheck className="w-3.5 h-3.5 role-accent-text" />
                             <span>Trưởng Phòng Phụ Trách</span>
                           </div>
                           {deptManagers.length > 0 ? (
@@ -1095,7 +1101,7 @@ export const AdminPage: React.FC = () => {
                               {deptManagers.map((mgr) => (
                                 <div key={mgr.id} className="flex items-center justify-between gap-2">
                                   <div className="flex items-center gap-2 min-w-0">
-                                    <div className="h-6 w-6 rounded-full bg-indigo-600 text-white flex items-center justify-center text-[10px] font-bold shrink-0">
+                                    <div className="role-accent-bg h-6 w-6 rounded-full text-white flex items-center justify-center text-[10px] font-bold shrink-0">
                                       {mgr.name[0]}
                                     </div>
                                     <p className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">
@@ -1124,8 +1130,8 @@ export const AdminPage: React.FC = () => {
                             {deptMembers.slice(0, 6).map((m) => (
                               <div
                                 key={m.id}
-                                title={`${m.name} (${m.role})`}
-                                className="h-8 w-8 rounded-full border-2 border-white dark:border-slate-900 bg-gradient-to-br from-indigo-500 to-purple-600 text-[10px] font-bold text-white flex items-center justify-center shrink-0 shadow-sm"
+                                title={`${m.name} (${roleDisplayNames[m.role]})`}
+                                className="role-accent-gradient h-8 w-8 rounded-full border-2 border-white dark:border-slate-900 text-[10px] font-bold text-white flex items-center justify-center shrink-0 shadow-sm"
                               >
                                 {m.avatar ? (
                                   <img src={m.avatar} alt={m.name} className="h-full w-full rounded-full object-cover" />
@@ -1151,7 +1157,7 @@ export const AdminPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => openEditDepartment(dept)}
-                          className="flex items-center gap-1 font-semibold text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 dark:hover:text-indigo-300 cursor-pointer"
+                          className="role-accent-text role-accent-hover-text flex items-center gap-1 font-semibold cursor-pointer"
                         >
                           <Edit className="w-3.5 h-3.5" />
                           <span>Chỉnh sửa & Nhân sự</span>
@@ -1202,7 +1208,7 @@ export const AdminPage: React.FC = () => {
                   </div>
 
                   {/* Connecting Stem */}
-                  <div className="h-10 w-0.5 bg-gradient-to-b from-rose-500 to-indigo-500" />
+                  <div className="h-10 w-0.5 bg-gradient-to-b from-rose-500 to-[var(--role-accent)]" />
                 </div>
 
                 {/* Level 2: Departments & Managers Tree */}
@@ -1218,8 +1224,8 @@ export const AdminPage: React.FC = () => {
                         className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/60 p-5 shadow-sm space-y-4"
                       >
                         {/* Department Box */}
-                        <div className="p-3.5 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-center">
-                          <h5 className="text-sm font-extrabold text-indigo-700 dark:text-indigo-300">
+                        <div className="role-accent-bg-soft role-accent-border p-3.5 rounded-2xl border text-center">
+                          <h5 className="role-accent-text text-sm font-extrabold">
                             {dept.name}
                           </h5>
                           <span className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -1228,7 +1234,7 @@ export const AdminPage: React.FC = () => {
                         </div>
 
                         {/* Line */}
-                        <div className="h-4 w-0.5 bg-indigo-400/40 mx-auto" />
+                        <div className="h-4 w-0.5 role-accent-bg-soft mx-auto" />
 
                         {/* Manager Lead Node */}
                         <div className="p-3 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-center shadow-sm">
@@ -1405,8 +1411,8 @@ export const AdminPage: React.FC = () => {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <h4 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-                    <ShieldCheck className="w-5 h-5 text-indigo-500" />
-                    Nhật Ký Thao Tác Hệ Thống (Audit Logs)
+                    <ShieldCheck className="w-5 h-5 role-accent-text" />
+                    Nhật ký hoạt động hệ thống
                   </h4>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                     Ghi lại các sự kiện phân quyền, thay đổi phòng ban, khóa tài khoản và thiết lập an ninh.
@@ -1425,7 +1431,7 @@ export const AdminPage: React.FC = () => {
                         setAuditSearch(e.target.value);
                         setAuditPage(1);
                       }}
-                      className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      className="role-accent-ring w-full pl-9 pr-3 py-1.5 text-xs rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2"
                     />
                   </div>
 
@@ -1435,7 +1441,7 @@ export const AdminPage: React.FC = () => {
                       setAuditActionFilter(e.target.value);
                       setAuditPage(1);
                     }}
-                    className="text-xs bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"
+                    className="role-accent-ring text-xs bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 cursor-pointer"
                   >
                     <option value="ALL">Mọi loại sự kiện</option>
                     <option value="USER">Người dùng & Tài khoản</option>
@@ -1480,7 +1486,7 @@ export const AdminPage: React.FC = () => {
                             </td>
                             <td className="py-3 px-4">
                               <div className="flex items-center gap-2">
-                                <div className="h-6 w-6 rounded-full bg-indigo-500 text-white flex items-center justify-center text-[10px] font-bold shrink-0">
+                                <div className="role-accent-bg h-6 w-6 rounded-full text-white flex items-center justify-center text-[10px] font-bold shrink-0">
                                   {log.user?.name?.[0] || 'U'}
                                 </div>
                                 <span className="font-semibold text-slate-900 dark:text-white truncate">
@@ -1562,7 +1568,7 @@ export const AdminPage: React.FC = () => {
             >
               <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800 mb-5">
                 <div className="flex items-center gap-2.5">
-                  <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+                  <div className="role-accent-bg-soft role-accent-text p-2 rounded-xl">
                     {drillDownModal === 'users' && <Users className="w-5 h-5" />}
                     {drillDownModal === 'departments' && <Building className="w-5 h-5" />}
                     {drillDownModal === 'projects' && <FolderKanban className="w-5 h-5" />}
@@ -1572,7 +1578,7 @@ export const AdminPage: React.FC = () => {
                     <h3 className="text-base font-extrabold">
                       {drillDownModal === 'users' && 'Phân Tích Chi Tiết Người Dùng Hệ Thống'}
                       {drillDownModal === 'departments' && 'Tổng Quan Các Phòng Ban & Quy Mô'}
-                      {drillDownModal === 'projects' && 'Tiến Độ Dự Án & Tasks Kanban'}
+                      {drillDownModal === 'projects' && 'Tiến độ dự án & công việc Kanban'}
                       {drillDownModal === 'system' && 'Thông Số Máy Chủ & Cơ Sở Dữ Liệu'}
                     </h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -1625,7 +1631,7 @@ export const AdminPage: React.FC = () => {
                           className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-xs"
                         >
                           <div className="flex items-center gap-3">
-                            <div className="h-8 w-8 rounded-full bg-indigo-500 text-white flex items-center justify-center font-bold">
+                            <div className="role-accent-bg h-8 w-8 rounded-full text-white flex items-center justify-center font-bold">
                               {u.name[0]}
                             </div>
                             <div>
@@ -1634,7 +1640,7 @@ export const AdminPage: React.FC = () => {
                             </div>
                           </div>
                           <span className={`px-2.5 py-0.5 rounded-lg text-[10px] font-bold ${roleBadgeStyles[u.role]}`}>
-                            {u.role}
+                            {roleDisplayNames[u.role]}
                           </span>
                         </div>
                       ))}
@@ -1660,7 +1666,7 @@ export const AdminPage: React.FC = () => {
                           <p className="text-xs text-slate-500 mt-0.5 line-clamp-1">{dept.description || 'Không có mô tả'}</p>
                         </div>
                         <div className="text-right shrink-0">
-                          <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400 block">
+                          <span className="role-accent-text text-xs font-bold block">
                             {dept.userCount ?? 0} Nhân sự
                           </span>
                           <span className="text-[11px] text-slate-500">
@@ -1695,9 +1701,9 @@ export const AdminPage: React.FC = () => {
                         {dashboardStats?.projects.COMPLETED ?? 0}
                       </p>
                     </div>
-                    <div className="p-3 rounded-2xl bg-purple-500/10 text-center">
-                      <span className="text-[10px] text-purple-500 uppercase font-bold">Lưu Trữ</span>
-                      <p className="text-xl font-extrabold text-purple-600 dark:text-purple-400 mt-1">
+                    <div className="role-accent-bg-soft p-3 rounded-2xl text-center">
+                      <span className="role-accent-text text-[10px] uppercase font-bold">Lưu trữ</span>
+                      <p className="role-accent-text text-xl font-extrabold mt-1">
                         {dashboardStats?.projects.ARCHIVED ?? 0}
                       </p>
                     </div>
@@ -1705,16 +1711,16 @@ export const AdminPage: React.FC = () => {
 
                   <div>
                     <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
-                      Tiến độ tasks hệ thống
+                      Tiến độ công việc hệ thống
                     </h4>
                     <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
                       <div className="flex justify-between text-xs font-bold mb-2">
-                        <span>Hoàn thành tasks: {dashboardStats?.tasks.DONE ?? 0}/{dashboardStats?.tasks.total ?? 0}</span>
+                        <span>Hoàn thành công việc: {dashboardStats?.tasks.DONE ?? 0}/{dashboardStats?.tasks.total ?? 0}</span>
                         <span className="text-emerald-600 dark:text-emerald-400">{dashboardStats?.tasks.completionRate ?? 0}%</span>
                       </div>
                       <div className="w-full h-3 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
                         <div
-                          className="h-full bg-gradient-to-r from-indigo-500 to-emerald-500 rounded-full transition-all duration-500"
+                          className="role-progress h-full rounded-full transition-all duration-500"
                           style={{ width: `${dashboardStats?.tasks.completionRate ?? 0}%` }}
                         />
                       </div>
@@ -1728,7 +1734,7 @@ export const AdminPage: React.FC = () => {
                 <div className="space-y-4">
                   <div className="grid grid-cols-2 gap-3">
                     <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
-                      <div className="flex items-center gap-2 text-indigo-500 mb-1">
+                      <div className="role-accent-text flex items-center gap-2 mb-1">
                         <Database className="w-4 h-4" />
                         <span className="text-xs font-bold uppercase">Cơ Sở Dữ Liệu MySQL</span>
                       </div>
@@ -1736,20 +1742,20 @@ export const AdminPage: React.FC = () => {
                         {systemHealth?.database.status === 'CONNECTED' ? 'Kết Nối Ổn Định' : 'Đang Kiểm Tra'}
                       </p>
                       <p className="text-xs text-slate-500 mt-1">
-                        Ping Latency: <strong className="text-emerald-600 dark:text-emerald-400">{systemHealth?.database.latencyMs ?? 2}ms</strong>
+                        Độ trễ phản hồi: <strong className="text-emerald-600 dark:text-emerald-400">{systemHealth?.database.latencyMs ?? 2}ms</strong>
                       </p>
                     </div>
 
                     <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
-                      <div className="flex items-center gap-2 text-purple-500 mb-1">
+                      <div className="role-accent-text flex items-center gap-2 mb-1">
                         <Cpu className="w-4 h-4" />
-                        <span className="text-xs font-bold uppercase">Runtime & Memory</span>
+                        <span className="text-xs font-bold uppercase">Máy chủ & bộ nhớ</span>
                       </div>
                       <p className="text-lg font-extrabold text-slate-900 dark:text-white">
-                        Node {systemHealth?.server.nodeVersion || 'v20+'} ({systemHealth?.server.platform || 'Server'})
+                        Node {systemHealth?.server.nodeVersion || 'v20+'} ({systemHealth?.server.platform || 'Máy chủ'})
                       </p>
                       <p className="text-xs text-slate-500 mt-1">
-                        RAM Heap: <strong>{systemHealth?.server.memory.heapUsedMB ?? 0} MB</strong> / {systemHealth?.server.memory.heapTotalMB ?? 0} MB
+                        Bộ nhớ đang dùng: <strong>{systemHealth?.server.memory.heapUsedMB ?? 0} MB</strong> / {systemHealth?.server.memory.heapTotalMB ?? 0} MB
                       </p>
                     </div>
                   </div>
@@ -1761,12 +1767,12 @@ export const AdminPage: React.FC = () => {
                     </div>
                     <div className="flex items-center justify-between text-xs">
                       <span className="text-slate-500">Kết nối Socket Live:</span>
-                      <strong className="text-emerald-600 dark:text-emerald-400">{systemHealth?.realtime.connectedClients ?? 1} Clients kết nối</strong>
+                      <strong className="text-emerald-600 dark:text-emerald-400">{systemHealth?.realtime.connectedClients ?? 1} thiết bị đang kết nối</strong>
                     </div>
                     <div className="flex items-center justify-between text-xs">
                       <span className="text-slate-500">Đồng bộ bản ghi hệ thống:</span>
                       <strong className="text-slate-900 dark:text-white">
-                        {systemHealth?.records.users ?? users.length} Users • {systemHealth?.records.projects ?? 0} Dự án • {systemHealth?.records.tasks ?? 0} Tasks
+                        {systemHealth?.records.users ?? users.length} người dùng • {systemHealth?.records.projects ?? 0} dự án • {systemHealth?.records.tasks ?? 0} công việc
                       </strong>
                     </div>
                   </div>
@@ -1799,7 +1805,7 @@ export const AdminPage: React.FC = () => {
             >
               <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800 mb-4">
                 <h3 className="text-base font-extrabold flex items-center gap-2">
-                  <UserPlus className="w-5 h-5 text-indigo-500" />
+                  <UserPlus className="w-5 h-5 role-accent-text" />
                   Thêm Người Dùng Mới
                 </h3>
                 <button
@@ -1823,7 +1829,7 @@ export const AdminPage: React.FC = () => {
                     value={createUserForm.name}
                     onChange={(e) => setCreateUserForm({ ...createUserForm, name: e.target.value })}
                     placeholder="VD: Nguyễn Văn A"
-                    className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-100/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                    className="role-accent-ring w-full px-3.5 py-2.5 rounded-2xl bg-slate-100/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs focus:ring-2 focus:outline-none"
                   />
                 </div>
 
@@ -1837,7 +1843,7 @@ export const AdminPage: React.FC = () => {
                     value={createUserForm.email}
                     onChange={(e) => setCreateUserForm({ ...createUserForm, email: e.target.value })}
                     placeholder="VD: nguyenvana@company.com"
-                    className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-100/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                    className="role-accent-ring w-full px-3.5 py-2.5 rounded-2xl bg-slate-100/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs focus:ring-2 focus:outline-none"
                   />
                 </div>
 
@@ -1851,7 +1857,7 @@ export const AdminPage: React.FC = () => {
                     value={createUserForm.password}
                     onChange={(e) => setCreateUserForm({ ...createUserForm, password: e.target.value })}
                     placeholder="Nhập mật khẩu..."
-                    className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-100/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                    className="role-accent-ring w-full px-3.5 py-2.5 rounded-2xl bg-slate-100/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs focus:ring-2 focus:outline-none"
                   />
                 </div>
 
@@ -1863,7 +1869,7 @@ export const AdminPage: React.FC = () => {
                     <select
                       value={createUserForm.role}
                       onChange={(e) => setCreateUserForm({ ...createUserForm, role: e.target.value as Role })}
-                      className="w-full px-3 py-2 rounded-2xl bg-slate-100/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none cursor-pointer"
+                      className="role-accent-ring w-full px-3 py-2 rounded-2xl bg-slate-100/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs focus:ring-2 focus:outline-none cursor-pointer"
                     >
                       <option value="EMPLOYEE">EMPLOYEE</option>
                       <option value="MANAGER">MANAGER</option>
@@ -1878,7 +1884,7 @@ export const AdminPage: React.FC = () => {
                     <select
                       value={createUserForm.departmentId}
                       onChange={(e) => setCreateUserForm({ ...createUserForm, departmentId: e.target.value })}
-                      className="w-full px-3 py-2 rounded-2xl bg-slate-100/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none cursor-pointer truncate"
+                      className="role-accent-ring w-full px-3 py-2 rounded-2xl bg-slate-100/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs focus:ring-2 focus:outline-none cursor-pointer truncate"
                     >
                       <option value="">Chưa gán</option>
                       {departments.map((d) => (
@@ -1902,7 +1908,7 @@ export const AdminPage: React.FC = () => {
                   <button
                     type="submit"
                     disabled={isSubmittingUser}
-                    className="px-5 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 rounded-2xl shadow-md shadow-indigo-600/30 transition cursor-pointer disabled:opacity-50"
+                    className="role-accent-gradient px-5 py-2 text-xs font-semibold text-white rounded-2xl shadow-md transition hover:brightness-110 cursor-pointer disabled:opacity-50"
                   >
                     {isSubmittingUser ? 'Đang tạo...' : 'Tạo Tài Khoản'}
                   </button>
@@ -1943,7 +1949,7 @@ export const AdminPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={handleGeneratePassword}
-                      className="text-[11px] text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 font-semibold cursor-pointer"
+                      className="role-accent-text role-accent-hover-text text-[11px] font-semibold cursor-pointer"
                     >
                       ✨ Tạo ngẫu nhiên
                     </button>
@@ -1955,7 +1961,7 @@ export const AdminPage: React.FC = () => {
                       value={newPasswordInput}
                       onChange={(e) => setNewPasswordInput(e.target.value)}
                       placeholder="Nhập hoặc tạo mật khẩu mới..."
-                      className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-100/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                      className="role-accent-ring w-full px-3.5 py-2.5 rounded-2xl bg-slate-100/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono focus:ring-2 focus:outline-none"
                     />
                   </div>
                 </div>
@@ -2047,7 +2053,7 @@ export const AdminPage: React.FC = () => {
             >
               <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800 mb-4">
                 <h3 className="text-base font-extrabold flex items-center gap-2">
-                  <Building className="w-5 h-5 text-indigo-500" />
+                  <Building className="w-5 h-5 role-accent-text" />
                   {editingDepartment ? 'Chỉnh Sửa Phòng Ban' : 'Tạo Phòng Ban Mới'}
                 </h3>
                 <button
@@ -2071,7 +2077,7 @@ export const AdminPage: React.FC = () => {
                     value={newDeptName}
                     onChange={(e) => setNewDeptName(e.target.value)}
                     placeholder="VD: Phòng Trí Tuệ Nhân Tạo & Dữ Liệu Lớn"
-                    className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-100/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                    className="role-accent-ring w-full px-3.5 py-2.5 rounded-2xl bg-slate-100/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs focus:ring-2 focus:outline-none"
                   />
                 </div>
 
@@ -2084,7 +2090,7 @@ export const AdminPage: React.FC = () => {
                     value={newDeptDesc}
                     onChange={(e) => setNewDeptDesc(e.target.value)}
                     placeholder="Nhập vai trò và phạm vi hoạt động của phòng ban..."
-                    className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-100/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                    className="role-accent-ring w-full px-3.5 py-2.5 rounded-2xl bg-slate-100/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs focus:ring-2 focus:outline-none"
                   />
                 </div>
 
@@ -2111,7 +2117,8 @@ export const AdminPage: React.FC = () => {
                                     : current.filter((id) => id !== person.id)
                                 );
                               }}
-                              className="h-4 w-4 rounded border-slate-400 bg-white text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                              className="h-4 w-4 rounded border-slate-400 bg-white cursor-pointer"
+                              style={{ accentColor: 'var(--role-accent)' }}
                             />
                             <div className="min-w-0 flex-1">
                               <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
@@ -2146,7 +2153,7 @@ export const AdminPage: React.FC = () => {
                   <button
                     type="submit"
                     disabled={isSavingDepartment}
-                    className="px-5 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 rounded-2xl shadow-md shadow-indigo-600/30 transition cursor-pointer disabled:opacity-50"
+                    className="role-accent-gradient px-5 py-2 text-xs font-semibold text-white rounded-2xl shadow-md transition hover:brightness-110 cursor-pointer disabled:opacity-50"
                   >
                     {isSavingDepartment ? 'Đang lưu...' : editingDepartment ? 'Lưu Thay Đổi' : 'Tạo Phòng Ban'}
                   </button>

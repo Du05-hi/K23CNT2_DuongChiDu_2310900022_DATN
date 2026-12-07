@@ -8,6 +8,7 @@
    - **Tab 1 (Manager)**: Đăng nhập `manager.demo1@taskflow.local`
    - **Tab 2 (Employee - cửa sổ ẩn danh)**: Đăng nhập `emp.demo1@taskflow.local`
    - *(Tài khoản Admin `admin.demo1@taskflow.local` dùng để chạy job nhắc deadline thủ công nếu cần).*
+4. Đăng nhập lần lượt cả ba vai trò để thấy màu nhấn, nhóm menu và nội dung trang chủ được phân biệt theo ADMIN, MANAGER và EMPLOYEE.
 
 ---
 

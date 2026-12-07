@@ -98,8 +98,18 @@ const formatStatus = (status: string) => {
 };
 
 const formatPriority = (priority?: string) => {
-  if (!priority) return 'Medium';
-  return priority.charAt(0).toUpperCase() + priority.slice(1).toLowerCase();
+  switch (priority) {
+    case 'LOW':
+      return 'Thấp';
+    case 'MEDIUM':
+      return 'Trung bình';
+    case 'HIGH':
+      return 'Cao';
+    case 'URGENT':
+      return 'Khẩn cấp';
+    default:
+      return 'Trung bình';
+  }
 };
 
 const formatDate = (value?: string | null) => {
@@ -267,7 +277,7 @@ const MyWorkPage: React.FC = () => {
                 <div className="mb-5 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
                   <div>
                     <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">Đánh giá hiệu suất</p>
-                    <h2 className="text-xl font-bold text-slate-900 dark:text-white">Việc hôm nay &amp; deadline gần nhất</h2>
+                    <h2 className="text-xl font-bold text-slate-900 dark:text-white">Việc hôm nay &amp; hạn gần nhất</h2>
                   </div>
                   <div className="flex items-center gap-2 rounded-full bg-slate-100 p-1 dark:bg-slate-800">
                     {['24H', '48H'].map((range) => (
@@ -369,7 +379,7 @@ const MyWorkPage: React.FC = () => {
               isLoading={isAiLoading}
               error={aiError}
               onAnalyze={() => void handlePersonalAiAnalysis()}
-              title="AI Productivity Assistant"
+              title="Trợ lý AI công việc cá nhân"
               buttonLabel="✨ AI phân tích công việc"
             />
 
@@ -395,8 +405,8 @@ const MyWorkPage: React.FC = () => {
                     className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                   >
                     <option value="ALL">Tất cả ưu tiên</option>
-                    <option value="HIGH">High</option>
-                    <option value="URGENT">Urgent</option>
+                    <option value="HIGH">Cao</option>
+                    <option value="URGENT">Khẩn cấp</option>
                   </select>
                 </div>
               </div>
@@ -434,7 +444,7 @@ const MyWorkPage: React.FC = () => {
                             <span>•</span>
                             <span>Hạn: {formatDate(task.dueDate)}</span>
                             <span>•</span>
-                            <span>{task.attachmentsCount ?? task.attachments?.length ?? 0} attachment</span>
+                            <span>{task.attachmentsCount ?? task.attachments?.length ?? 0} tệp đính kèm</span>
                           </div>
                         </div>
 
@@ -462,7 +472,7 @@ const MyWorkPage: React.FC = () => {
                       <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_260px]">
                         <div>
                           <div className="mb-2 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-                            <span>{task.isPersonal ? 'Checklist cá nhân' : 'Progress'}</span>
+                            <span>{task.isPersonal ? 'Danh sách cá nhân' : 'Tiến độ'}</span>
                             <span>{task.progress ?? 0}%</span>
                           </div>
                           {task.isPersonal && (
@@ -474,13 +484,13 @@ const MyWorkPage: React.FC = () => {
                             <div className="role-progress h-full rounded-full" style={{ width: `${task.progress ?? 0}%` }} />
                           </div>
                           <div className="mt-3 flex items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
-                            <span>Subtask: {task.completedSubtaskCount ?? 0}/{task.subtaskCount ?? task.subTasks?.length ?? 0}</span>
+                            <span>Đầu việc phụ: {task.completedSubtaskCount ?? 0}/{task.subtaskCount ?? task.subTasks?.length ?? 0}</span>
                             <CountdownBadge dueDate={task.dueDate} isCompleted={task.status === 'DONE'} />
                           </div>
                         </div>
 
                         <div className="rounded-2xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900/50">
-                          <p className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">Subtask tracker</p>
+                          <p className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">Theo dõi đầu việc phụ</p>
                           <div className="space-y-2">
                             {(task.subTasks ?? []).slice(0, 3).map((subtask) => (
                               <label key={subtask.id} className="flex cursor-pointer items-center gap-2 text-sm text-slate-700 dark:text-slate-200">

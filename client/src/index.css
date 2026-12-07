@@ -121,6 +121,52 @@
   border-color: var(--role-accent);
 }
 
+.role-accent-ring:focus {
+  --tw-ring-color: var(--role-accent);
+}
+
+.role-chip-admin,
+.role-chip-manager,
+.role-chip-employee {
+  border: 1px solid;
+}
+
+.role-chip-admin {
+  border-color: #c4b5fd;
+  background-color: #f5f3ff;
+  color: #5b21b6;
+}
+
+.role-chip-manager {
+  border-color: #93c5fd;
+  background-color: #eff6ff;
+  color: #1d4ed8;
+}
+
+.role-chip-employee {
+  border-color: #5eead4;
+  background-color: #f0fdfa;
+  color: #115e59;
+}
+
+.dark .role-chip-admin {
+  border-color: #6d28d9;
+  background-color: rgba(91, 33, 182, 0.25);
+  color: #ddd6fe;
+}
+
+.dark .role-chip-manager {
+  border-color: #1d4ed8;
+  background-color: rgba(29, 78, 216, 0.25);
+  color: #bfdbfe;
+}
+
+.dark .role-chip-employee {
+  border-color: #0f766e;
+  background-color: rgba(15, 118, 110, 0.25);
+  color: #99f6e4;
+}
+
 .role-progress {
   background-color: var(--role-accent);
 }
@@ -172,6 +218,12 @@
 
 .role-sidebar-admin .role-section-title {
   color: #c4b5d4;
+}
+
+.role-sidebar-admin .role-badge {
+  border-color: rgba(196, 181, 253, 0.45);
+  background-color: rgba(124, 58, 237, 0.2);
+  color: #ddd6fe;
 }
 
 .dark .role-badge {

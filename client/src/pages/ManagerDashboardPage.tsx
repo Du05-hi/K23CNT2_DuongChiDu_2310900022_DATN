@@ -14,7 +14,6 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
 import {
   Bar,
   BarChart,
@@ -129,13 +128,35 @@ const formatStatus = (status?: string | null) => {
 };
 
 const formatPriority = (priority?: string | null) => {
-  if (!priority) return 'Medium';
-  return priority.charAt(0).toUpperCase() + priority.slice(1).toLowerCase();
+  switch (priority) {
+    case 'LOW':
+      return 'Thấp';
+    case 'MEDIUM':
+      return 'Trung bình';
+    case 'HIGH':
+      return 'Cao';
+    case 'URGENT':
+      return 'Khẩn cấp';
+    default:
+      return 'Trung bình';
+  }
+};
+
+const formatRole = (role?: string | null) => {
+  switch (role) {
+    case 'ADMIN':
+      return 'Quản trị viên';
+    case 'MANAGER':
+      return 'Quản lý';
+    case 'EMPLOYEE':
+      return 'Nhân viên';
+    default:
+      return role ?? 'Chưa xác định';
+  }
 };
 
 const ManagerDashboardPage: React.FC = () => {
   const { user } = useAuth();
-  const navigate = useNavigate();
   const { socket } = useSocket();
   const [activeModal, setActiveModal] = useState<ModalType>(null);
   const [taskFilter, setTaskFilter] = useState<TaskModalFilter>('completed');
@@ -378,7 +399,7 @@ const ManagerDashboardPage: React.FC = () => {
                 <span className={`rounded-full px-2 py-1 ${statusStyles[task.status] ?? statusStyles.TODO}`}>
                   {formatStatus(task.status)}
                 </span>
-                <span className="rounded-full bg-slate-100 px-2 py-1 dark:bg-slate-800">Assignee: {task.assignee?.name ?? 'Chưa phân công'}</span>
+                <span className="rounded-full bg-slate-100 px-2 py-1 dark:bg-slate-800">Người phụ trách: {task.assignee?.name ?? 'Chưa phân công'}</span>
                 <span className="rounded-full bg-slate-100 px-2 py-1 dark:bg-slate-800">Hạn: {formatDate(task.dueDate)}</span>
                 {task.overdueDays && task.overdueDays > 0 ? (
                   <span className="rounded-full bg-rose-500/10 px-2 py-1 text-rose-500">Trễ {task.overdueDays} ngày</span>
@@ -446,7 +467,7 @@ const ManagerDashboardPage: React.FC = () => {
               <div className="grid gap-3 md:grid-cols-3">
                 <article className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/60">
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="font-semibold text-slate-800 dark:text-slate-100">Đơn chờ duyệt</h3>
+                    <h3 className="font-semibold text-slate-800 dark:text-slate-100">Công việc chờ duyệt</h3>
                     <span className="role-accent-text text-xl font-bold">{approvalQueue.length}</span>
                   </div>
                   <p className="mt-1 flex-1 text-sm text-slate-500 dark:text-slate-400">
@@ -454,10 +475,10 @@ const ManagerDashboardPage: React.FC = () => {
                   </p>
                   <button
                     type="button"
-                    onClick={() => navigate('/approvals')}
+                    onClick={() => document.getElementById('manager-task-approval-queue')?.scrollIntoView({ behavior: 'smooth' })}
                     className="role-accent-text mt-3 self-start text-sm font-semibold hover:underline"
                   >
-                    Mở danh sách duyệt
+                    Đến danh sách xử lý
                   </button>
                 </article>
                 <article className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/60">
@@ -497,39 +518,6 @@ const ManagerDashboardPage: React.FC = () => {
               </div>
             </section>
 
-            <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              {stats.map(({ label, value, icon: Icon, modal, filter }) => (
-                <button
-                  key={label}
-                  type="button"
-                  onClick={() => {
-                    if (modal) {
-                      setActiveModal(modal);
-                      if (filter) setTaskFilter(filter);
-                    }
-                  }}
-                  className="group rounded-3xl border border-slate-200 bg-white/90 p-5 text-left shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900/80"
-                >
-                  <div className="flex items-center justify-between text-sm text-slate-500 dark:text-slate-400">
-                    <span>{label}</span>
-                    <Icon className="h-5 w-5 role-accent-text" />
-                  </div>
-                  <div className="mt-6 flex items-end justify-between gap-3">
-                    <p className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white">{value}</p>
-                  </div>
-                </button>
-              ))}
-            </section>
-
-            <DashboardAiResponse
-              content={aiSummary}
-              isLoading={isAiLoading}
-              error={aiError}
-              onAnalyze={() => void handleAiAnalysis()}
-              title="AI Management Assistant"
-              buttonLabel="✨ AI Phân tích rủi ro"
-            />
-
             <section className="grid gap-6 xl:grid-cols-[1.5fr_1fr]">
               <article className="rounded-3xl border border-slate-200 bg-white/90 p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/80">
                 <div className="mb-4 flex items-center justify-between">
@@ -542,7 +530,7 @@ const ManagerDashboardPage: React.FC = () => {
                       <thead className="bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                         <tr>
                           <th className="px-3 py-3 font-medium">Nhân viên</th>
-                          <th className="px-3 py-3 font-medium">Task</th>
+                          <th className="px-3 py-3 font-medium">Công việc</th>
                           <th className="px-3 py-3 font-medium">Đúng hạn</th>
                           <th className="px-3 py-3 font-medium">Trễ hạn</th>
                           <th className="px-3 py-3 font-medium">Đóng góp</th>
@@ -564,7 +552,7 @@ const ManagerDashboardPage: React.FC = () => {
                                   </div>
                                   <div>
                                     <p className="font-medium text-slate-800 dark:text-slate-200">{member.name}</p>
-                                    <p className="text-[11px] text-slate-500 dark:text-slate-400">{member.role}</p>
+                                    <p className="text-[11px] text-slate-500 dark:text-slate-400">{formatRole(member.role)}</p>
                                   </div>
                                 </div>
                               </td>
@@ -595,7 +583,7 @@ const ManagerDashboardPage: React.FC = () => {
                 </div>
               </article>
 
-              <article className="rounded-3xl border border-slate-200 bg-white/90 p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/80">
+              <article id="manager-task-approval-queue" className="rounded-3xl border border-slate-200 bg-white/90 p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/80">
                 <div className="mb-4 flex items-center justify-between">
                   <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Trung tâm Phê duyệt Công việc</h2>
                   <BarChart3 className="h-5 w-5 role-accent-text" />
@@ -656,10 +644,41 @@ const ManagerDashboardPage: React.FC = () => {
               </article>
             </section>
 
+            <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              {stats.map(({ label, value, icon: Icon, modal, filter }) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => {
+                    if (modal) {
+                      setActiveModal(modal);
+                      if (filter) setTaskFilter(filter);
+                    }
+                  }}
+                  className="group rounded-3xl border border-slate-200 bg-white/90 p-5 text-left shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900/80"
+                >
+                  <div className="flex items-center justify-between text-sm text-slate-500 dark:text-slate-400">
+                    <span>{label}</span>
+                    <Icon className="h-5 w-5 role-accent-text" />
+                  </div>
+                  <p className="mt-6 text-3xl font-bold tracking-tight text-slate-900 dark:text-white">{value}</p>
+                </button>
+              ))}
+            </section>
+
+            <DashboardAiResponse
+              content={aiSummary}
+              isLoading={isAiLoading}
+              error={aiError}
+              onAnalyze={() => void handleAiAnalysis()}
+              title="Trợ lý AI quản lý nhóm"
+              buttonLabel="✨ AI Phân tích rủi ro"
+            />
+
             <section className="rounded-3xl border border-slate-200 bg-white/90 p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/80">
               <div className="mb-4 flex items-center justify-between">
                 <div>
-                  <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Top 5 task rủi ro nhất</h2>
+                  <h2 className="text-lg font-semibold text-slate-900 dark:text-white">5 công việc rủi ro cao nhất</h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400">Tổng hợp điểm rủi ro trễ hạn từ các dự án đang quản lý</p>
                 </div>
                 <AlertTriangle className="h-5 w-5 text-orange-500" />
@@ -725,7 +744,7 @@ const ManagerDashboardPage: React.FC = () => {
                   {chartData.map((entry) => (
                     <div key={entry.name} className="flex items-center gap-2 rounded-xl bg-slate-100 px-2 py-1.5 dark:bg-slate-800">
                       <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: entry.color }} />
-                      {entry.name === 'TO_DO' ? 'To Do' : entry.name === 'IN_PROGRESS' ? 'In Progress' : entry.name === 'REVIEW' ? 'Review' : 'Done'}: {entry.value}
+                      {entry.name === 'TO_DO' ? 'Cần làm' : entry.name === 'IN_PROGRESS' ? 'Đang làm' : entry.name === 'REVIEW' ? 'Đang duyệt' : 'Hoàn thành'}: {entry.value}
                     </div>
                   ))}
                 </div>
@@ -743,7 +762,7 @@ const ManagerDashboardPage: React.FC = () => {
                       <XAxis dataKey="label" tick={{ fontSize: 12 }} />
                       <YAxis tick={{ fontSize: 12 }} />
                       <Tooltip />
-                      <Bar dataKey="completed" radius={[8, 8, 0, 0]} fill="#6366f1" />
+                      <Bar dataKey="completed" radius={[8, 8, 0, 0]} fill="var(--role-accent)" />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -899,7 +918,7 @@ const ManagerDashboardPage: React.FC = () => {
                                   {typedMember.isActive ? 'Hoạt động' : 'Không hoạt động'}
                                 </span>
                               </div>
-                              <p className="text-xs text-slate-500 dark:text-slate-400">{typedMember.role} · {typedMember.department?.name ?? 'Chưa có phòng ban'}</p>
+                              <p className="text-xs text-slate-500 dark:text-slate-400">{formatRole(typedMember.role)} · {typedMember.department?.name ?? 'Chưa có phòng ban'}</p>
                             </div>
                           </div>
 
