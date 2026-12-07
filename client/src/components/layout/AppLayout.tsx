@@ -36,6 +36,14 @@ import ActivityAndFocusDrawer from './ActivityAndFocusDrawer';
 import RoleBadge from './RoleBadge';
 import { useRoleTheme, type AppRole } from '@/hooks/useRoleTheme';
 
+interface LayoutNavItem {
+  name: string;
+  path: string;
+  icon: React.ComponentType<{ className?: string }>;
+  badge?: string | null;
+  badgeStyle?: string;
+}
+
 export const AppLayout: React.FC = () => {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
@@ -116,49 +124,56 @@ export const AppLayout: React.FC = () => {
     staleTime: 60000,
   });
 
-  const navItems = [
-    {
-      name: user?.role === 'ADMIN' ? 'Quản trị hệ thống' : user?.role === 'MANAGER' ? 'Tổng quan nhóm' : 'Công việc của tôi',
-      path: homePath,
-      icon: LayoutDashboard,
-    },
-    {
-      name: 'Dự án',
-      path: '/projects',
-      icon: FolderKanban,
-      badge: projectCount > 0 ? `${projectCount}` : null,
-      badgeStyle: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/80 dark:text-indigo-300 font-extrabold',
-    },
-    {
-      name: 'Lịch làm việc',
-      path: '/calendar',
-      icon: CalendarIcon,
-    },
-    {
-      name: 'Đánh giá KPI',
-      path: '/kpi',
-      icon: Target,
-      badge: userKpiRank || null,
-      badgeStyle: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 font-black',
-    },
-    {
-      name: 'Phê Duyệt & Đề Xuất',
-      path: '/approvals',
-      icon: ClipboardCheck,
-    },
-    {
-      name: 'AI Assistant',
-      path: '/ai-assistant',
-      icon: Bot,
-      badge: 'AI',
-      badgeStyle: 'bg-gradient-to-r from-purple-500 to-indigo-600 text-white font-extrabold shadow-xs ring-2 ring-purple-500/20 animate-pulse',
-    },
-    {
-      name: 'Hồ sơ cá nhân',
-      path: '/profile',
-      icon: User,
-    },
-  ];
+  const homeItem: LayoutNavItem = {
+    name: role === 'ADMIN' ? 'Quản trị hệ thống' : role === 'MANAGER' ? 'Tổng quan nhóm' : 'Công việc của tôi',
+    path: homePath,
+    icon: LayoutDashboard,
+  };
+  const projectItem: LayoutNavItem = {
+    name: 'Dự án',
+    path: '/projects',
+    icon: FolderKanban,
+    badge: projectCount > 0 ? `${projectCount}` : null,
+    badgeStyle: 'role-accent-badge font-extrabold',
+  };
+  const calendarItem: LayoutNavItem = { name: 'Lịch làm việc', path: '/calendar', icon: CalendarIcon };
+  const kpiItem: LayoutNavItem = {
+    name: role === 'ADMIN' ? 'KPI & Lương công ty' : role === 'MANAGER' ? 'KPI & Lương phòng ban' : 'KPI & Lương của tôi',
+    path: '/kpi',
+    icon: Target,
+    badge: userKpiRank || null,
+    badgeStyle: 'role-accent-badge font-extrabold',
+  };
+  const approvalsItem: LayoutNavItem = {
+    name: role === 'EMPLOYEE' ? 'Đề xuất của tôi' : 'Duyệt đơn',
+    path: '/approvals',
+    icon: ClipboardCheck,
+  };
+  const aiItem: LayoutNavItem = {
+    name: 'AI Assistant',
+    path: '/ai-assistant',
+    icon: Bot,
+    badge: 'AI',
+    badgeStyle: 'role-accent-badge font-extrabold',
+  };
+  const profileItem: LayoutNavItem = { name: role === 'EMPLOYEE' ? 'Hồ sơ' : 'Hồ sơ cá nhân', path: '/profile', icon: User };
+
+  const navGroups: Array<{ title: string; items: LayoutNavItem[] }> = role === 'ADMIN'
+    ? [
+        { title: 'QUẢN TRỊ', items: [homeItem, kpiItem] },
+        { title: 'CÔNG VIỆC', items: [projectItem, calendarItem, approvalsItem, aiItem] },
+        { title: '', items: [profileItem] },
+      ]
+    : role === 'MANAGER'
+    ? [
+        { title: 'NHÓM', items: [homeItem, kpiItem, approvalsItem] },
+        { title: 'CÔNG VIỆC', items: [projectItem, calendarItem, aiItem] },
+        { title: '', items: [profileItem] },
+      ]
+    : [
+        { title: 'CÔNG VIỆC CỦA TÔI', items: [homeItem, projectItem, calendarItem] },
+        { title: 'CÁ NHÂN', items: [kpiItem, approvalsItem, aiItem, profileItem] },
+      ];
 
   const handleToggleTheme = () => {
     const nextTheme = currentTheme === 'dark' ? 'light' : 'dark';
@@ -224,40 +239,51 @@ export const AppLayout: React.FC = () => {
         </div>
 
         {/* Navigation Items */}
-        <nav className="flex-1 space-y-1.5 p-3 overflow-y-auto">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            return (
-              <NavLink
-                key={item.path}
-                to={item.path}
-                title={!sidebarOpen ? `${item.name}${item.badge ? ` [${item.badge}]` : ''}` : undefined}
-                className={({ isActive }) =>
-                  `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all group relative ${
-                    isActive
-                      ? 'role-nav-active text-white shadow-md'
-                      : role === 'ADMIN'
-                      ? 'text-slate-200 hover:bg-white/10 hover:text-white'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-100'
-                  } ${!sidebarOpen && 'justify-center'}`
-                }
-                style={({ isActive }) => isActive ? { backgroundColor: 'var(--role-accent)' } : undefined}
-              >
-                <div className="relative flex items-center justify-center shrink-0">
-                  <Icon className="h-5 w-5 shrink-0" />
-                  {!sidebarOpen && item.badge && (
-                    <span className="absolute -top-1 -right-1.5 h-2 w-2 rounded-full role-accent-bg ring-2 ring-white dark:ring-slate-900" />
-                  )}
-                </div>
-                {sidebarOpen && <span className="flex-1 truncate">{item.name}</span>}
-                {sidebarOpen && item.badge && (
-                  <span className={`ml-auto rounded-full px-2 py-0.5 text-[10px] ${item.badgeStyle}`}>
-                    {item.badge}
-                  </span>
-                )}
-              </NavLink>
-            );
-          })}
+        <nav className="flex-1 overflow-y-auto p-3">
+          {navGroups.map((group, groupIndex) => (
+            <section key={`${group.title || 'profile'}-${groupIndex}`} className={groupIndex > 0 ? 'mt-4' : ''}>
+              {sidebarOpen && group.title && (
+                <h2 className="role-section-title mb-2 px-3 text-xs font-bold tracking-wide">
+                  {group.title}
+                </h2>
+              )}
+              <div className="space-y-1.5">
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <NavLink
+                      key={item.path}
+                      to={item.path}
+                      title={!sidebarOpen ? `${item.name}${item.badge ? ` [${item.badge}]` : ''}` : undefined}
+                      className={({ isActive }) =>
+                        `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all group relative ${
+                          isActive
+                            ? 'role-nav-active text-white shadow-md'
+                            : role === 'ADMIN'
+                            ? 'text-slate-200 hover:bg-white/10 hover:text-white'
+                            : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-100'
+                        } ${!sidebarOpen && 'justify-center'}`
+                      }
+                      style={({ isActive }) => isActive ? { backgroundColor: 'var(--role-accent)' } : undefined}
+                    >
+                      <div className="relative flex items-center justify-center shrink-0">
+                        <Icon className="h-5 w-5 shrink-0" />
+                        {!sidebarOpen && item.badge && (
+                          <span className="absolute -top-1 -right-1.5 h-2 w-2 rounded-full role-accent-bg ring-2 ring-white dark:ring-slate-900" />
+                        )}
+                      </div>
+                      {sidebarOpen && <span className="flex-1 truncate">{item.name}</span>}
+                      {sidebarOpen && item.badge && (
+                        <span className={`ml-auto rounded-full px-2 py-0.5 text-[10px] ${item.badgeStyle}`}>
+                          {item.badge}
+                        </span>
+                      )}
+                    </NavLink>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
         </nav>
 
         {/* User Mini Profile & Logout */}

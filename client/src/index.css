@@ -106,6 +106,28 @@
   white-space: nowrap;
 }
 
+.role-accent-badge {
+  border: 1px solid color-mix(in srgb, var(--role-accent) 24%, transparent);
+  background-color: var(--role-accent-soft);
+  color: var(--role-accent-strong);
+}
+
+.dark .role-accent-badge {
+  color: var(--role-accent-dark);
+}
+
+.role-section-title {
+  color: #64748b;
+}
+
+.dark .role-section-title {
+  color: #94a3b8;
+}
+
+.role-sidebar-admin .role-section-title {
+  color: #c4b5d4;
+}
+
 .dark .role-badge {
   color: var(--role-accent-dark);
 }
