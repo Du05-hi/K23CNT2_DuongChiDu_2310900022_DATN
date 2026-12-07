@@ -116,7 +116,7 @@ const actionBadgeStyles: Record<string, string> = {
 export const AdminPage: React.FC = () => {
   const { user: currentUser } = useAppSelector((state) => state.auth);
   const isAdmin = currentUser?.role === 'ADMIN';
-  const [activeTab, setActiveTab] = useState<'users' | 'departments' | 'stats' | 'audit'>('users');
+  const [activeTab, setActiveTab] = useState<'users' | 'departments' | 'stats' | 'audit'>('stats');
   const [deptViewMode, setDeptViewMode] = useState<'grid' | 'organogram'>('grid');
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -498,32 +498,23 @@ export const AdminPage: React.FC = () => {
   const adminUsers = useMemo(() => users.filter((u) => u.role === 'ADMIN'), [users]);
 
   return (
-    <div className="min-h-screen bg-slate-50/50 p-4 transition-colors duration-200 dark:bg-slate-950 sm:p-6 lg:p-8 space-y-8">
+    <div className="role-home role-home-admin min-h-screen bg-slate-50/50 p-4 transition-colors duration-200 dark:bg-slate-950 sm:p-6 lg:p-8 space-y-8">
       {/* ============================================================== */}
       {/* 1. TOP HEADER - ENTERPRISE CONTROL CENTER */}
       {/* ============================================================== */}
       <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
         <div>
           <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-            <span className="px-3 py-1 rounded-full text-xs font-semibold bg-rose-500/10 text-rose-600 border border-rose-500/20 dark:bg-rose-500/20 dark:text-rose-300 dark:border-rose-500/30 inline-flex items-center gap-1.5 shadow-sm">
-              <ShieldCheck className="w-4 h-4 text-rose-500 animate-pulse" />
-              Admin Control Center Pro Max
+            <span className="role-badge inline-flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4" />
+              Điều hành hệ thống
             </span>
-            <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-              Enterprise Governance & Security
-            </span>
-            {systemHealth && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-600 border border-emerald-500/20 dark:bg-emerald-500/20 dark:text-emerald-300">
-                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-ping" />
-                Live Telemetry: {systemHealth.database.latencyMs}ms
-              </span>
-            )}
           </div>
           <h1 className="text-2xl md:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-            Trung Tâm Điều Hành & Quản Trị Hệ Thống
+            Tổng quan hệ thống
           </h1>
           <p className="text-xs md:text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Quản trị nhân sự toàn diện, phân cấp cơ cấu tổ chức phòng ban, giám sát nhật ký kiểm toán và độ ổn định máy chủ.
+            Theo dõi người dùng, tổ chức, dự án, tình trạng hệ thống và nhật ký hoạt động.
           </p>
         </div>
 
@@ -535,14 +526,14 @@ export const AdminPage: React.FC = () => {
             className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-2xl border border-slate-200 bg-white/90 text-slate-700 shadow-sm transition hover:bg-slate-100 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-50"
             title="Làm mới toàn bộ dữ liệu"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-indigo-500' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin role-accent-text' : ''}`} />
             <span>{isRefreshing ? 'Đang đồng bộ...' : 'Làm mới'}</span>
           </button>
 
           <button
             type="button"
             onClick={() => setIsCreateUserModalOpen(true)}
-            className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-2xl bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-500/20 transition hover:from-indigo-500 hover:to-purple-500 cursor-pointer"
+            className="role-accent-gradient flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-2xl text-white shadow-md shadow-violet-500/20 transition hover:brightness-110 cursor-pointer"
           >
             <UserPlus className="w-4 h-4" />
             <span>Thêm Người Dùng</span>
@@ -561,7 +552,7 @@ export const AdminPage: React.FC = () => {
           className="group rounded-3xl border border-slate-200 bg-white/90 p-5 text-left shadow-sm transition duration-200 hover:-translate-y-1 hover:border-indigo-300 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900/80 cursor-pointer"
         >
           <div className="flex items-center justify-between text-sm text-slate-500 dark:text-slate-400">
-            <span className="font-medium">Tổng Người Dùng</span>
+            <span className="font-medium">Người dùng</span>
             <div className="p-2.5 rounded-2xl bg-blue-500/10 text-blue-600 dark:text-blue-400 group-hover:bg-blue-500 group-hover:text-white transition-colors">
               <Users className="h-5 w-5" />
             </div>
@@ -591,7 +582,7 @@ export const AdminPage: React.FC = () => {
           className="group rounded-3xl border border-slate-200 bg-white/90 p-5 text-left shadow-sm transition duration-200 hover:-translate-y-1 hover:border-purple-300 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900/80 cursor-pointer"
         >
           <div className="flex items-center justify-between text-sm text-slate-500 dark:text-slate-400">
-            <span className="font-medium">Phòng Ban Chuyên Trách</span>
+            <span className="font-medium">Phòng ban</span>
             <div className="p-2.5 rounded-2xl bg-purple-500/10 text-purple-600 dark:text-purple-400 group-hover:bg-purple-500 group-hover:text-white transition-colors">
               <Building className="h-5 w-5" />
             </div>
@@ -602,7 +593,7 @@ export const AdminPage: React.FC = () => {
                 {departments.length}
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                Phân quyền & cơ cấu đội ngũ vận hành
+                Cơ cấu tổ chức
               </p>
             </div>
             <span className="rounded-full bg-purple-500/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-purple-600 dark:text-purple-300 border border-purple-500/20 group-hover:bg-purple-500 group-hover:text-white transition-colors">
@@ -618,7 +609,7 @@ export const AdminPage: React.FC = () => {
           className="group rounded-3xl border border-slate-200 bg-white/90 p-5 text-left shadow-sm transition duration-200 hover:-translate-y-1 hover:border-amber-300 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900/80 cursor-pointer"
         >
           <div className="flex items-center justify-between text-sm text-slate-500 dark:text-slate-400">
-            <span className="font-medium">Dự Án Toàn Hệ Thống</span>
+            <span className="font-medium">Dự án</span>
             <div className="p-2.5 rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-400 group-hover:bg-amber-500 group-hover:text-white transition-colors">
               <FolderKanban className="h-5 w-5" />
             </div>
@@ -629,7 +620,7 @@ export const AdminPage: React.FC = () => {
                 {dashboardStats?.projects.total ?? projects.length}
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                {dashboardStats?.tasks.completionRate ?? 0}% Hoàn thành tasks Kanban
+                {dashboardStats?.tasks.completionRate ?? 0}% công việc hoàn thành
               </p>
             </div>
             <span className="rounded-full bg-amber-500/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-300 border border-amber-500/20 group-hover:bg-amber-500 group-hover:text-white transition-colors">
@@ -659,7 +650,7 @@ export const AdminPage: React.FC = () => {
                 </p>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                MySQL DB Ping: {systemHealth?.database.latencyMs ?? 2}ms • Uptime {systemHealth?.server.uptimeFormatted ?? 'Hoạt động'}
+                Phản hồi DB: {systemHealth?.database.latencyMs ?? 2}ms • Hoạt động {systemHealth?.server.uptimeFormatted ?? '—'}
               </p>
             </div>
             <span className="rounded-full bg-emerald-500/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-300 border border-emerald-500/20 group-hover:bg-emerald-500 group-hover:text-white transition-colors">
@@ -678,7 +669,7 @@ export const AdminPage: React.FC = () => {
           onClick={() => setActiveTab('users')}
           className={`flex-1 flex items-center justify-center gap-2 py-2.5 text-xs font-bold rounded-2xl transition-all cursor-pointer ${
             activeTab === 'users'
-              ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-500/25'
+              ? 'role-accent-gradient text-white shadow-md'
               : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-slate-800/60'
           }`}
         >
@@ -691,7 +682,7 @@ export const AdminPage: React.FC = () => {
           onClick={() => setActiveTab('departments')}
           className={`flex-1 flex items-center justify-center gap-2 py-2.5 text-xs font-bold rounded-2xl transition-all cursor-pointer ${
             activeTab === 'departments'
-              ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-500/25'
+              ? 'role-accent-gradient text-white shadow-md'
               : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-slate-800/60'
           }`}
         >
@@ -704,7 +695,7 @@ export const AdminPage: React.FC = () => {
           onClick={() => setActiveTab('stats')}
           className={`flex-1 flex items-center justify-center gap-2 py-2.5 text-xs font-bold rounded-2xl transition-all cursor-pointer ${
             activeTab === 'stats'
-              ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-500/25'
+              ? 'role-accent-gradient text-white shadow-md'
               : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-slate-800/60'
           }`}
         >
@@ -718,7 +709,7 @@ export const AdminPage: React.FC = () => {
             onClick={() => setActiveTab('audit')}
             className={`flex-1 flex items-center justify-center gap-2 py-2.5 text-xs font-bold rounded-2xl transition-all cursor-pointer ${
               activeTab === 'audit'
-                ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-500/25'
+                ? 'role-accent-gradient text-white shadow-md'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-slate-800/60'
             }`}
           >
