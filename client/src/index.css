@@ -80,12 +80,49 @@
   color: var(--role-accent);
 }
 
+.dark .role-accent-text {
+  color: var(--role-accent-dark);
+}
+
 .role-accent-bg {
   background-color: var(--role-accent);
 }
 
 .role-accent-gradient {
   background: linear-gradient(135deg, var(--role-accent-strong), var(--role-accent));
+}
+
+.role-accent-border {
+  border-color: color-mix(in srgb, var(--role-accent) 32%, transparent);
+}
+
+.role-accent-bg-soft {
+  background-color: var(--role-accent-soft);
+}
+
+.role-accent-hover-border:hover {
+  border-color: var(--role-accent);
+}
+
+.role-accent-hover-soft:hover {
+  background-color: var(--role-accent-soft);
+}
+
+.role-accent-hover-text:hover {
+  color: var(--role-accent);
+}
+
+.role-accent-hover-fill:hover {
+  background-color: var(--role-accent);
+  color: white;
+}
+
+.role-accent-focus:focus {
+  border-color: var(--role-accent);
+}
+
+.role-progress {
+  background-color: var(--role-accent);
 }
 
 .role-nav-active {

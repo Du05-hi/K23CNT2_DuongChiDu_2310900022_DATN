@@ -14,6 +14,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import {
   Bar,
   BarChart,
@@ -134,6 +135,7 @@ const formatPriority = (priority?: string | null) => {
 
 const ManagerDashboardPage: React.FC = () => {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const { socket } = useSocket();
   const [activeModal, setActiveModal] = useState<ModalType>(null);
   const [taskFilter, setTaskFilter] = useState<TaskModalFilter>('completed');
@@ -150,7 +152,7 @@ const ManagerDashboardPage: React.FC = () => {
     queryKey: ['role-dashboard'],
     queryFn: async () => {
       const response = await apiClient.get<DashboardData>('/users/role-dashboard');
-      return response.data;
+      return unwrap<DashboardData>(response);
     },
   });
 
@@ -361,7 +363,7 @@ const ManagerDashboardPage: React.FC = () => {
           </div>
         ) : (
           items.map((task) => (
-            <div key={task.id} className="rounded-2xl border border-slate-200 bg-white/80 p-4 shadow-sm transition hover:border-indigo-200 hover:shadow-md dark:border-slate-700 dark:bg-slate-900/70">
+            <div key={task.id} className="role-accent-hover-border rounded-2xl border border-slate-200 bg-white/80 p-4 shadow-sm transition hover:shadow-md dark:border-slate-700 dark:bg-slate-900/70">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="font-semibold text-slate-800 dark:text-slate-100">{task.title}</p>
@@ -387,7 +389,7 @@ const ManagerDashboardPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setSelectedTaskId(task.id)}
-                  className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-500/10 px-3 py-2 text-sm font-medium text-indigo-600 transition hover:bg-indigo-500 hover:text-white dark:border-indigo-500/40 dark:text-indigo-300"
+                  className="role-accent-border role-accent-bg-soft role-accent-text role-accent-hover-fill inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium transition"
                 >
                   <CheckCircle2 className="h-4 w-4" />
                   Xem chi tiết
@@ -403,13 +405,13 @@ const ManagerDashboardPage: React.FC = () => {
   const modalTitle = activeModal === 'team' ? 'Nhân sự trong nhóm' : activeModal === 'projects' ? 'Dự án đang hoạt động' : 'Công việc';
 
   return (
-    <main className="min-h-screen bg-slate-100 p-4 text-slate-800 dark:bg-slate-950 dark:text-slate-100 md:p-6 lg:p-8">
+    <main className="role-home role-home-manager min-h-screen bg-slate-100 p-4 text-slate-800 dark:bg-slate-950 dark:text-slate-100 md:p-6 lg:p-8">
       <div className="mx-auto max-w-7xl space-y-6">
         <header className="rounded-3xl border border-slate-200 bg-white/80 p-5 shadow-sm backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/80">
-          <p className="text-sm font-semibold uppercase tracking-[0.2em] text-indigo-500">Manager Control & Analytics Hub</p>
+          <p className="text-sm font-semibold uppercase tracking-[0.2em] role-accent-text">Điều hành nhóm</p>
           <h1 className="mt-2 text-3xl font-bold text-slate-900 dark:text-white">Xin chào, {user?.name}</h1>
           <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-            Trung tâm điều hành quản trị với góc nhìn tổng thể về nguồn lực, tiến độ dự án và phê duyệt công việc.
+            Theo dõi việc cần xử lý, tiến độ dự án và hiệu suất nhân sự phòng ban.
           </p>
         </header>
 
@@ -433,6 +435,68 @@ const ManagerDashboardPage: React.FC = () => {
           </div>
         ) : (
           <>
+            <section className="rounded-3xl border border-slate-200 bg-white/90 p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/80">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Cần bạn xử lý hôm nay</h2>
+                  <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Đơn chờ duyệt, công việc rủi ro cao và việc quá hạn trong nhóm.</p>
+                </div>
+                <AlertTriangle className="h-5 w-5 role-accent-text" />
+              </div>
+              <div className="grid gap-3 md:grid-cols-3">
+                <article className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/60">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-semibold text-slate-800 dark:text-slate-100">Đơn chờ duyệt</h3>
+                    <span className="role-accent-text text-xl font-bold">{approvalQueue.length}</span>
+                  </div>
+                  <p className="mt-1 flex-1 text-sm text-slate-500 dark:text-slate-400">
+                    {approvalQueue[0]?.title ?? 'Không có đơn cần duyệt.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/approvals')}
+                    className="role-accent-text mt-3 self-start text-sm font-semibold hover:underline"
+                  >
+                    Mở danh sách duyệt
+                  </button>
+                </article>
+                <article className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/60">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-semibold text-slate-800 dark:text-slate-100">Top rủi ro</h3>
+                    <span className="role-accent-text text-xl font-bold">{topRiskTasks.length}</span>
+                  </div>
+                  <p className="mt-1 flex-1 truncate text-sm text-slate-500 dark:text-slate-400">
+                    {topRiskTasks[0]?.title ?? 'Chưa có công việc rủi ro cao.'}
+                  </p>
+                  <button
+                    type="button"
+                    disabled={!topRiskTasks[0]}
+                    onClick={() => topRiskTasks[0] && setSelectedTaskId(topRiskTasks[0].taskId)}
+                    className="role-accent-text mt-3 self-start text-sm font-semibold hover:underline disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    Xem công việc rủi ro
+                  </button>
+                </article>
+                <article className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/60">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-semibold text-slate-800 dark:text-slate-100">Việc quá hạn</h3>
+                    <span className="role-accent-text text-xl font-bold">{overdueTasks.length}</span>
+                  </div>
+                  <p className="mt-1 flex-1 truncate text-sm text-slate-500 dark:text-slate-400">
+                    {overdueTasks[0]?.title ?? 'Không có công việc quá hạn.'}
+                  </p>
+                  <button
+                    type="button"
+                    disabled={!overdueTasks[0]}
+                    onClick={() => overdueTasks[0] && setSelectedTaskId(overdueTasks[0].id)}
+                    className="role-accent-text mt-3 self-start text-sm font-semibold hover:underline disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    Mở công việc quá hạn
+                  </button>
+                </article>
+              </div>
+            </section>
+
             <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               {stats.map(({ label, value, icon: Icon, modal, filter }) => (
                 <button
@@ -444,17 +508,14 @@ const ManagerDashboardPage: React.FC = () => {
                       if (filter) setTaskFilter(filter);
                     }
                   }}
-                  className="group rounded-3xl border border-slate-200 bg-white/90 p-5 text-left shadow-sm transition duration-200 hover:-translate-y-1 hover:border-indigo-200 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900/80"
+                  className="group rounded-3xl border border-slate-200 bg-white/90 p-5 text-left shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900/80"
                 >
                   <div className="flex items-center justify-between text-sm text-slate-500 dark:text-slate-400">
                     <span>{label}</span>
-                    <Icon className="h-5 w-5 text-indigo-500" />
+                    <Icon className="h-5 w-5 role-accent-text" />
                   </div>
                   <div className="mt-6 flex items-end justify-between gap-3">
                     <p className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white">{value}</p>
-                    <span className="rounded-full bg-indigo-500/10 px-2 py-1 text-[10px] font-medium uppercase tracking-[0.15em] text-indigo-600 dark:text-indigo-300">
-                      {label.includes('quá hạn') ? 'Priority' : 'Insight'}
-                    </span>
                   </div>
                 </button>
               ))}
@@ -473,7 +534,7 @@ const ManagerDashboardPage: React.FC = () => {
               <article className="rounded-3xl border border-slate-200 bg-white/90 p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/80">
                 <div className="mb-4 flex items-center justify-between">
                   <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Hiệu suất Nhân sự Phòng ban</h2>
-                  <UserCheck className="h-5 w-5 text-indigo-500" />
+                  <UserCheck className="h-5 w-5 role-accent-text" />
                 </div>
                 <div className="overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-700">
                   <div className="overflow-x-auto">
@@ -494,7 +555,7 @@ const ManagerDashboardPage: React.FC = () => {
                             <tr key={member.id} className="bg-white transition hover:bg-slate-50 dark:bg-slate-900/60 dark:hover:bg-slate-800/80">
                               <td className="px-3 py-3">
                                 <div className="flex items-center gap-3">
-                                  <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 text-xs font-semibold text-white">
+                                  <div className="role-accent-gradient flex h-9 w-9 items-center justify-center overflow-hidden rounded-full text-xs font-semibold text-white">
                                     {member.avatar ? (
                                       <img src={member.avatar} alt={member.name} className="h-full w-full object-cover" />
                                     ) : (
@@ -513,7 +574,7 @@ const ManagerDashboardPage: React.FC = () => {
                               <td className="px-3 py-3">
                                 <div className="flex items-center gap-2">
                                   <div className="h-2.5 w-20 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
-                                    <div className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-indigo-500" style={{ width: `${Math.min(member.contributionRate, 100)}%` }} />
+                                    <div className="role-progress h-full rounded-full" style={{ width: `${Math.min(member.contributionRate, 100)}%` }} />
                                   </div>
                                   <span className="text-xs font-medium text-slate-600 dark:text-slate-300">{member.contributionRate}%</span>
                                 </div>
@@ -537,7 +598,7 @@ const ManagerDashboardPage: React.FC = () => {
               <article className="rounded-3xl border border-slate-200 bg-white/90 p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/80">
                 <div className="mb-4 flex items-center justify-between">
                   <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Trung tâm Phê duyệt Công việc</h2>
-                  <BarChart3 className="h-5 w-5 text-violet-500" />
+                  <BarChart3 className="h-5 w-5 role-accent-text" />
                 </div>
                 <div className="space-y-3">
                   {approvalQueue.length > 0 ? (
@@ -563,7 +624,7 @@ const ManagerDashboardPage: React.FC = () => {
                           }
                           rows={2}
                           placeholder="Nhập nhận xét hoặc lưu ý..."
-                          className="mt-3 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none ring-0 transition focus:border-indigo-300 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200"
+                          className="role-accent-focus mt-3 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none ring-0 transition dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200"
                         />
 
                         <div className="mt-3 flex gap-2">
@@ -673,7 +734,7 @@ const ManagerDashboardPage: React.FC = () => {
               <article className="rounded-3xl border border-slate-200 bg-white/90 p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/80">
                 <div className="mb-4 flex items-center justify-between">
                   <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Tiến độ Xu hướng Công việc</h2>
-                  <Clock3 className="h-5 w-5 text-indigo-500" />
+                  <Clock3 className="h-5 w-5 role-accent-text" />
                 </div>
                 <div className="h-72">
                   <ResponsiveContainer width="100%" height="100%">
@@ -693,7 +754,7 @@ const ManagerDashboardPage: React.FC = () => {
               <article className="rounded-3xl border border-slate-200 bg-white/90 p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/80">
                 <div className="mb-4 flex items-center justify-between">
                   <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Dự án trong phạm vi quản lý</h2>
-                  <FolderKanban className="h-5 w-5 text-indigo-500" />
+                  <FolderKanban className="h-5 w-5 role-accent-text" />
                 </div>
                 <div className="space-y-4">
                   {projectList.length > 0 ? (
@@ -714,7 +775,7 @@ const ManagerDashboardPage: React.FC = () => {
                             <span>{project.progress}%</span>
                           </div>
                           <div className="h-2.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
-                            <div className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-cyan-400" style={{ width: `${project.progress}%` }} />
+                            <div className="role-progress h-full rounded-full" style={{ width: `${project.progress}%` }} />
                           </div>
                         </div>
                         <div className="mt-3 flex items-center justify-between">
@@ -751,7 +812,7 @@ const ManagerDashboardPage: React.FC = () => {
                       key={task.id}
                       type="button"
                       onClick={() => setSelectedTaskId(task.id)}
-                      className="flex w-full items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 text-left transition hover:border-indigo-200 hover:bg-indigo-50 dark:border-slate-700 dark:bg-slate-800/60 dark:hover:border-indigo-500/40 dark:hover:bg-slate-700"
+                      className="role-accent-hover-border role-accent-hover-soft flex w-full items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 text-left transition dark:border-slate-700 dark:bg-slate-800/60 dark:hover:bg-slate-700"
                     >
                       <div>
                         <p className="font-medium text-slate-800 dark:text-slate-100">{task.title}</p>
@@ -774,7 +835,7 @@ const ManagerDashboardPage: React.FC = () => {
           <div className="flex max-h-[calc(100dvh-1rem)] w-full max-w-5xl min-h-0 flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white/95 shadow-2xl dark:border-slate-700 dark:bg-slate-900/95 sm:max-h-[calc(100dvh-2rem)]">
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4 dark:border-slate-700">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-indigo-500">Detail Modal</p>
+                <p className="role-accent-text text-xs font-semibold uppercase tracking-[0.2em]">Thông tin công việc</p>
                 <h3 className="mt-1 text-xl font-semibold text-slate-900 dark:text-white">{modalTitle}</h3>
               </div>
               <button type="button" onClick={() => setActiveModal(null)} className="rounded-xl p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white">
@@ -793,7 +854,7 @@ const ManagerDashboardPage: React.FC = () => {
                       setModalPage(1);
                     }}
                     placeholder={activeModal === 'team' ? 'Tìm kiếm nhân viên...' : activeModal === 'projects' ? 'Tìm kiếm dự án...' : 'Tìm kiếm công việc...'}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-sm text-slate-700 outline-none transition focus:border-indigo-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                    className="role-accent-focus w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-sm text-slate-700 outline-none transition dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                   />
                 </div>
 
@@ -802,14 +863,14 @@ const ManagerDashboardPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setTaskFilter('completed')}
-                      className={`rounded-lg px-3 py-1.5 text-sm font-medium ${taskFilter === 'completed' ? 'bg-indigo-500 text-white' : 'text-slate-600 dark:text-slate-300'}`}
+                      className={`rounded-lg px-3 py-1.5 text-sm font-medium ${taskFilter === 'completed' ? 'role-accent-bg text-white' : 'text-slate-600 dark:text-slate-300'}`}
                     >
                       Hoàn thành
                     </button>
                     <button
                       type="button"
                       onClick={() => setTaskFilter('overdue')}
-                      className={`rounded-lg px-3 py-1.5 text-sm font-medium ${taskFilter === 'overdue' ? 'bg-indigo-500 text-white' : 'text-slate-600 dark:text-slate-300'}`}
+                      className={`rounded-lg px-3 py-1.5 text-sm font-medium ${taskFilter === 'overdue' ? 'role-accent-bg text-white' : 'text-slate-600 dark:text-slate-300'}`}
                     >
                       Quá hạn
                     </button>
@@ -828,7 +889,7 @@ const ManagerDashboardPage: React.FC = () => {
                       <div key={typedMember.id} className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/70">
                         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                           <div className="flex items-center gap-3">
-                            <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 text-sm font-semibold text-white">
+                            <div className="role-accent-gradient flex h-12 w-12 items-center justify-center overflow-hidden rounded-full text-sm font-semibold text-white">
                               {typedMember.avatar ? <img src={typedMember.avatar} alt={typedMember.name} className="h-full w-full object-cover" /> : typedMember.name.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase()}
                             </div>
                             <div>
@@ -854,7 +915,7 @@ const ManagerDashboardPage: React.FC = () => {
                             <span>{typedMember.contributionRate}%</span>
                           </div>
                           <div className="h-2.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
-                            <div className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-indigo-500" style={{ width: `${typedMember.contributionRate}%` }} />
+                            <div className="role-progress h-full rounded-full" style={{ width: `${typedMember.contributionRate}%` }} />
                           </div>
                         </div>
 
@@ -863,7 +924,7 @@ const ManagerDashboardPage: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => setSelectedMemberId(selectedMemberId === typedMember.id ? null : typedMember.id)}
-                            className="rounded-xl border border-indigo-200 bg-indigo-500/10 px-3 py-1.5 text-xs font-medium text-indigo-600 transition hover:bg-indigo-500 hover:text-white dark:border-indigo-500/40 dark:text-indigo-300"
+                            className="role-accent-border role-accent-bg-soft role-accent-text role-accent-hover-fill rounded-xl border px-3 py-1.5 text-xs font-medium transition"
                           >
                             {selectedMemberId === typedMember.id ? 'Ẩn task' : 'Xem task cá nhân'}
                           </button>
@@ -881,7 +942,7 @@ const ManagerDashboardPage: React.FC = () => {
                                   className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-2 py-2 text-left text-xs dark:border-slate-700 dark:bg-slate-800"
                                 >
                                   <span className="text-slate-700 dark:text-slate-200">{task.title}</span>
-                                  <span className="text-indigo-600 dark:text-indigo-300">Xem</span>
+                                  <span className="role-accent-text">Xem</span>
                                 </button>
                               )) : (
                                 <p className="text-xs text-slate-500 dark:text-slate-400">Nhân sự này chưa có task nào được giao.</p>
@@ -918,7 +979,7 @@ const ManagerDashboardPage: React.FC = () => {
                               <span>{typedProject.progress}%</span>
                             </div>
                             <div className="h-2.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
-                              <div className="h-full rounded-full bg-gradient-to-r from-violet-500 to-cyan-400" style={{ width: `${typedProject.progress}%` }} />
+                              <div className="role-progress h-full rounded-full" style={{ width: `${typedProject.progress}%` }} />
                             </div>
                           </div>
                           <div className="rounded-xl bg-white p-2 text-xs text-slate-600 dark:bg-slate-900 dark:text-slate-300">
@@ -938,7 +999,7 @@ const ManagerDashboardPage: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => setSelectedTaskId((data?.recentTasks[0]?.id) ?? null)}
-                            className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:border-indigo-200 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                            className="role-accent-hover-border role-accent-hover-text rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 transition dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
                           >
                             Xem tổng quan
                           </button>
