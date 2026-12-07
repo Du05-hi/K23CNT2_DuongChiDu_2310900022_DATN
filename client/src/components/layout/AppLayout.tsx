@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import type { CSSProperties } from 'react';
 import { Outlet, NavLink, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -29,9 +30,11 @@ import {
   setTheme,
 } from '@/store';
 import { useAuth } from '@/hooks/useAuth';
-import { apiClient } from '@/services/apiClient';
+import { apiClient, unwrap } from '@/services/apiClient';
 import NotificationBell from '../NotificationBell';
 import ActivityAndFocusDrawer from './ActivityAndFocusDrawer';
+import RoleBadge from './RoleBadge';
+import { useRoleTheme, type AppRole } from '@/hooks/useRoleTheme';
 
 export const AppLayout: React.FC = () => {
   const dispatch = useAppDispatch();
@@ -55,6 +58,14 @@ export const AppLayout: React.FC = () => {
   const sidebarOpen = useAppSelector((state) => state.ui.sidebarOpen);
   const activityFeedOpen = useAppSelector((state) => state.ui.activityFeedOpen);
   const currentTheme = useAppSelector((state) => state.ui.theme);
+  const role = (user?.role ?? 'EMPLOYEE') as AppRole;
+  const theme = useRoleTheme(role);
+  const roleStyle = {
+    '--role-accent': theme.accent,
+    '--role-accent-strong': theme.accentStrong,
+    '--role-accent-soft': theme.accentSoft,
+    '--role-accent-dark': theme.accentDark,
+  } as CSSProperties;
   const homePath = user?.role === 'ADMIN'
     ? '/admin'
     : user?.role === 'MANAGER'
@@ -67,8 +78,8 @@ export const AppLayout: React.FC = () => {
     queryFn: async () => {
       try {
         const res = await apiClient.get<any>('/projects');
-        const list = Array.isArray(res.data) ? res.data : res.data?.data || [];
-        return list.length;
+        const projects = unwrap<unknown>(res);
+        return Array.isArray(projects) ? projects.length : 0;
       } catch {
         return 0;
       }
@@ -84,7 +95,8 @@ export const AppLayout: React.FC = () => {
       if (!user?.id) return '';
       try {
         const res = await apiClient.get<any>('/kpi/my-kpi');
-        const currentKpi = res.data?.data?.currentKpi || res.data?.currentKpi;
+      const payload = unwrap<{ currentKpi?: { totalScore?: number; rank?: string } }>(res);
+      const currentKpi = payload?.currentKpi;
         if (typeof currentKpi?.totalScore === 'number' && currentKpi.totalScore === 0) {
           return 'Hạng D';
         }
@@ -154,10 +166,16 @@ export const AppLayout: React.FC = () => {
   };
 
   return (
-    <div className="flex h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 overflow-hidden font-sans">
+    <div
+      data-role={role}
+      style={roleStyle}
+      className="flex h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 overflow-hidden font-sans"
+    >
       {/* SIDEBAR */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex shrink-0 flex-col border-r border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md transition-all duration-300 ease-in-out md:static ${
+        className={`role-sidebar fixed inset-y-0 left-0 z-40 flex shrink-0 flex-col border-r border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md transition-all duration-300 ease-in-out md:static ${
+          role === 'ADMIN' ? 'role-sidebar-admin' : ''
+        } ${
           sidebarOpen ? 'w-64 translate-x-0' : 'w-20 -translate-x-full md:translate-x-0'
         }`}
       >
@@ -167,15 +185,20 @@ export const AppLayout: React.FC = () => {
             onClick={() => navigate(homePath)}
             className="flex items-center gap-3 cursor-pointer select-none overflow-hidden"
           >
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white font-bold shadow-lg shadow-indigo-500/30">
+            <div
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white font-bold shadow-lg"
+              style={{ backgroundColor: 'var(--role-accent)' }}
+            >
               ⚡
             </div>
             {sidebarOpen && (
               <div className="flex flex-col min-w-0">
-                <span className="text-base font-bold bg-gradient-to-r from-indigo-600 to-violet-600 bg-clip-text text-transparent truncate">
+                <span className="role-accent-text text-base font-bold truncate">
                   TaskFlow AI
                 </span>
-                <span className="text-[10px] text-slate-500 font-medium truncate">Enterprise Management</span>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate">
+                  {role === 'ADMIN' ? 'Điều hành hệ thống' : role === 'MANAGER' ? 'Quản lý đội nhóm' : 'Không gian cá nhân'}
+                </span>
               </div>
             )}
           </div>
@@ -212,15 +235,18 @@ export const AppLayout: React.FC = () => {
                 className={({ isActive }) =>
                   `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all group relative ${
                     isActive
-                      ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/20'
+                      ? 'role-nav-active text-white shadow-md'
+                      : role === 'ADMIN'
+                      ? 'text-slate-200 hover:bg-white/10 hover:text-white'
                       : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-100'
                   } ${!sidebarOpen && 'justify-center'}`
                 }
+                style={({ isActive }) => isActive ? { backgroundColor: 'var(--role-accent)' } : undefined}
               >
                 <div className="relative flex items-center justify-center shrink-0">
                   <Icon className="h-5 w-5 shrink-0" />
                   {!sidebarOpen && item.badge && (
-                    <span className="absolute -top-1 -right-1.5 h-2 w-2 rounded-full bg-indigo-500 ring-2 ring-white dark:ring-slate-900" />
+                    <span className="absolute -top-1 -right-1.5 h-2 w-2 rounded-full role-accent-bg ring-2 ring-white dark:ring-slate-900" />
                   )}
                 </div>
                 {sidebarOpen && <span className="flex-1 truncate">{item.name}</span>}
@@ -248,10 +274,10 @@ export const AppLayout: React.FC = () => {
                   src={user.avatar}
                   alt={user.fullName || user.name || 'Avatar'}
                   onError={() => setAvatarError(true)}
-                  className="w-10 h-10 rounded-full object-cover ring-2 ring-indigo-500/30 shadow shrink-0"
+                  className="role-avatar w-10 h-10 rounded-full object-cover ring-2 shadow shrink-0"
                 />
               ) : (
-                <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-indigo-500 to-purple-500 flex items-center justify-center text-white font-semibold text-sm shadow ring-2 ring-indigo-500/30 shrink-0">
+                <div className="role-accent-gradient w-10 h-10 rounded-full flex items-center justify-center text-white font-semibold text-sm shadow shrink-0">
                   {(user?.fullName || user?.name)?.trim().charAt(0).toUpperCase() || 'U'}
                 </div>
               )}
@@ -259,10 +285,10 @@ export const AppLayout: React.FC = () => {
             </div>
             {sidebarOpen && (
               <div className="flex-1 min-w-0">
-                <p className="text-xs font-semibold truncate text-slate-800 dark:text-slate-200">
+                <p className={`text-xs font-semibold truncate ${role === 'ADMIN' ? 'text-white' : 'text-slate-800 dark:text-slate-200'}`}>
                   {user?.fullName || user?.name || 'Tài khoản'}
                 </p>
-                <p className="text-[11px] text-slate-500 truncate capitalize">{user?.role || 'Nhân viên'}</p>
+                <RoleBadge role={role} />
               </div>
             )}
             {sidebarOpen && (
@@ -293,9 +319,10 @@ export const AppLayout: React.FC = () => {
             >
               <Menu className="h-5 w-5" />
             </button>
-            <span className="hidden sm:inline-block text-xs font-semibold px-2.5 py-1 rounded-md bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400">
-              ⚡ Hệ thống quản lý công việc & KPI
-            </span>
+            <div className="hidden sm:flex items-center gap-2">
+              <RoleBadge role={role} />
+              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">TaskFlow AI</span>
+            </div>
           </div>
 
           {/* Top Actions */}
@@ -320,15 +347,18 @@ export const AppLayout: React.FC = () => {
               onClick={() => dispatch(toggleActivityFeed())}
               className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 activityFeedOpen
-                  ? 'bg-indigo-600 text-white shadow-sm'
+                  ? 'role-nav-active text-white shadow-sm'
                   : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200'
               }`}
+              style={activityFeedOpen ? { backgroundColor: 'var(--role-accent)' } : undefined}
             >
               <Activity className="h-4 w-4" />
               <span className="hidden md:inline">Hoạt động</span>
             </button>
           </div>
         </header>
+
+        <div className="role-top-accent" aria-hidden="true" />
 
         {/* CONTENT AREA */}
         <div className="relative flex flex-1 min-w-0 overflow-hidden">
