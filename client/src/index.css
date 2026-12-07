@@ -125,6 +125,15 @@
   background-color: var(--role-accent);
 }
 
+.role-accent-panel {
+  border-color: color-mix(in srgb, var(--role-accent) 32%, transparent);
+  background: linear-gradient(90deg, var(--role-accent-soft), rgba(241, 245, 249, 0.9));
+}
+
+.dark .role-accent-panel {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--role-accent) 16%, #0f172a), #0f172a);
+}
+
 .role-nav-active {
   box-shadow: 0 8px 18px -8px var(--role-accent);
 }

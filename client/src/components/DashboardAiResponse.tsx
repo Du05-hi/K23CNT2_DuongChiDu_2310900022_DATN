@@ -40,21 +40,21 @@ const DashboardAiResponse: React.FC<DashboardAiResponseProps> = ({
     : '';
 
   return (
-    <section className="rounded-3xl border border-indigo-200 bg-gradient-to-r from-indigo-600/10 via-violet-600/10 to-slate-100 p-5 shadow-sm dark:border-indigo-500/40 dark:from-indigo-900/30 dark:via-violet-900/30 dark:to-slate-900">
+    <section className="role-accent-panel rounded-3xl border p-5 shadow-sm">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 flex-1">
-          <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-indigo-600 dark:text-indigo-300">
+          <div className="role-accent-text mb-3 flex items-center gap-2 text-sm font-semibold">
             <Sparkles className="h-4 w-4 shrink-0" />
             {title}
           </div>
           {isLoading ? (
             <div role="status" aria-live="polite" className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
-              <Loader2 className="h-4 w-4 animate-spin text-indigo-500" />
+              <Loader2 className="role-accent-text h-4 w-4 animate-spin" />
               <span>Đang phân tích dữ liệu thực tế</span>
               <span className="inline-flex gap-1" aria-hidden="true">
-                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-indigo-500 [animation-delay:-0.2s]" />
-                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-indigo-500 [animation-delay:-0.1s]" />
-                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-indigo-500" />
+                <span className="role-accent-bg h-1.5 w-1.5 animate-bounce rounded-full [animation-delay:-0.2s]" />
+                <span className="role-accent-bg h-1.5 w-1.5 animate-bounce rounded-full [animation-delay:-0.1s]" />
+                <span className="role-accent-bg h-1.5 w-1.5 animate-bounce rounded-full" />
               </span>
             </div>
           ) : error ? (
@@ -72,7 +72,7 @@ const DashboardAiResponse: React.FC<DashboardAiResponseProps> = ({
                 if (listItem) {
                   return (
                     <p key={index} className="flex items-start gap-2 pl-1">
-                      <span className="mt-0.5 text-indigo-500" aria-hidden="true">•</span>
+                      <span className="role-accent-text mt-0.5" aria-hidden="true">•</span>
                       <span>{renderInlineMarkdown(listItem[1])}</span>
                     </p>
                   );
@@ -88,7 +88,7 @@ const DashboardAiResponse: React.FC<DashboardAiResponseProps> = ({
           type="button"
           onClick={onAnalyze}
           disabled={isLoading}
-          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-500/20 transition hover:brightness-110 disabled:cursor-wait disabled:opacity-70 cursor-pointer"
+          className="role-accent-gradient inline-flex shrink-0 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-lg transition hover:brightness-110 disabled:cursor-wait disabled:opacity-70 cursor-pointer"
         >
           {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
           {isLoading ? 'Đang phân tích...' : buttonLabel}

@@ -19,7 +19,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { apiClient } from '@/services/apiClient';
+import { apiClient, unwrap } from '@/services/apiClient';
 import DashboardAiResponse from '@/components/DashboardAiResponse';
 import TaskDetailsModal from '@/components/TaskDetailsModal';
 import { CountdownBadge } from '@/components/ui/CountdownBadge';
@@ -138,7 +138,7 @@ const MyWorkPage: React.FC = () => {
     queryKey: ['my-work'],
     queryFn: async () => {
       const response = await apiClient.get<MyWorkResponse>('/tasks/my-tasks');
-      return response.data;
+      return unwrap<MyWorkResponse>(response);
     },
   });
 
@@ -222,22 +222,22 @@ const MyWorkPage: React.FC = () => {
   }));
 
   return (
-    <main className="min-h-screen bg-slate-100 p-4 text-slate-800 dark:bg-slate-950 dark:text-slate-100 md:p-6 lg:p-8">
+    <main className="role-home role-home-employee min-h-screen bg-slate-100 p-4 text-slate-800 dark:bg-slate-950 dark:text-slate-100 md:p-6 lg:p-8">
       <div className="mx-auto max-w-7xl space-y-6">
         <header className="rounded-[28px] border border-slate-200 bg-white/80 p-5 shadow-sm backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/80">
           <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-indigo-500">Personal Work & Productivity Center</p>
+              <p className="role-accent-text text-xs font-semibold uppercase tracking-[0.22em]">Không gian làm việc cá nhân</p>
               <h1 className="mt-2 text-3xl font-bold text-slate-900 dark:text-white">Công việc của {user?.name}</h1>
-              <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">Theo dõi tiến độ cá nhân, deadline khẩn cấp, subtask và KPI hiệu suất trong một trung tâm làm việc doanh nghiệp.</p>
+              <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">Theo dõi công việc trong ngày, hạn gần nhất và kết quả KPI cá nhân.</p>
             </div>
             <button
               type="button"
               onClick={() => setKpiOpen(true)}
-              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-500/20 transition hover:brightness-110"
+              className="role-accent-gradient inline-flex items-center justify-center gap-2 rounded-2xl px-4 py-3 text-sm font-semibold text-white shadow-lg transition hover:brightness-110"
             >
               <TrendingUp className="h-4 w-4" />
-              KPI Analytics
+              Xem KPI
             </button>
           </div>
         </header>
@@ -262,36 +262,12 @@ const MyWorkPage: React.FC = () => {
           </div>
         ) : (
           <>
-            <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              {statCards.map(({ label, value, icon: Icon, type }) => (
-                <button
-                  key={label}
-                  type="button"
-                  onClick={() => setTaskModalType(type === 'overdue' ? 'overdue' : type)}
-                  className="group rounded-[28px] border border-slate-200 bg-white/90 p-5 text-left shadow-sm transition duration-200 hover:-translate-y-1 hover:border-indigo-200 hover:shadow-xl dark:border-slate-800 dark:bg-slate-900/80"
-                >
-                  <div className="flex items-center justify-between text-sm text-slate-500 dark:text-slate-400">
-                    <span>{label}</span>
-                    <span className="rounded-xl bg-indigo-500/10 p-2 text-indigo-600 dark:text-indigo-300">
-                      <Icon className="h-4 w-4" />
-                    </span>
-                  </div>
-                  <div className="mt-5 flex items-end justify-between gap-3">
-                    <p className="text-3xl font-bold text-slate-900 dark:text-white">{value}</p>
-                    <span className="rounded-full bg-emerald-500/10 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-emerald-600 dark:text-emerald-300">
-                      Live
-                    </span>
-                  </div>
-                </button>
-              ))}
-            </section>
-
             <section className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
               <article className="rounded-[28px] border border-slate-200 bg-white/80 p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/80">
                 <div className="mb-5 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
                   <div>
                     <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">Đánh giá hiệu suất</p>
-                    <h2 className="text-xl font-bold text-slate-900 dark:text-white">Dòng thời gian deadline khẩn cấp</h2>
+                    <h2 className="text-xl font-bold text-slate-900 dark:text-white">Việc hôm nay &amp; deadline gần nhất</h2>
                   </div>
                   <div className="flex items-center gap-2 rounded-full bg-slate-100 p-1 dark:bg-slate-800">
                     {['24H', '48H'].map((range) => (
@@ -328,7 +304,7 @@ const MyWorkPage: React.FC = () => {
                     ))
                   ) : (
                     <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-800/40 dark:text-slate-400">
-                      Không có deadline trong khoảng 48h tới.
+                      Không có công việc sắp đến hạn trong 48 giờ tới.
                     </div>
                   )}
                 </div>
@@ -343,7 +319,7 @@ const MyWorkPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setKpiOpen(true)}
-                    className="rounded-xl border border-indigo-200 bg-indigo-500/10 p-2 text-indigo-600 transition hover:bg-indigo-500 hover:text-white dark:border-indigo-500/30 dark:text-indigo-300"
+                    className="role-accent-border role-accent-bg-soft role-accent-text role-accent-hover-fill rounded-xl border p-2 transition"
                   >
                     <ChevronRight className="h-4 w-4" />
                   </button>
@@ -351,29 +327,41 @@ const MyWorkPage: React.FC = () => {
 
                 {data?.monthlyKpi ? (
                   <>
-                    <p className="mt-6 text-4xl font-bold text-indigo-500">{data.monthlyKpi.totalScore.toFixed(1)} <span className="text-base text-slate-400">/ 100</span></p>
+                    <p className="role-accent-text mt-6 text-4xl font-bold">{data.monthlyKpi.totalScore.toFixed(1)} <span className="text-base text-slate-400">/ 100</span></p>
                     <div className="mt-3 flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
-                      <span className="rounded-full bg-indigo-500/10 px-2 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-indigo-600 dark:text-indigo-200">{data.monthlyKpi.rank}</span>
+                      <span className="role-accent-bg-soft role-accent-text rounded-full px-2 py-1 text-xs font-semibold uppercase tracking-[0.12em]">{data.monthlyKpi.rank}</span>
                       <span>{data.monthlyKpi.tasksOnTime} / {data.monthlyKpi.tasksCompleted} đúng hạn</span>
                     </div>
                     <div className="mt-5 h-2.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                      <div className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-violet-500 to-emerald-400" style={{ width: `${Math.min(100, data.monthlyKpi.totalScore)}%` }} />
+                      <div className="role-progress h-full rounded-full" style={{ width: `${Math.min(100, data.monthlyKpi.totalScore)}%` }} />
                     </div>
-                    <div className="mt-5 space-y-3 text-sm text-slate-600 dark:text-slate-300">
-                      <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800/50">
-                        <span>Task hoàn thành</span>
-                        <strong>{data.monthlyKpi.tasksCompleted}</strong>
-                      </div>
-                      <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800/50">
-                        <span>Task đúng hạn</span>
-                        <strong>{data.monthlyKpi.tasksOnTime}</strong>
-                      </div>
-                    </div>
+                    <p className="mt-4 text-sm text-slate-600 dark:text-slate-300">
+                      Hoàn thành {data.monthlyKpi.tasksCompleted} việc · đúng hạn {data.monthlyKpi.tasksOnTime}
+                    </p>
                   </>
                 ) : (
                   <p className="mt-6 text-sm text-slate-400">Chưa có dữ liệu KPI cho tháng hiện tại.</p>
                 )}
               </article>
+            </section>
+
+            <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              {statCards.map(({ label, value, icon: Icon, type }) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => setTaskModalType(type === 'overdue' ? 'overdue' : type)}
+                  className="role-accent-hover-border group rounded-[28px] border border-slate-200 bg-white/90 p-5 text-left shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-xl dark:border-slate-800 dark:bg-slate-900/80"
+                >
+                  <div className="flex items-center justify-between text-sm text-slate-500 dark:text-slate-400">
+                    <span>{label}</span>
+                    <span className="role-accent-bg-soft role-accent-text rounded-xl p-2">
+                      <Icon className="h-4 w-4" />
+                    </span>
+                  </div>
+                  <p className="mt-5 text-3xl font-bold text-slate-900 dark:text-white">{value}</p>
+                </button>
+              ))}
             </section>
 
             <DashboardAiResponse
@@ -389,7 +377,7 @@ const MyWorkPage: React.FC = () => {
               <div className="mb-4 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
                 <div>
                   <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">Quản lý công việc</p>
-                  <h2 className="text-xl font-bold text-slate-900 dark:text-white">Personal Work Board</h2>
+                  <h2 className="text-xl font-bold text-slate-900 dark:text-white">Danh sách công việc</h2>
                 </div>
                 <div className="flex flex-col gap-3 md:flex-row md:items-center">
                   <div className="relative w-full md:w-72">
@@ -398,7 +386,7 @@ const MyWorkPage: React.FC = () => {
                       value={searchQuery}
                       onChange={(event) => setSearchQuery(event.target.value)}
                       placeholder="Tìm công việc hoặc dự án..."
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-sm text-slate-700 outline-none ring-0 transition focus:border-indigo-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                      className="role-accent-focus w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-sm text-slate-700 outline-none ring-0 transition dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                     />
                   </div>
                   <select
@@ -419,7 +407,7 @@ const MyWorkPage: React.FC = () => {
                     key={tab}
                     type="button"
                     onClick={() => setSelectedTab(tab)}
-                    className={`rounded-full px-3 py-1.5 text-sm font-medium transition ${selectedTab === tab ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-500/20' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}
+                    className={`rounded-full px-3 py-1.5 text-sm font-medium transition ${selectedTab === tab ? 'role-accent-bg text-white shadow-lg' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}
                   >
                     {tab === 'ALL' ? 'Tất cả' : formatStatus(tab)}
                   </button>
@@ -429,7 +417,7 @@ const MyWorkPage: React.FC = () => {
               {filteredTasks.length ? (
                 <div className="space-y-3">
                   {filteredTasks.map((task) => (
-                    <div key={task.id} className="rounded-[24px] border border-slate-200 bg-slate-50/80 p-4 shadow-sm transition hover:border-indigo-200 hover:shadow-md dark:border-slate-700 dark:bg-slate-800/60">
+                    <div key={task.id} className="role-accent-hover-border rounded-[24px] border border-slate-200 bg-slate-50/80 p-4 shadow-sm transition hover:shadow-md dark:border-slate-700 dark:bg-slate-800/60">
                       <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
@@ -464,7 +452,7 @@ const MyWorkPage: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => setSelectedTaskId(task.id)}
-                            className="rounded-xl border border-indigo-200 bg-indigo-500/10 px-3 py-2 text-sm font-medium text-indigo-600 transition hover:bg-indigo-500 hover:text-white dark:border-indigo-500/30 dark:text-indigo-300"
+                            className="role-accent-border role-accent-bg-soft role-accent-text role-accent-hover-fill rounded-xl border px-3 py-2 text-sm font-medium transition"
                           >
                             Xem chi tiết
                           </button>
@@ -483,7 +471,7 @@ const MyWorkPage: React.FC = () => {
                             </p>
                           )}
                           <div className="h-2.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
-                            <div className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-violet-500 to-emerald-400" style={{ width: `${task.progress ?? 0}%` }} />
+                            <div className="role-progress h-full rounded-full" style={{ width: `${task.progress ?? 0}%` }} />
                           </div>
                           <div className="mt-3 flex items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
                             <span>Subtask: {task.completedSubtaskCount ?? 0}/{task.subtaskCount ?? task.subTasks?.length ?? 0}</span>
@@ -500,7 +488,8 @@ const MyWorkPage: React.FC = () => {
                                   type="checkbox"
                                   checked={subtask.isCompleted}
                                   onChange={() => handleSubtaskToggle(task.id, subtask.id, subtask.isCompleted)}
-                                  className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                                  className="h-4 w-4 rounded border-slate-300"
+                                  style={{ accentColor: 'var(--role-accent)' }}
                                 />
                                 <span className={subtask.isCompleted ? 'line-through text-slate-400' : ''}>{subtask.title}</span>
                               </label>
@@ -527,7 +516,7 @@ const MyWorkPage: React.FC = () => {
           <div className="flex max-h-[calc(100dvh-1rem)] w-full max-w-3xl min-h-0 flex-col overflow-hidden rounded-[28px] border border-slate-200 bg-white/95 p-4 shadow-2xl dark:border-slate-800 dark:bg-slate-900/95 sm:max-h-[calc(100dvh-2rem)] sm:p-5">
             <div className="mb-4 flex shrink-0 items-center justify-between gap-3">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-indigo-500">Drill-down</p>
+                <p className="role-accent-text text-xs font-semibold uppercase tracking-[0.2em]">Chi tiết công việc</p>
                 <h3 className="mt-1 text-xl font-bold text-slate-900 dark:text-white">
                   {taskModalType === 'overdue' ? 'Công việc quá hạn' : `Công việc ${formatStatus(taskModalType)}`}
                 </h3>
@@ -559,7 +548,7 @@ const MyWorkPage: React.FC = () => {
                     type="button"
                     key={task.id}
                     onClick={() => setSelectedTaskId(task.id)}
-                    className="flex w-full items-start justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50/80 p-3 text-left transition hover:border-indigo-200 hover:bg-indigo-50 dark:border-slate-700 dark:bg-slate-800/50 dark:hover:border-indigo-500/30"
+                    className="role-accent-hover-border role-accent-hover-soft flex w-full items-start justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50/80 p-3 text-left transition dark:border-slate-700 dark:bg-slate-800/50"
                   >
                     <div>
                       <p className="font-semibold text-slate-800 dark:text-slate-100">{task.title}</p>
@@ -613,7 +602,7 @@ const MyWorkPage: React.FC = () => {
           <div className="flex max-h-[calc(100dvh-1rem)] w-full max-w-3xl min-h-0 flex-col overflow-y-auto overscroll-contain rounded-[28px] border border-slate-200 bg-white/95 p-4 shadow-2xl dark:border-slate-800 dark:bg-slate-900/95 sm:max-h-[calc(100dvh-2rem)] sm:p-5">
             <div className="mb-4 flex shrink-0 items-center justify-between">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-indigo-500">Interactive KPI Analytics</p>
+                <p className="role-accent-text text-xs font-semibold uppercase tracking-[0.2em]">Phân tích KPI</p>
                 <h3 className="mt-1 text-xl font-bold text-slate-900 dark:text-white">Lịch sử KPI 6 tháng gần nhất</h3>
               </div>
               <button type="button" onClick={() => setKpiOpen(false)} className="rounded-xl border border-slate-200 p-2 text-slate-500 dark:border-slate-700 dark:text-slate-300">
@@ -628,7 +617,7 @@ const MyWorkPage: React.FC = () => {
                   <XAxis dataKey="month" tick={{ fill: '#94a3b8', fontSize: 12 }} />
                   <YAxis domain={[0, 100]} tick={{ fill: '#94a3b8', fontSize: 12 }} />
                   <Tooltip />
-                  <Bar dataKey="score" radius={[10, 10, 0, 0]} fill="#6366f1" />
+                  <Bar dataKey="score" radius={[10, 10, 0, 0]} fill="var(--role-accent)" />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -644,7 +633,7 @@ const MyWorkPage: React.FC = () => {
               </div>
               <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/60">
                 <p className="text-xs text-slate-500 dark:text-slate-400">Hạng</p>
-                <p className="mt-2 text-2xl font-bold text-violet-500">{data?.monthlyKpi?.rank ?? 'C'}</p>
+                <p className="role-accent-text mt-2 text-2xl font-bold">{data?.monthlyKpi?.rank ?? 'C'}</p>
               </div>
             </div>
           </div>
