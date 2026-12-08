@@ -8,7 +8,10 @@
    - **Tab 1 (Manager)**: Đăng nhập `manager.demo1@taskflow.local`
    - **Tab 2 (Employee - cửa sổ ẩn danh)**: Đăng nhập `emp.demo1@taskflow.local`
    - *(Tài khoản Admin `admin.demo1@taskflow.local` dùng để chạy job nhắc deadline thủ công nếu cần).*
-4. Đăng nhập lần lượt cả ba vai trò để thấy màu nhấn, nhóm menu và nội dung trang chủ được phân biệt theo ADMIN, MANAGER và EMPLOYEE.
+4. Đăng nhập lần lượt cả ba vai trò để thấy ba không gian riêng:
+   - **Admin — Phòng điều khiển**: nền tối mặc định, thanh biểu tượng gọn và dải trạng thái hệ thống; dashboard gom chỉ số, nhân sự và luồng nhật ký.
+   - **Manager — Bảng chỉ huy**: nền sáng, menu ngang, hàng đợi cần xử lý, thẻ dự án và tải nhân sự.
+   - **Employee — Không gian cá nhân**: nền ấm, điều hướng tối giản, việc cần tập trung hôm nay và KPI cá nhân.
 
 ---
 
