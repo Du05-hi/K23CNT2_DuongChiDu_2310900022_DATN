@@ -5,6 +5,7 @@ import path from 'path';
 import ExcelJS from 'exceljs';
 import { PrismaClient } from '@prisma/client';
 import { excludePersonalTaskWhere } from '../src/utils/personalProject';
+import { generateAccessToken } from '../src/utils/jwtUtils';
 
 const SMOKE_DB_NAME = 'taskflow_smoke_temp';
 const SMOKE_PORT = 5099;
@@ -527,6 +528,170 @@ async function main(): Promise<void> {
       'Giờ công/lương chỉ lấy task dự án thật cho đủ 3 vai trò',
       payrollHoursExcludePersonal,
       'Mỗi người có task dự án 777 giờ và task cá nhân hoàn thành; kết quả giờ dự án bằng đúng 777'
+    );
+
+    const scopeTag = Date.now();
+    const [scopeDepartmentA, scopeDepartmentB] = await Promise.all([
+      smokePrisma.department.create({
+        data: { name: `SMOKE_KPI_SCOPE_A_${scopeTag}` },
+      }),
+      smokePrisma.department.create({
+        data: { name: `SMOKE_KPI_SCOPE_B_${scopeTag}` },
+      }),
+    ]);
+    const scopeUsers = await Promise.all([
+      smokePrisma.user.create({
+        data: {
+          email: `scope.manager.a.${scopeTag}@smoke.local`,
+          name: 'Scope Manager A',
+          role: 'MANAGER',
+          departmentId: scopeDepartmentA.id,
+        },
+      }),
+      smokePrisma.user.create({
+        data: {
+          email: `scope.employee.a1.${scopeTag}@smoke.local`,
+          name: 'Scope Employee A1',
+          role: 'EMPLOYEE',
+          departmentId: scopeDepartmentA.id,
+        },
+      }),
+      smokePrisma.user.create({
+        data: {
+          email: `scope.employee.a2.${scopeTag}@smoke.local`,
+          name: 'Scope Employee A2',
+          role: 'EMPLOYEE',
+          departmentId: scopeDepartmentA.id,
+        },
+      }),
+      smokePrisma.user.create({
+        data: {
+          email: `scope.manager.b.${scopeTag}@smoke.local`,
+          name: 'Scope Manager B',
+          role: 'MANAGER',
+          departmentId: scopeDepartmentB.id,
+        },
+      }),
+      smokePrisma.user.create({
+        data: {
+          email: `scope.employee.b.${scopeTag}@smoke.local`,
+          name: 'Scope Employee B',
+          role: 'EMPLOYEE',
+          departmentId: scopeDepartmentB.id,
+        },
+      }),
+      smokePrisma.user.create({
+        data: {
+          email: `scope.manager.unassigned.${scopeTag}@smoke.local`,
+          name: 'Scope Manager Unassigned',
+          role: 'MANAGER',
+        },
+      }),
+    ]);
+    const [scopeManagerA, scopeEmployeeA1, scopeEmployeeA2, scopeManagerB, scopeEmployeeB, scopeManagerUnassigned] =
+      scopeUsers;
+    const tokenForScopeUser = (user: (typeof scopeUsers)[number]) =>
+      generateAccessToken({ id: user.id, email: user.email, role: user.role });
+    const scopePeriod = '2035-02';
+    const managerAExpectedIds = new Set([
+      scopeManagerA.id,
+      scopeEmployeeA1.id,
+      scopeEmployeeA2.id,
+    ]);
+    const managerAFirstFetch = await apiReq(
+      'GET',
+      `/kpi?period=${scopePeriod}&departmentId=ALL`,
+      tokenForScopeUser(scopeManagerA)
+    );
+    const managerAExistingLogFetch = await apiReq(
+      'GET',
+      `/kpi?period=${scopePeriod}&departmentId=${scopeDepartmentB.id}`,
+      tokenForScopeUser(scopeManagerA)
+    );
+    const managerALeaderboard = await apiReq(
+      'GET',
+      `/kpi/leaderboard?period=${scopePeriod}`,
+      tokenForScopeUser(scopeManagerA)
+    );
+    const rowsFor = (response: { json: any }): Array<{ userId: string }> =>
+      Array.isArray(response.json?.data) ? response.json.data : [];
+    const hasExactScope = (rows: Array<{ userId: string }>, expectedIds: Set<string>) =>
+      rows.length === expectedIds.size && rows.every((row) => expectedIds.has(row.userId));
+    const managerAExpectedInLeaderboard =
+      rowsFor(managerALeaderboard).some((row) => row.userId === scopeManagerA.id);
+    record(
+      'MANAGER thấy mình và đủ thành viên cùng phòng ban khi tính mới/đọc log',
+      managerAFirstFetch.status === 200 &&
+        managerAExistingLogFetch.status === 200 &&
+        hasExactScope(rowsFor(managerAFirstFetch), managerAExpectedIds) &&
+        hasExactScope(rowsFor(managerAExistingLogFetch), managerAExpectedIds) &&
+        managerALeaderboard.status === 200 &&
+        managerAExpectedInLeaderboard,
+      'GET /kpi lần đầu tính KPI (chưa có KpiLog), lần sau đọc KpiLog; bộ lọc phòng ban khác không vượt phạm vi; Manager xuất hiện trong Top 3 của nhóm 3 người'
+    );
+
+    const managerBExpectedIds = new Set([scopeManagerB.id, scopeEmployeeB.id]);
+    const managerBResult = await apiReq(
+      'GET',
+      `/kpi?period=${scopePeriod}`,
+      tokenForScopeUser(scopeManagerB)
+    );
+    const managerBLeaderboard = await apiReq(
+      'GET',
+      `/kpi/leaderboard?period=${scopePeriod}`,
+      tokenForScopeUser(scopeManagerB)
+    );
+    record(
+      'MANAGER không thấy thành viên phòng ban khác',
+      managerBResult.status === 200 &&
+        hasExactScope(rowsFor(managerBResult), managerBExpectedIds) &&
+        managerBLeaderboard.status === 200 &&
+        rowsFor(managerBLeaderboard).every((row) => managerBExpectedIds.has(row.userId)),
+      'Phòng ban B chỉ có Manager B và Employee B; không có dữ liệu phòng ban A'
+    );
+
+    const unassignedManagerResult = await apiReq(
+      'GET',
+      `/kpi?period=${scopePeriod}`,
+      tokenForScopeUser(scopeManagerUnassigned)
+    );
+    record(
+      'MANAGER chưa có phòng ban chỉ thấy chính mình',
+      unassignedManagerResult.status === 200 &&
+        hasExactScope(rowsFor(unassignedManagerResult), new Set([scopeManagerUnassigned.id])),
+      'GET /kpi trả đúng một bản ghi cho Manager chưa phân bổ'
+    );
+
+    const employeeScopeResult = await apiReq(
+      'GET',
+      `/kpi?period=${scopePeriod}&departmentId=${scopeDepartmentB.id}`,
+      tokenForScopeUser(scopeEmployeeA1)
+    );
+    record(
+      'EMPLOYEE chỉ thấy KPI của chính mình',
+      employeeScopeResult.status === 200 &&
+        hasExactScope(rowsFor(employeeScopeResult), new Set([scopeEmployeeA1.id])),
+      'Tham số departmentId không mở rộng phạm vi EMPLOYEE'
+    );
+
+    const adminScopeResult = await apiReq(
+      'GET',
+      `/kpi?period=${scopePeriod}&departmentId=ALL`,
+      admin.token
+    );
+    const allActiveUserIds = new Set(
+      (
+        await smokePrisma.user.findMany({
+          where: { isActive: true },
+          select: { id: true },
+        })
+      ).map((user) => user.id)
+    );
+    record(
+      'ADMIN thấy KPI của toàn bộ nhân sự đang hoạt động',
+      adminScopeResult.status === 200 &&
+        hasExactScope(rowsFor(adminScopeResult), allActiveUserIds),
+      `Kết quả bao gồm toàn bộ ${allActiveUserIds.size} tài khoản đang hoạt động trong DB tạm`
     );
 
     const activeUsersForScope = await smokePrisma.user.findMany({

@@ -139,7 +139,7 @@ export const KpiPage: React.FC = () => {
 
   // Fetch KPI data
   const { data: fetchedEmployees, isLoading } = useQuery({
-    queryKey: ['kpiEmployees', activePeriod, selectedDept],
+    queryKey: ['kpiEmployees', user?.id, user?.role, user?.departmentId, activePeriod, selectedDept],
     queryFn: async () => {
       const res = await apiClient.get<any>('/kpi', {
         params: { period: activePeriod, departmentId: selectedDept },
@@ -177,7 +177,14 @@ export const KpiPage: React.FC = () => {
     isError: isPayrollError,
     refetch: refetchPayroll,
   } = useQuery({
-    queryKey: ['enterprisePayroll', payrollQueryPeriod, payrollQueryDepartment],
+    queryKey: [
+      'enterprisePayroll',
+      user?.id,
+      user?.role,
+      user?.departmentId,
+      payrollQueryPeriod,
+      payrollQueryDepartment,
+    ],
     queryFn: () => kpiService.getEnterprisePayroll({ period: payrollQueryPeriod, departmentId: payrollQueryDepartment }),
   });
 
@@ -369,7 +376,7 @@ export const KpiPage: React.FC = () => {
 
   // Top 3 Leaderboard: Lấy từ API /api/kpi/leaderboard (để EMPLOYEE vẫn xem được Top 3 toàn công ty)
   const { data: fetchedLeaderboard = [] } = useQuery({
-    queryKey: ['kpiLeaderboard', activePeriod],
+    queryKey: ['kpiLeaderboard', user?.id, user?.role, user?.departmentId, activePeriod],
     queryFn: async () => {
       const res = await apiClient.get<any>('/kpi/leaderboard', {
         params: { period: activePeriod },
