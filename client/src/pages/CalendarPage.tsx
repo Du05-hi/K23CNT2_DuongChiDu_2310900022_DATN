@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -311,7 +311,7 @@ export const CalendarPage: React.FC = () => {
   }, []);
 
   // Open Quick Task modal for a given Date
-  const handleOpenCreateModal = (targetDate?: Date) => {
+  const handleOpenCreateModal = useCallback((targetDate?: Date) => {
     const d = targetDate || new Date();
     const dateStr = toDateKey(d);
     setTaskDate(dateStr);
@@ -322,7 +322,15 @@ export const CalendarPage: React.FC = () => {
     setTaskPriority('MEDIUM');
     setSelectedDayEventsDate(null); // Đóng modal danh sách ngày để tránh đè modal
     setIsQuickTaskModalOpen(true);
-  };
+  }, []);
+
+  useEffect(() => {
+    if (searchParams.get('createTask') !== '1') return;
+    handleOpenCreateModal();
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('createTask');
+    setSearchParams(nextParams, { replace: true });
+  }, [handleOpenCreateModal, searchParams, setSearchParams]);
 
   // Drag & drop reschedule task handler
   const handleTaskDropOnDay = async (targetDate: Date) => {

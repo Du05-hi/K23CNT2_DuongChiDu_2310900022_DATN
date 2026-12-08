@@ -34,6 +34,7 @@ import { apiClient, unwrap } from '@/services/apiClient';
 import NotificationBell from '../NotificationBell';
 import ActivityAndFocusDrawer from './ActivityAndFocusDrawer';
 import RoleBadge from './RoleBadge';
+import EmployeeShell from './EmployeeShell';
 import { useRoleTheme, type AppRole } from '@/hooks/useRoleTheme';
 
 interface LayoutNavItem {
@@ -92,36 +93,8 @@ export const AppLayout: React.FC = () => {
         return 0;
       }
     },
-    enabled: Boolean(user?.id),
+    enabled: Boolean(user?.id) && role !== 'EMPLOYEE',
     staleTime: 30000,
-  });
-
-  // Real-time KPI rank badge
-  const { data: userKpiRank = '' } = useQuery({
-    queryKey: ['sidebar-user-kpi-rank', user?.id],
-    queryFn: async () => {
-      if (!user?.id) return '';
-      try {
-        const res = await apiClient.get<any>('/kpi/my-kpi');
-      const payload = unwrap<{ currentKpi?: { totalScore?: number; rank?: string } }>(res);
-      const currentKpi = payload?.currentKpi;
-        if (typeof currentKpi?.totalScore === 'number' && currentKpi.totalScore === 0) {
-          return 'Hạng D';
-        }
-        if (currentKpi?.rank) {
-          const letter = String(currentKpi.rank).trim().split(' ')[0];
-          return `Hạng ${letter}`;
-        }
-        if (typeof currentKpi?.totalScore === 'number' && currentKpi.totalScore > 0) {
-          return `${currentKpi.totalScore}đ`;
-        }
-        return 'Hạng D';
-      } catch {
-        return 'Chưa xếp hạng';
-      }
-    },
-    enabled: Boolean(user?.id),
-    staleTime: 60000,
   });
 
   const homeItem: LayoutNavItem = {
@@ -141,8 +114,6 @@ export const AppLayout: React.FC = () => {
     name: role === 'ADMIN' ? 'KPI & Lương công ty' : role === 'MANAGER' ? 'KPI & Lương phòng ban' : 'KPI & Lương của tôi',
     path: '/kpi',
     icon: Target,
-    badge: userKpiRank || null,
-    badgeStyle: 'role-accent-badge font-extrabold',
   };
   const approvalsItem: LayoutNavItem = {
     name: role === 'EMPLOYEE' ? 'Đề xuất của tôi' : 'Duyệt đơn',
@@ -174,6 +145,24 @@ export const AppLayout: React.FC = () => {
         { title: 'CÔNG VIỆC CỦA TÔI', items: [homeItem, projectItem, calendarItem] },
         { title: 'CÁ NHÂN', items: [kpiItem, approvalsItem, aiItem, profileItem] },
       ];
+
+  if (role === 'EMPLOYEE') {
+    return (
+      <EmployeeShell
+        role={role}
+        style={roleStyle}
+        user={user}
+        theme={currentTheme}
+        onToggleTheme={() => dispatch(setTheme(currentTheme === 'dark' ? 'light' : 'dark'))}
+        onLogout={() => void logout()}
+        activityFeedOpen={activityFeedOpen}
+        onToggleActivity={() => dispatch(toggleActivityFeed())}
+        onCloseActivity={() => dispatch(toggleActivityFeed(false))}
+      >
+        <Outlet />
+      </EmployeeShell>
+    );
+  }
 
   const handleToggleTheme = () => {
     const nextTheme = currentTheme === 'dark' ? 'light' : 'dark';

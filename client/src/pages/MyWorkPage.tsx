@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle,
+  CalendarDays,
   CheckCircle2,
-  ChevronRight,
   Clock3,
   Search,
   Target,
@@ -23,6 +24,10 @@ import { apiClient, unwrap } from '@/services/apiClient';
 import DashboardAiResponse from '@/components/DashboardAiResponse';
 import TaskDetailsModal from '@/components/TaskDetailsModal';
 import { CountdownBadge } from '@/components/ui/CountdownBadge';
+import EmptyState from '@/components/ui/EmptyState';
+import PageHeader from '@/components/ui/PageHeader';
+import ProgressRing from '@/components/ui/ProgressRing';
+import StatTile from '@/components/ui/StatTile';
 import { formatDateTime } from '@/utils/deadline';
 import { useAuth } from '@/hooks/useAuth';
 import aiService from '@/services/aiService';
@@ -131,6 +136,7 @@ const getDueCountdown = (value?: string | null) => {
 
 const MyWorkPage: React.FC = () => {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [selectedTab, setSelectedTab] = useState<TabType>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [priorityFilter, setPriorityFilter] = useState<'ALL' | 'HIGH' | 'URGENT'>('ALL');
@@ -153,6 +159,23 @@ const MyWorkPage: React.FC = () => {
   });
 
   const tasks = useMemo(() => data?.tasks ?? [], [data?.tasks]);
+  const focusTasks = useMemo(() => {
+    const now = new Date();
+    const today = now.toDateString();
+    return tasks
+      .filter((task) => {
+        const dueDate = task.dueDate ? new Date(task.dueDate) : null;
+        const isOverdue = task.isOverdue || (
+          dueDate !== null &&
+          !Number.isNaN(dueDate.getTime()) &&
+          dueDate.getTime() < new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() &&
+          task.status !== 'DONE'
+        );
+        const isDueToday = dueDate !== null && !Number.isNaN(dueDate.getTime()) && dueDate.toDateString() === today;
+        return isOverdue || task.status === 'IN_PROGRESS' || isDueToday;
+      })
+      .slice(0, 8);
+  }, [tasks]);
 
   const filteredTasks = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -232,25 +255,23 @@ const MyWorkPage: React.FC = () => {
   }));
 
   return (
-    <main className="role-home role-home-employee min-h-screen bg-slate-100 p-4 text-slate-800 dark:bg-slate-950 dark:text-slate-100 md:p-6 lg:p-8">
-      <div className="mx-auto max-w-7xl space-y-6">
-        <header className="rounded-[28px] border border-slate-200 bg-white/80 p-5 shadow-sm backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/80">
-          <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
-            <div>
-              <p className="role-accent-text text-xs font-semibold uppercase tracking-[0.22em]">Không gian làm việc cá nhân</p>
-              <h1 className="mt-2 text-3xl font-bold text-slate-900 dark:text-white">Công việc của {user?.name}</h1>
-              <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">Theo dõi công việc trong ngày, hạn gần nhất và kết quả KPI cá nhân.</p>
-            </div>
+    <main className="role-home role-home-employee text-slate-800 dark:text-slate-100">
+      <div className="mx-auto max-w-5xl space-y-7">
+        <PageHeader
+          eyebrow="Không gian cá nhân"
+          title={`${new Date().getHours() < 12 ? 'Chào buổi sáng' : new Date().getHours() < 18 ? 'Chào buổi chiều' : 'Chào buổi tối'}, ${user?.name || 'bạn'}`}
+          description="Một nhịp làm việc rõ ràng: ưu tiên hôm nay, theo dõi tiến độ và giữ đúng hạn."
+          actions={
             <button
               type="button"
               onClick={() => setKpiOpen(true)}
-              className="role-accent-gradient inline-flex items-center justify-center gap-2 rounded-2xl px-4 py-3 text-sm font-semibold text-white shadow-lg transition hover:brightness-110"
+              className="role-accent-border role-accent-bg-soft role-accent-text inline-flex items-center gap-2 rounded-2xl border px-4 py-2.5 text-sm font-semibold transition hover:brightness-95"
             >
               <TrendingUp className="h-4 w-4" />
               Xem KPI
             </button>
-          </div>
-        </header>
+          }
+        />
 
         {isError && (
           <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-900/20 dark:text-rose-300">
@@ -265,112 +286,131 @@ const MyWorkPage: React.FC = () => {
                 <div key={idx} className="h-32 animate-pulse rounded-3xl border border-slate-200 bg-slate-200 dark:border-slate-700 dark:bg-slate-800" />
               ))}
             </div>
-            <div className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
-              <div className="h-[420px] animate-pulse rounded-3xl border border-slate-200 bg-slate-200 dark:border-slate-700 dark:bg-slate-800" />
-              <div className="h-[420px] animate-pulse rounded-3xl border border-slate-200 bg-slate-200 dark:border-slate-700 dark:bg-slate-800" />
+            <div className="grid gap-4 lg:grid-cols-[1.6fr_1fr]">
+              <div className="h-96 animate-pulse rounded-[28px] border border-slate-200 bg-slate-200 dark:border-slate-700 dark:bg-slate-800" />
+              <div className="h-96 animate-pulse rounded-[28px] border border-slate-200 bg-slate-200 dark:border-slate-700 dark:bg-slate-800" />
             </div>
           </div>
         ) : (
           <>
-            <section className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
-              <article className="rounded-[28px] border border-slate-200 bg-white/80 p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/80">
-                <div className="mb-5 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+            <section className="grid gap-4 lg:grid-cols-[1.65fr_0.85fr]">
+              <article className="rounded-[30px] border border-amber-900/10 bg-[#fffdf8] p-5 shadow-sm dark:border-white/10 dark:bg-slate-900 sm:p-6">
+                <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
                   <div>
-                    <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">Đánh giá hiệu suất</p>
-                    <h2 className="text-xl font-bold text-slate-900 dark:text-white">Việc hôm nay &amp; hạn gần nhất</h2>
+                    <p className="text-xs font-semibold uppercase tracking-[0.16em] role-accent-text">Ưu tiên hôm nay</p>
+                    <h2 className="mt-1 text-xl font-bold text-slate-900 dark:text-white">Nhịp công việc</h2>
                   </div>
-                  <div className="flex items-center gap-2 rounded-full bg-slate-100 p-1 dark:bg-slate-800">
-                    {['24H', '48H'].map((range) => (
-                      <button
-                        key={range}
-                        type="button"
-                        onClick={() => setDeadlineFilter(range as '24H' | '48H')}
-                        className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${deadlineFilter === range ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white' : 'text-slate-500 dark:text-slate-300'}`}
-                      >
-                        {range}
-                      </button>
-                    ))}
+                  <div className="flex items-center gap-2 rounded-full bg-amber-50 px-3 py-1.5 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                    <CalendarDays className="h-4 w-4" />
+                    {new Date().toLocaleDateString('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' })}
                   </div>
                 </div>
 
-                <div className="space-y-3">
-                  {(data?.upcomingDeadlines ?? []).length ? (
-                    (data?.upcomingDeadlines ?? []).slice(0, 5).map((task) => (
-                      <div key={task.id} className="rounded-2xl border border-rose-200 bg-rose-50/80 p-3 dark:border-rose-500/30 dark:bg-rose-500/5">
-                        <div className="flex items-start justify-between gap-3">
-                          <div>
-                            <p className="font-semibold text-slate-900 dark:text-white">{task.title}</p>
-                            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{task.isPersonal ? 'Việc cá nhân' : task.project?.name} • {task.assignee?.name ?? 'Bạn'}</p>
+                {focusTasks.length ? (
+                  <ol className="space-y-0">
+                    {focusTasks.map((task, index) => {
+                      const dueDate = task.dueDate ? new Date(task.dueDate) : null;
+                      const isOverdue = task.isOverdue || Boolean(
+                        dueDate &&
+                        !Number.isNaN(dueDate.getTime()) &&
+                        dueDate.getTime() < new Date().setHours(0, 0, 0, 0) &&
+                        task.status !== 'DONE'
+                      );
+                      const isDueToday = Boolean(
+                        dueDate &&
+                        !Number.isNaN(dueDate.getTime()) &&
+                        dueDate.toDateString() === new Date().toDateString()
+                      );
+                      const marker = isOverdue ? 'Quá hạn' : isDueToday ? 'Hôm nay' : 'Đang làm';
+
+                      return (
+                        <li key={task.id} className="relative flex gap-3 pb-4 last:pb-0">
+                          {index < focusTasks.length - 1 && <span className="absolute left-[9px] top-5 h-full border-l border-dashed border-slate-300 dark:border-slate-700" />}
+                          <span className={`relative mt-1.5 h-5 w-5 shrink-0 rounded-full border-4 border-[#fffdf8] dark:border-slate-900 ${isOverdue ? 'bg-rose-500' : isDueToday ? 'bg-amber-500' : 'bg-teal-500'}`} />
+                          <div className="min-w-0 flex-1 rounded-2xl border border-slate-200/80 bg-white/80 p-3 dark:border-slate-800 dark:bg-slate-950/40 sm:p-4">
+                            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                              <div className="min-w-0">
+                                <button type="button" onClick={() => setSelectedTaskId(task.id)} className="text-left font-semibold text-slate-900 hover:underline dark:text-white">
+                                  {task.title}
+                                </button>
+                                <p className="mt-1 break-words text-xs text-slate-500 dark:text-slate-400">
+                                  {task.isPersonal ? 'Việc cá nhân' : task.project?.name || 'Công việc'} · Hạn {task.dueDate ? formatDateTime(task.dueDate) : 'chưa đặt'}
+                                </p>
+                              </div>
+                              <div className="flex shrink-0 flex-wrap items-center gap-2">
+                                <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${isOverdue ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300' : 'role-accent-bg-soft role-accent-text'}`}>
+                                  {marker}
+                                </span>
+                                <select
+                                  aria-label={`Đổi trạng thái: ${task.title}`}
+                                  value={task.status}
+                                  onChange={(event) => handleQuickStatus(task.id, event.target.value as TaskStatus)}
+                                  className="max-w-36 rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                                >
+                                  <option value="TODO">Cần làm</option>
+                                  <option value="IN_PROGRESS">Đang làm</option>
+                                  <option value="REVIEW">Gửi duyệt</option>
+                                  <option value="DONE">Hoàn thành</option>
+                                </select>
+                              </div>
+                            </div>
+                            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                              <span>{formatStatus(task.status)} · {formatPriority(task.priority)}</span>
+                              <CountdownBadge dueDate={task.dueDate} isCompleted={task.status === 'DONE'} />
+                            </div>
                           </div>
-                          <span className="rounded-full bg-rose-500/10 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-rose-600 dark:text-rose-300">
-                            {task.priority}
-                          </span>
-                        </div>
-                        <div className="mt-3 flex items-center justify-between text-xs text-slate-600 dark:text-slate-300">
-                          <span>Hạn: {formatDateTime(task.dueDate)}</span>
-                          <CountdownBadge dueDate={task.dueDate} isCompleted={task.status === 'DONE'} />
-                        </div>
-                      </div>
-                    ))
-                  ) : (
-                    <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-800/40 dark:text-slate-400">
-                      Không có công việc sắp đến hạn trong 48 giờ tới.
-                    </div>
-                  )}
-                </div>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                ) : (
+                  <EmptyState
+                    icon={CalendarDays}
+                    title="Hôm nay đang rộng mở"
+                    description="Chưa có việc đến hạn hoặc đang thực hiện. Bạn có thể thêm việc cá nhân từ Lịch."
+                    action={
+                      <button type="button" onClick={() => navigate('/calendar?createTask=1')} className="role-accent-text text-sm font-semibold hover:underline">
+                        Mở lịch và thêm việc
+                      </button>
+                    }
+                  />
+                )}
               </article>
 
-              <article className="rounded-[28px] border border-slate-200 bg-white/80 p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/80">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">KPI tháng hiện tại</p>
-                    <h2 className="text-xl font-bold text-slate-900 dark:text-white">Hiệu suất cá nhân</h2>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setKpiOpen(true)}
-                    className="role-accent-border role-accent-bg-soft role-accent-text role-accent-hover-fill rounded-xl border p-2 transition"
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </button>
-                </div>
-
+              <article className="flex flex-col items-center justify-center rounded-[30px] border border-amber-900/10 bg-[#fffdf8] p-5 shadow-sm dark:border-white/10 dark:bg-slate-900 sm:p-6">
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] role-accent-text">KPI tháng này</p>
                 {data?.monthlyKpi ? (
                   <>
-                    <p className="role-accent-text mt-6 text-4xl font-bold">{data.monthlyKpi.totalScore.toFixed(1)} <span className="text-base text-slate-400">/ 100</span></p>
-                    <div className="mt-3 flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
-                      <span className="role-accent-bg-soft role-accent-text rounded-full px-2 py-1 text-xs font-semibold uppercase tracking-[0.12em]">{data.monthlyKpi.rank}</span>
-                      <span>{data.monthlyKpi.tasksOnTime} / {data.monthlyKpi.tasksCompleted} đúng hạn</span>
+                    <div className="mt-4">
+                      <ProgressRing value={data.monthlyKpi.totalScore} label={data.monthlyKpi.totalScore.toFixed(1)} caption="điểm / 100" size={164} />
                     </div>
-                    <div className="mt-5 h-2.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                      <div className="role-progress h-full rounded-full" style={{ width: `${Math.min(100, data.monthlyKpi.totalScore)}%` }} />
+                    <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-sm">
+                      <span className="role-accent-bg-soft role-accent-text rounded-full px-3 py-1 font-semibold">Hạng {data.monthlyKpi.rank}</span>
+                      <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                        {data.monthlyKpi.tasksOnTime}/{data.monthlyKpi.tasksCompleted} đúng hạn
+                      </span>
                     </div>
-                    <p className="mt-4 text-sm text-slate-600 dark:text-slate-300">
-                      Hoàn thành {data.monthlyKpi.tasksCompleted} việc · đúng hạn {data.monthlyKpi.tasksOnTime}
-                    </p>
                   </>
                 ) : (
-                  <p className="mt-6 text-sm text-slate-400">Chưa có dữ liệu KPI cho tháng hiện tại.</p>
+                  <EmptyState icon={Target} title="Chưa có dữ liệu KPI" description="Kết quả sẽ xuất hiện sau kỳ tính KPI." compact />
                 )}
+                <button type="button" onClick={() => setKpiOpen(true)} className="role-accent-border role-accent-text mt-4 rounded-xl border px-4 py-2 text-sm font-semibold transition hover:role-accent-bg-soft">
+                  Xem lịch sử KPI
+                </button>
               </article>
             </section>
 
-            <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              {statCards.map(({ label, value, icon: Icon, type }) => (
-                <button
+            <section aria-label="Tóm tắt công việc" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {statCards.map(({ label, value, icon, type }) => (
+                <StatTile
                   key={label}
-                  type="button"
+                  label={label}
+                  value={value}
+                  icon={icon}
+                  dense
                   onClick={() => setTaskModalType(type === 'overdue' ? 'overdue' : type)}
-                  className="role-accent-hover-border group rounded-[28px] border border-slate-200 bg-white/90 p-5 text-left shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-xl dark:border-slate-800 dark:bg-slate-900/80"
-                >
-                  <div className="flex items-center justify-between text-sm text-slate-500 dark:text-slate-400">
-                    <span>{label}</span>
-                    <span className="role-accent-bg-soft role-accent-text rounded-xl p-2">
-                      <Icon className="h-4 w-4" />
-                    </span>
-                  </div>
-                  <p className="mt-5 text-3xl font-bold text-slate-900 dark:text-white">{value}</p>
-                </button>
+                  className="rounded-2xl bg-[#fffdf8] p-3 shadow-none dark:bg-slate-900"
+                />
               ))}
             </section>
 
@@ -407,6 +447,16 @@ const MyWorkPage: React.FC = () => {
                     <option value="ALL">Tất cả ưu tiên</option>
                     <option value="HIGH">Cao</option>
                     <option value="URGENT">Khẩn cấp</option>
+                  </select>
+                  <select
+                    value={deadlineFilter}
+                    onChange={(event) => setDeadlineFilter(event.target.value as 'ALL' | '24H' | '48H')}
+                    aria-label="Lọc theo thời hạn"
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  >
+                    <option value="ALL">Mọi thời hạn</option>
+                    <option value="24H">Trong 24 giờ</option>
+                    <option value="48H">Trong 48 giờ</option>
                   </select>
                 </div>
               </div>
@@ -512,9 +562,16 @@ const MyWorkPage: React.FC = () => {
                   ))}
                 </div>
               ) : (
-                <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-800/40 dark:text-slate-400">
-                  Không có công việc phù hợp với bộ lọc hiện tại.
-                </div>
+                <EmptyState
+                  icon={Search}
+                  title="Chưa có công việc phù hợp"
+                  description="Thử đổi bộ lọc hoặc tạo một việc cá nhân từ Lịch."
+                  action={
+                    <button type="button" onClick={() => navigate('/calendar?createTask=1')} className="role-accent-text text-sm font-semibold hover:underline">
+                      Thêm việc cá nhân
+                    </button>
+                  }
+                />
               )}
             </section>
           </>
