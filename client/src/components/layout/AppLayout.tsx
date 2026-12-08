@@ -35,6 +35,7 @@ import NotificationBell from '../NotificationBell';
 import ActivityAndFocusDrawer from './ActivityAndFocusDrawer';
 import RoleBadge from './RoleBadge';
 import EmployeeShell from './EmployeeShell';
+import ManagerShell from './ManagerShell';
 import { useRoleTheme, type AppRole } from '@/hooks/useRoleTheme';
 
 interface LayoutNavItem {
@@ -161,6 +162,24 @@ export const AppLayout: React.FC = () => {
       >
         <Outlet />
       </EmployeeShell>
+    );
+  }
+
+  if (role === 'MANAGER') {
+    return (
+      <ManagerShell
+        role={role}
+        style={roleStyle}
+        user={user}
+        theme={currentTheme}
+        onToggleTheme={() => dispatch(setTheme(currentTheme === 'dark' ? 'light' : 'dark'))}
+        onLogout={() => void logout()}
+        activityFeedOpen={activityFeedOpen}
+        onToggleActivity={() => dispatch(toggleActivityFeed())}
+        onCloseActivity={() => dispatch(toggleActivityFeed(false))}
+      >
+        <Outlet />
+      </ManagerShell>
     );
   }
 

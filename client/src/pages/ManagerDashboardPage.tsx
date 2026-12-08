@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   BarChart3,
@@ -29,6 +30,10 @@ import {
 import { apiClient, unwrap } from '@/services/apiClient';
 import TaskDetailsModal from '@/components/TaskDetailsModal';
 import DashboardAiResponse from '@/components/DashboardAiResponse';
+import EmptyState from '@/components/ui/EmptyState';
+import PageHeader from '@/components/ui/PageHeader';
+import ProjectCard from '@/components/ui/ProjectCard';
+import StatTile from '@/components/ui/StatTile';
 import { useAuth } from '@/hooks/useAuth';
 import { useSocket } from '@/hooks/useSocket';
 import { toast } from 'sonner';
@@ -94,17 +99,17 @@ type ModalType = 'team' | 'projects' | 'tasks' | null;
 type TaskModalFilter = 'completed' | 'overdue';
 
 const priorityStyles: Record<string, string> = {
-  LOW: 'bg-emerald-500/10 text-emerald-300 border border-emerald-500/30',
-  MEDIUM: 'bg-amber-500/10 text-amber-300 border border-amber-500/30',
-  HIGH: 'bg-orange-500/10 text-orange-300 border border-orange-500/30',
-  URGENT: 'bg-rose-500/10 text-rose-300 border border-rose-500/30',
+  LOW: 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/30',
+  MEDIUM: 'bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:border-amber-500/30',
+  HIGH: 'bg-orange-50 text-orange-700 border border-orange-200 dark:bg-orange-500/10 dark:text-orange-300 dark:border-orange-500/30',
+  URGENT: 'bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:border-rose-500/30',
 };
 
 const statusStyles: Record<string, string> = {
-  TODO: 'bg-slate-500/10 text-slate-300 border border-slate-500/30',
-  IN_PROGRESS: 'bg-blue-500/10 text-blue-300 border border-blue-500/30',
-  REVIEW: 'bg-amber-500/10 text-amber-300 border border-amber-500/30',
-  DONE: 'bg-emerald-500/10 text-emerald-300 border border-emerald-500/30',
+  TODO: 'bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-500/10 dark:text-slate-300 dark:border-slate-500/30',
+  IN_PROGRESS: 'bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-500/10 dark:text-blue-300 dark:border-blue-500/30',
+  REVIEW: 'bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:border-amber-500/30',
+  DONE: 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/30',
 };
 
 const formatDate = (value?: string | null) => {
@@ -158,6 +163,7 @@ const formatRole = (role?: string | null) => {
 const ManagerDashboardPage: React.FC = () => {
   const { user } = useAuth();
   const { socket } = useSocket();
+  const navigate = useNavigate();
   const [activeModal, setActiveModal] = useState<ModalType>(null);
   const [taskFilter, setTaskFilter] = useState<TaskModalFilter>('completed');
   const [modalSearch, setModalSearch] = useState('');
@@ -200,6 +206,9 @@ const ManagerDashboardPage: React.FC = () => {
     { name: 'REVIEW', value: 0, color: '#f59e0b' },
     { name: 'DONE', value: 0, color: '#10b981' },
   ];
+  const hasStatusData = chartData.some((entry) => entry.value > 0);
+  const weeklyTrend = data?.weeklyTrend ?? [];
+  const hasWeeklyTrend = weeklyTrend.some((entry) => entry.completed > 0);
 
   const staffMembers = useMemo(() => data?.teamMembers ?? [], [data?.teamMembers]);
   const projectList = useMemo(() => data?.projectList ?? [], [data?.projectList]);
@@ -424,17 +433,16 @@ const ManagerDashboardPage: React.FC = () => {
   };
 
   const modalTitle = activeModal === 'team' ? 'Nhân sự trong nhóm' : activeModal === 'projects' ? 'Dự án đang hoạt động' : 'Công việc';
+  const maxAssignedTasks = Math.max(1, ...staffMembers.map((member) => member.tasksAssigned));
 
   return (
-    <main className="role-home role-home-manager min-h-screen bg-slate-100 p-4 text-slate-800 dark:bg-slate-950 dark:text-slate-100 md:p-6 lg:p-8">
-      <div className="mx-auto max-w-7xl space-y-6">
-        <header className="rounded-3xl border border-slate-200 bg-white/80 p-5 shadow-sm backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/80">
-          <p className="text-sm font-semibold uppercase tracking-[0.2em] role-accent-text">Điều hành nhóm</p>
-          <h1 className="mt-2 text-3xl font-bold text-slate-900 dark:text-white">Xin chào, {user?.name}</h1>
-          <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-            Theo dõi việc cần xử lý, tiến độ dự án và hiệu suất nhân sự phòng ban.
-          </p>
-        </header>
+    <main className="role-home role-home-manager text-slate-800 dark:text-slate-100">
+      <div className="mx-auto max-w-[1680px] space-y-6">
+        <PageHeader
+          eyebrow="Bảng chỉ huy · Phòng ban"
+          title={`Chào ${user?.name || 'quản lý'}`}
+          description="Tổng quan vận hành, ưu tiên cần xử lý và sức khỏe các dự án trong phạm vi của bạn."
+        />
 
         {isError && (
           <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-300">
@@ -444,7 +452,7 @@ const ManagerDashboardPage: React.FC = () => {
 
         {isLoading ? (
           <div className="space-y-6">
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               {Array.from({ length: 4 }).map((_, index) => (
                 <div key={index} className="h-32 animate-pulse rounded-2xl border border-slate-200 bg-slate-200 dark:border-slate-700 dark:bg-slate-800" />
               ))}
@@ -456,6 +464,24 @@ const ManagerDashboardPage: React.FC = () => {
           </div>
         ) : (
           <>
+            <section aria-label="Chỉ số điều hành" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              {stats.map(({ key, label, value, icon: Icon, modal, filter }) => (
+                <StatTile
+                  key={key}
+                  label={label}
+                  value={value}
+                  icon={Icon}
+                  onClick={() => {
+                    if (modal) {
+                      setActiveModal(modal);
+                      if (filter) setTaskFilter(filter);
+                    }
+                  }}
+                  className="rounded-2xl border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900"
+                />
+              ))}
+            </section>
+
             <section className="rounded-3xl border border-slate-200 bg-white/90 p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/80">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -524,62 +550,44 @@ const ManagerDashboardPage: React.FC = () => {
                   <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Hiệu suất Nhân sự Phòng ban</h2>
                   <UserCheck className="h-5 w-5 role-accent-text" />
                 </div>
-                <div className="overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-700">
-                  <div className="overflow-x-auto">
-                    <table className="min-w-full text-left text-sm">
-                      <thead className="bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                        <tr>
-                          <th className="px-3 py-3 font-medium">Nhân viên</th>
-                          <th className="px-3 py-3 font-medium">Công việc</th>
-                          <th className="px-3 py-3 font-medium">Đúng hạn</th>
-                          <th className="px-3 py-3 font-medium">Trễ hạn</th>
-                          <th className="px-3 py-3 font-medium">Đóng góp</th>
-                          <th className="px-3 py-3 font-medium">KPI</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
-                        {staffMembers.length > 0 ? (
-                          staffMembers.map((member) => (
-                            <tr key={member.id} className="bg-white transition hover:bg-slate-50 dark:bg-slate-900/60 dark:hover:bg-slate-800/80">
-                              <td className="px-3 py-3">
-                                <div className="flex items-center gap-3">
-                                  <div className="role-accent-gradient flex h-9 w-9 items-center justify-center overflow-hidden rounded-full text-xs font-semibold text-white">
-                                    {member.avatar ? (
-                                      <img src={member.avatar} alt={member.name} className="h-full w-full object-cover" />
-                                    ) : (
-                                      member.name.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase()
-                                    )}
-                                  </div>
-                                  <div>
-                                    <p className="font-medium text-slate-800 dark:text-slate-200">{member.name}</p>
-                                    <p className="text-[11px] text-slate-500 dark:text-slate-400">{formatRole(member.role)}</p>
-                                  </div>
-                                </div>
-                              </td>
-                              <td className="px-3 py-3 text-slate-700 dark:text-slate-200">{member.tasksAssigned}</td>
-                              <td className="px-3 py-3 text-slate-700 dark:text-slate-200">{member.tasksOnTime}</td>
-                              <td className="px-3 py-3 text-slate-700 dark:text-slate-200">{member.tasksLate}</td>
-                              <td className="px-3 py-3">
-                                <div className="flex items-center gap-2">
-                                  <div className="h-2.5 w-20 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
-                                    <div className="role-progress h-full rounded-full" style={{ width: `${Math.min(member.contributionRate, 100)}%` }} />
-                                  </div>
-                                  <span className="text-xs font-medium text-slate-600 dark:text-slate-300">{member.contributionRate}%</span>
-                                </div>
-                              </td>
-                              <td className="px-3 py-3 text-slate-700 dark:text-slate-200">{member.kpiScore}</td>
-                            </tr>
-                          ))
-                        ) : (
-                          <tr>
-                            <td colSpan={6} className="px-4 py-8 text-center text-sm text-slate-500 dark:text-slate-400">
-                              Chưa có dữ liệu nhân sự để hiển thị.
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
+                <div className="space-y-4">
+                  {staffMembers.length ? staffMembers.map((member) => {
+                    const load = Math.min(100, (member.tasksAssigned / maxAssignedTasks) * 100);
+                    const onTimeRate = member.tasksAssigned > 0
+                      ? `${Math.round((member.tasksOnTime / member.tasksAssigned) * 100)}%`
+                      : 'Chưa có dữ liệu';
+                    return (
+                      <article key={member.id} className="rounded-2xl border border-slate-200 bg-slate-50/80 p-3 dark:border-slate-700 dark:bg-slate-800/50">
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <span className="role-accent-gradient flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full text-xs font-semibold text-white">
+                              {member.avatar ? (
+                                <img src={member.avatar} alt="" className="h-full w-full object-cover" />
+                              ) : (
+                                member.name.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase()
+                              )}
+                            </span>
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-semibold text-slate-800 dark:text-slate-100">{member.name}</p>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400">{formatRole(member.role)}</p>
+                            </div>
+                          </div>
+                          <span className="shrink-0 rounded-full bg-white px-2.5 py-1 text-xs font-semibold tabular-nums text-slate-700 dark:bg-slate-900 dark:text-slate-200">
+                            {member.tasksAssigned} việc
+                          </span>
+                        </div>
+                        <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700" aria-label={`Tải công việc ${member.name}: ${member.tasksAssigned} việc`}>
+                          <div className="role-progress h-full rounded-full transition-[width]" style={{ width: `${load}%` }} />
+                        </div>
+                        <div className="mt-2 flex flex-wrap justify-between gap-x-3 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+                          <span>Đúng hạn {onTimeRate} · Trễ {member.tasksLate}</span>
+                          <span>KPI {member.kpiScore} · Đóng góp {member.contributionRate}%</span>
+                        </div>
+                      </article>
+                    );
+                  }) : (
+                    <EmptyState icon={Users} title="Chưa có dữ liệu nhân sự" description="Thông tin tải nhóm sẽ xuất hiện khi có thành viên trong phạm vi quản lý." compact />
+                  )}
                 </div>
               </article>
 
@@ -636,34 +644,16 @@ const ManagerDashboardPage: React.FC = () => {
                       </div>
                     ))
                   ) : (
-                    <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-800/50 dark:text-slate-400">
-                      Không có task nào đang chờ duyệt.
-                    </div>
+                    <EmptyState
+                      icon={CheckCircle2}
+                      title="Hàng đợi đã trống"
+                      description="Hiện không có công việc nào cần bạn phê duyệt."
+                      action={<button type="button" onClick={() => navigate('/approvals')} className="role-accent-text text-sm font-semibold hover:underline">Mở trang duyệt đơn</button>}
+                      compact
+                    />
                   )}
                 </div>
               </article>
-            </section>
-
-            <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              {stats.map(({ label, value, icon: Icon, modal, filter }) => (
-                <button
-                  key={label}
-                  type="button"
-                  onClick={() => {
-                    if (modal) {
-                      setActiveModal(modal);
-                      if (filter) setTaskFilter(filter);
-                    }
-                  }}
-                  className="group rounded-3xl border border-slate-200 bg-white/90 p-5 text-left shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900/80"
-                >
-                  <div className="flex items-center justify-between text-sm text-slate-500 dark:text-slate-400">
-                    <span>{label}</span>
-                    <Icon className="h-5 w-5 role-accent-text" />
-                  </div>
-                  <p className="mt-6 text-3xl font-bold tracking-tight text-slate-900 dark:text-white">{value}</p>
-                </button>
-              ))}
             </section>
 
             <DashboardAiResponse
@@ -716,9 +706,7 @@ const ManagerDashboardPage: React.FC = () => {
                   ))}
                 </div>
               ) : (
-                <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-800/50 dark:text-slate-400">
-                  Chưa phát hiện công việc rủi ro cao trong các dự án hiện tại.
-                </div>
+                <EmptyState icon={CheckCircle2} title="Chưa ghi nhận rủi ro cao" description="Các dự án hiện chưa có công việc cần cảnh báo sớm." compact />
               )}
             </section>
 
@@ -728,26 +716,32 @@ const ManagerDashboardPage: React.FC = () => {
                   <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Phân bổ Trạng thái Task</h2>
                   <BarChart3 className="h-5 w-5 text-emerald-500" />
                 </div>
-                <div className="h-72">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie data={chartData} dataKey="value" nameKey="name" innerRadius={55} outerRadius={90} paddingAngle={5}>
-                        {chartData.map((entry) => (
-                          <Cell key={entry.name} fill={entry.color} />
-                        ))}
-                      </Pie>
-                      <Tooltip />
-                    </PieChart>
-                  </ResponsiveContainer>
-                </div>
-                <div className="mt-3 grid grid-cols-2 gap-2 text-xs text-slate-600 dark:text-slate-300">
-                  {chartData.map((entry) => (
-                    <div key={entry.name} className="flex items-center gap-2 rounded-xl bg-slate-100 px-2 py-1.5 dark:bg-slate-800">
-                      <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: entry.color }} />
-                      {entry.name === 'TO_DO' ? 'Cần làm' : entry.name === 'IN_PROGRESS' ? 'Đang làm' : entry.name === 'REVIEW' ? 'Đang duyệt' : 'Hoàn thành'}: {entry.value}
+                {hasStatusData ? (
+                  <>
+                    <div className="h-72">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                          <Pie data={chartData} dataKey="value" nameKey="name" innerRadius={55} outerRadius={90} paddingAngle={5}>
+                            {chartData.map((entry) => (
+                              <Cell key={entry.name} fill={entry.color} />
+                            ))}
+                          </Pie>
+                          <Tooltip />
+                        </PieChart>
+                      </ResponsiveContainer>
                     </div>
-                  ))}
-                </div>
+                    <div className="mt-3 grid grid-cols-2 gap-2 text-xs text-slate-600 dark:text-slate-300">
+                      {chartData.map((entry) => (
+                        <div key={entry.name} className="flex items-center gap-2 rounded-xl bg-slate-100 px-2 py-1.5 dark:bg-slate-800">
+                          <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: entry.color }} />
+                          {entry.name === 'TO_DO' ? 'Cần làm' : entry.name === 'IN_PROGRESS' ? 'Đang làm' : entry.name === 'REVIEW' ? 'Đang duyệt' : 'Hoàn thành'}: {entry.value}
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <EmptyState icon={BarChart3} title="Chưa có dữ liệu trạng thái" description="Biểu đồ sẽ hiển thị sau khi nhóm có công việc." compact />
+                )}
               </article>
 
               <article className="rounded-3xl border border-slate-200 bg-white/90 p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/80">
@@ -755,17 +749,21 @@ const ManagerDashboardPage: React.FC = () => {
                   <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Tiến độ Xu hướng Công việc</h2>
                   <Clock3 className="h-5 w-5 role-accent-text" />
                 </div>
-                <div className="h-72">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={data?.weeklyTrend ?? []} margin={{ top: 10, right: 10, left: -24, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.25)" />
-                      <XAxis dataKey="label" tick={{ fontSize: 12 }} />
-                      <YAxis tick={{ fontSize: 12 }} />
-                      <Tooltip />
-                      <Bar dataKey="completed" radius={[8, 8, 0, 0]} fill="var(--role-accent)" />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
+                {hasWeeklyTrend ? (
+                  <div className="h-72">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={weeklyTrend} margin={{ top: 10, right: 10, left: -24, bottom: 0 }}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.25)" />
+                        <XAxis dataKey="label" tick={{ fontSize: 12 }} />
+                        <YAxis tick={{ fontSize: 12 }} />
+                        <Tooltip />
+                        <Bar dataKey="completed" radius={[8, 8, 0, 0]} fill="var(--role-accent)" />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                ) : (
+                  <EmptyState icon={Clock3} title="Chưa có xu hướng để vẽ" description="Số liệu hoàn thành theo tuần sẽ xuất hiện khi có hoạt động." compact />
+                )}
               </article>
             </section>
 
@@ -775,49 +773,31 @@ const ManagerDashboardPage: React.FC = () => {
                   <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Dự án trong phạm vi quản lý</h2>
                   <FolderKanban className="h-5 w-5 role-accent-text" />
                 </div>
-                <div className="space-y-4">
-                  {projectList.length > 0 ? (
-                    projectList.map((project) => (
-                      <div key={project.id} className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/60">
-                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                          <div>
-                            <p className="font-semibold text-slate-800 dark:text-slate-100">{project.name}</p>
-                            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{formatDate(project.startDate)} → {formatDate(project.endDate)}</p>
-                          </div>
-                          <span className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${statusStyles[project.status] ?? statusStyles.TODO}`}>
-                            {project.status.replace('_', ' ')}
-                          </span>
-                        </div>
-                        <div className="mt-3">
-                          <div className="mb-1 flex justify-between text-xs text-slate-500 dark:text-slate-400">
-                            <span>Tiến độ tổng thể</span>
-                            <span>{project.progress}%</span>
-                          </div>
-                          <div className="h-2.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
-                            <div className="role-progress h-full rounded-full" style={{ width: `${project.progress}%` }} />
-                          </div>
-                        </div>
-                        <div className="mt-3 flex items-center justify-between">
-                          <div className="flex -space-x-2">
-                            {project.members.slice(0, 4).map((member) => (
-                              <div key={member.id} className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full border-2 border-white bg-slate-200 text-[10px] font-semibold text-slate-600 dark:border-slate-900 dark:bg-slate-700 dark:text-slate-200">
-                                {member.avatar ? <img src={member.avatar} alt={member.name} className="h-full w-full object-cover" /> : member.name.charAt(0).toUpperCase()}
-                              </div>
-                            ))}
-                          </div>
-                          <div className="text-right text-xs text-slate-500 dark:text-slate-400">
-                            <div>Ngân sách thời gian</div>
-                            <strong className="text-slate-800 dark:text-slate-100">{project.budgetDays} ngày</strong>
-                          </div>
-                        </div>
-                      </div>
-                    ))
-                  ) : (
-                    <div className="rounded-2xl border border-dashed border-slate-300 p-5 text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
-                      Chưa có dự án thuộc phạm vi quản lý.
-                    </div>
-                  )}
-                </div>
+                {projectList.length ? (
+                  <div className="grid gap-3 md:grid-cols-2">
+                    {projectList.map((project) => {
+                      const recentProject = data?.recentProjects.find((item) => item.id === project.id);
+                      const warningCount = topRiskTasks.filter((task) => task.projectId === project.id).length;
+                      return (
+                        <ProjectCard
+                          key={project.id}
+                          name={project.name}
+                          progress={project.progress}
+                          taskCount={recentProject ? recentProject._count.tasks : null}
+                          warningCount={warningCount}
+                          onOpen={() => navigate(`/projects/${project.id}/kanban`)}
+                        />
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <EmptyState
+                    icon={FolderKanban}
+                    title="Chưa có dự án trong phạm vi"
+                    description="Các dự án được giao cho nhóm sẽ xuất hiện tại đây."
+                    action={<button type="button" onClick={() => navigate('/projects')} className="role-accent-text text-sm font-semibold hover:underline">Mở danh sách dự án</button>}
+                  />
+                )}
               </article>
 
               <article className="rounded-3xl border border-slate-200 bg-white/90 p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/80">
@@ -826,7 +806,7 @@ const ManagerDashboardPage: React.FC = () => {
                   <Clock3 className="h-5 w-5 text-cyan-500" />
                 </div>
                 <div className="space-y-3">
-                  {(data?.recentTasks ?? []).map((task) => (
+                  {(data?.recentTasks ?? []).length ? (data?.recentTasks ?? []).map((task) => (
                     <button
                       key={task.id}
                       type="button"
@@ -841,7 +821,9 @@ const ManagerDashboardPage: React.FC = () => {
                         {formatPriority(task.priority)}
                       </span>
                     </button>
-                  ))}
+                  )) : (
+                    <EmptyState icon={Clock3} title="Chưa có hoạt động gần đây" description="Cập nhật mới của nhóm sẽ xuất hiện tại đây." compact />
+                  )}
                 </div>
               </article>
             </section>
