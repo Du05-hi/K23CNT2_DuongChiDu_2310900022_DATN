@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import type { CSSProperties } from 'react';
 import { Outlet, NavLink, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -36,6 +36,7 @@ import ActivityAndFocusDrawer from './ActivityAndFocusDrawer';
 import RoleBadge from './RoleBadge';
 import EmployeeShell from './EmployeeShell';
 import ManagerShell from './ManagerShell';
+import AdminShell from './AdminShell';
 import { useRoleTheme, type AppRole } from '@/hooks/useRoleTheme';
 
 interface LayoutNavItem {
@@ -51,6 +52,8 @@ export const AppLayout: React.FC = () => {
   const navigate = useNavigate();
   const { user, logout, fetchCurrentUser } = useAuth();
   const [avatarError, setAvatarError] = useState(false);
+  const themePreferenceChanged = useRef(false);
+  const initializedRole = useRef<AppRole | null>(null);
 
   useEffect(() => {
     setAvatarError(false);
@@ -76,6 +79,19 @@ export const AppLayout: React.FC = () => {
     '--role-accent-soft': theme.accentSoft,
     '--role-accent-dark': theme.accentDark,
   } as CSSProperties;
+  useEffect(() => {
+    if (!user?.role || initializedRole.current === user.role) return;
+    initializedRole.current = user.role;
+    if (user.role === 'ADMIN' && !themePreferenceChanged.current && currentTheme !== 'dark') {
+      dispatch(setTheme('dark'));
+    }
+  }, [currentTheme, dispatch, user?.role]);
+
+  const handleToggleTheme = () => {
+    themePreferenceChanged.current = true;
+    dispatch(setTheme(currentTheme === 'dark' ? 'light' : 'dark'));
+  };
+
   const homePath = user?.role === 'ADMIN'
     ? '/admin'
     : user?.role === 'MANAGER'
@@ -154,7 +170,7 @@ export const AppLayout: React.FC = () => {
         style={roleStyle}
         user={user}
         theme={currentTheme}
-        onToggleTheme={() => dispatch(setTheme(currentTheme === 'dark' ? 'light' : 'dark'))}
+        onToggleTheme={handleToggleTheme}
         onLogout={() => void logout()}
         activityFeedOpen={activityFeedOpen}
         onToggleActivity={() => dispatch(toggleActivityFeed())}
@@ -172,7 +188,7 @@ export const AppLayout: React.FC = () => {
         style={roleStyle}
         user={user}
         theme={currentTheme}
-        onToggleTheme={() => dispatch(setTheme(currentTheme === 'dark' ? 'light' : 'dark'))}
+        onToggleTheme={handleToggleTheme}
         onLogout={() => void logout()}
         activityFeedOpen={activityFeedOpen}
         onToggleActivity={() => dispatch(toggleActivityFeed())}
@@ -183,10 +199,23 @@ export const AppLayout: React.FC = () => {
     );
   }
 
-  const handleToggleTheme = () => {
-    const nextTheme = currentTheme === 'dark' ? 'light' : 'dark';
-    dispatch(setTheme(nextTheme));
-  };
+  if (role === 'ADMIN') {
+    return (
+      <AdminShell
+        role={role}
+        style={roleStyle}
+        user={user}
+        theme={currentTheme}
+        onToggleTheme={handleToggleTheme}
+        onLogout={() => void logout()}
+        activityFeedOpen={activityFeedOpen}
+        onToggleActivity={() => dispatch(toggleActivityFeed())}
+        onCloseActivity={() => dispatch(toggleActivityFeed(false))}
+      >
+        <Outlet />
+      </AdminShell>
+    );
+  }
 
   return (
     <div

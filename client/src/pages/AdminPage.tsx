@@ -50,7 +50,12 @@ import {
 } from 'recharts';
 import toast from 'react-hot-toast';
 import { User, Role, Department, Project, ActivityLog } from '../types';
-import { apiClient } from '@/services/apiClient';
+import { apiClient, unwrap } from '@/services/apiClient';
+import { useSocket } from '@/hooks/useSocket';
+import EmptyState from '@/components/ui/EmptyState';
+import PageHeader from '@/components/ui/PageHeader';
+import StatTile from '@/components/ui/StatTile';
+import { activityActionLabel, activityEntityLabel } from '@/utils/activityLabels';
 import { useAppSelector } from '../store';
 import { AdminAuditLogsTab } from '../components/AdminAuditLogsTab';
 
@@ -121,6 +126,7 @@ const actionBadgeStyles: Record<string, string> = {
 
 export const AdminPage: React.FC = () => {
   const { user: currentUser } = useAppSelector((state) => state.auth);
+  const { socket } = useSocket();
   const isAdmin = currentUser?.role === 'ADMIN';
   const [activeTab, setActiveTab] = useState<'users' | 'departments' | 'stats' | 'audit'>('audit');
   const [deptViewMode, setDeptViewMode] = useState<'grid' | 'organogram'>('grid');
@@ -194,11 +200,13 @@ export const AdminPage: React.FC = () => {
       ]);
 
       if (usersRes.status === 'fulfilled') {
-        setUsers(Array.isArray(usersRes.value.data) ? usersRes.value.data : []);
+        const result = unwrap<User[]>(usersRes.value);
+        setUsers(Array.isArray(result) ? result : []);
       }
       if (deptsRes.status === 'fulfilled') {
+        const result = unwrap<Array<Department & { _count: { users: number; projects: number } }>>(deptsRes.value);
         setDepartments(
-          (Array.isArray(deptsRes.value.data) ? deptsRes.value.data : []).map((dept) => ({
+          (Array.isArray(result) ? result : []).map((dept) => ({
             ...dept,
             userCount: dept._count?.users ?? 0,
             projectCount: dept._count?.projects ?? 0,
@@ -206,16 +214,18 @@ export const AdminPage: React.FC = () => {
         );
       }
       if (statsRes.status === 'fulfilled') {
-        setDashboardStats(statsRes.value.data);
+        setDashboardStats(unwrap<DashboardStatsData>(statsRes.value));
       }
       if (healthRes.status === 'fulfilled') {
-        setSystemHealth(healthRes.value.data);
+        setSystemHealth(unwrap<SystemHealthData>(healthRes.value));
       }
       if (logsRes.status === 'fulfilled') {
-        setAuditLogs(Array.isArray(logsRes.value.data) ? logsRes.value.data : []);
+        const result = unwrap<ActivityLog[]>(logsRes.value);
+        setAuditLogs(Array.isArray(result) ? result : []);
       }
       if (projectsRes.status === 'fulfilled') {
-        setProjects(Array.isArray(projectsRes.value.data) ? projectsRes.value.data : []);
+        const result = unwrap<Project[]>(projectsRes.value);
+        setProjects(Array.isArray(result) ? result : []);
       }
     } catch (error) {
       console.error('Không thể tải toàn bộ dữ liệu quản trị:', error);
@@ -229,6 +239,51 @@ export const AdminPage: React.FC = () => {
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  const refreshAuditTimeline = useCallback(async () => {
+    try {
+      const response = await apiClient.get<ActivityLog[]>('/users/audit-logs', { params: { limit: 100 } });
+      const result = unwrap<unknown>(response);
+      if (!Array.isArray(result)) {
+        throw new TypeError('API nhật ký không trả về danh sách hợp lệ.');
+      }
+      setAuditLogs(result);
+    } catch (error) {
+      console.error('Không thể đồng bộ luồng nhật ký quản trị:', error);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!socket) return;
+    const activityEvents = [
+      'task:created',
+      'task:updated',
+      'task:deleted',
+      'task:status_changed',
+      'task:comment_added',
+      'task:worklog_added',
+      'task:completed',
+      'projects:changed',
+      'project:status_changed',
+      'calendar:refresh',
+    ];
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+    const refreshInterval = setInterval(() => {
+      void refreshAuditTimeline();
+    }, 30_000);
+    const scheduleAuditRefresh = () => {
+      if (refreshTimer) clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => {
+        void refreshAuditTimeline();
+      }, 250);
+    };
+    activityEvents.forEach((event) => socket.on(event, scheduleAuditRefresh));
+    return () => {
+      if (refreshTimer) clearTimeout(refreshTimer);
+      clearInterval(refreshInterval);
+      activityEvents.forEach((event) => socket.off(event, scheduleAuditRefresh));
+    };
+  }, [refreshAuditTimeline, socket]);
 
   // Filtered Users
   const filteredUsers = useMemo(() => {
@@ -504,166 +559,158 @@ export const AdminPage: React.FC = () => {
   const adminUsers = useMemo(() => users.filter((u) => u.role === 'ADMIN'), [users]);
 
   return (
-    <div className="role-home role-home-admin min-h-screen bg-slate-50/50 p-4 transition-colors duration-200 dark:bg-slate-950 sm:p-6 lg:p-8 space-y-8">
-      {/* ============================================================== */}
-      {/* 1. TOP HEADER - ENTERPRISE CONTROL CENTER */}
-      {/* ============================================================== */}
-      <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
-        <div>
-          <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-            <span className="role-badge inline-flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4" />
-              Điều hành hệ thống
-            </span>
-          </div>
-          <h1 className="text-2xl md:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-            Tổng quan hệ thống
-          </h1>
-          <p className="text-xs md:text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Theo dõi người dùng, tổ chức, dự án, tình trạng hệ thống và nhật ký hoạt động.
-          </p>
-        </div>
+    <div className="role-home role-home-admin space-y-5 text-slate-800 transition-colors duration-200 dark:text-slate-100">
+      <PageHeader
+        eyebrow="Quản trị hệ thống"
+        title="Phòng điều khiển"
+        description="Theo dõi sức khỏe hệ thống, nhân sự, dự án và hoạt động quản trị."
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => void loadData(true)}
+              disabled={isRefreshing}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 disabled:opacity-50"
+              title="Làm mới toàn bộ dữ liệu"
+            >
+              <RefreshCw className={`h-4 w-4 ${isRefreshing ? 'animate-spin role-accent-text' : ''}`} />
+              {isRefreshing ? 'Đang đồng bộ...' : 'Làm mới'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsCreateUserModalOpen(true)}
+              className="role-accent-gradient inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-md transition hover:brightness-110"
+            >
+              <UserPlus className="h-4 w-4" />
+              Thêm người dùng
+            </button>
+          </>
+        }
+      />
 
-        <div className="flex items-center gap-3 self-start md:self-center">
-          <button
-            type="button"
-            onClick={() => void loadData(true)}
-            disabled={isRefreshing}
-            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-2xl border border-slate-200 bg-white/90 text-slate-700 shadow-sm transition hover:bg-slate-100 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-50"
-            title="Làm mới toàn bộ dữ liệu"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin role-accent-text' : ''}`} />
-            <span>{isRefreshing ? 'Đang đồng bộ...' : 'Làm mới'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setIsCreateUserModalOpen(true)}
-            className="role-accent-gradient flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-2xl text-white shadow-md transition hover:brightness-110 cursor-pointer"
-          >
-            <UserPlus className="w-4 h-4" />
-            <span>Thêm Người Dùng</span>
-          </button>
-        </div>
-      </header>
-
-      {/* ============================================================== */}
-      {/* 2. TOP 4 SYSTEM METRIC STAT CARDS (WITH DRILL-DOWN MODALS) */}
-      {/* ============================================================== */}
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {/* Card 1: Users */}
-        <button
-          type="button"
+      <section aria-label="Chỉ số hệ thống" className="grid grid-cols-12 gap-2.5">
+        <StatTile
+          label="Người dùng"
+          value={isLoading ? '—' : dashboardStats?.users.total ?? users.length}
+          icon={Users}
+          hint={`${dashboardStats?.users.active ?? users.filter((user) => user.isActive).length} hoạt động · ${dashboardStats?.users.inactive ?? users.filter((user) => !user.isActive).length} đã khóa`}
+          dense
           onClick={() => setDrillDownModal('users')}
-          className="role-accent-hover-border group rounded-3xl border border-slate-200 bg-white/90 p-5 text-left shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900/80 cursor-pointer"
-        >
-          <div className="flex items-center justify-between text-sm text-slate-500 dark:text-slate-400">
-            <span className="role-accent-text font-medium">Người dùng</span>
-            <div className="role-accent-bg-soft role-accent-text p-2.5 rounded-2xl group-hover:bg-[var(--role-accent)] group-hover:text-white transition-colors">
-              <Users className="h-5 w-5" />
-            </div>
-          </div>
-          <div className="mt-5 flex items-end justify-between gap-3">
-            <div>
-              <p className="text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-                {dashboardStats?.users.total ?? users.length}
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
-                  {dashboardStats?.users.active ?? users.filter((u) => u.isActive).length} hoạt động
-                </span>{' '}
-                • {dashboardStats?.users.inactive ?? users.filter((u) => !u.isActive).length} đã khóa
-              </p>
-            </div>
-            <span className="role-accent-border role-accent-bg-soft role-accent-text group-hover:bg-[var(--role-accent)] group-hover:text-white rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider transition-colors">
-              Chi tiết →
-            </span>
-          </div>
-        </button>
-
-        {/* Card 2: Departments */}
-        <button
-          type="button"
+          className="col-span-6 rounded-xl border-slate-200 bg-white shadow-none dark:border-slate-800 dark:bg-[#151720] sm:col-span-3"
+        />
+        <StatTile
+          label="Phòng ban"
+          value={isLoading ? '—' : dashboardStats?.departments.total ?? departments.length}
+          icon={Building}
+          hint="Cơ cấu tổ chức"
+          dense
           onClick={() => setDrillDownModal('departments')}
-          className="role-accent-hover-border group rounded-3xl border border-slate-200 bg-white/90 p-5 text-left shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900/80 cursor-pointer"
-        >
-          <div className="flex items-center justify-between text-sm text-slate-500 dark:text-slate-400">
-            <span className="role-accent-text font-medium">Phòng ban</span>
-            <div className="role-accent-bg-soft role-accent-text p-2.5 rounded-2xl group-hover:bg-[var(--role-accent)] group-hover:text-white transition-colors">
-              <Building className="h-5 w-5" />
-            </div>
-          </div>
-          <div className="mt-5 flex items-end justify-between gap-3">
-            <div>
-              <p className="text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-                {departments.length}
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                Cơ cấu tổ chức
-              </p>
-            </div>
-            <span className="role-accent-border role-accent-bg-soft role-accent-text group-hover:bg-[var(--role-accent)] group-hover:text-white rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider transition-colors">
-              Cơ cấu →
-            </span>
-          </div>
-        </button>
-
-        {/* Card 3: Projects */}
-        <button
-          type="button"
+          className="col-span-6 rounded-xl border-slate-200 bg-white shadow-none dark:border-slate-800 dark:bg-[#151720] sm:col-span-3"
+        />
+        <StatTile
+          label="Dự án"
+          value={isLoading ? '—' : dashboardStats?.projects.total ?? projects.length}
+          icon={FolderKanban}
+          hint={`Hoàn thành ${dashboardStats?.tasks.completionRate ?? '—'}%`}
+          dense
           onClick={() => setDrillDownModal('projects')}
-          className="role-accent-hover-border group rounded-3xl border border-slate-200 bg-white/90 p-5 text-left shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900/80 cursor-pointer"
-        >
-          <div className="flex items-center justify-between text-sm text-slate-500 dark:text-slate-400">
-            <span className="role-accent-text font-medium">Dự án</span>
-            <div className="role-accent-bg-soft role-accent-text p-2.5 rounded-2xl group-hover:bg-[var(--role-accent)] group-hover:text-white transition-colors">
-              <FolderKanban className="h-5 w-5" />
-            </div>
-          </div>
-          <div className="mt-5 flex items-end justify-between gap-3">
-            <div>
-              <p className="text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-                {dashboardStats?.projects.total ?? projects.length}
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                {dashboardStats?.tasks.completionRate ?? 0}% công việc hoàn thành
-              </p>
-            </div>
-            <span className="role-accent-border role-accent-bg-soft role-accent-text group-hover:bg-[var(--role-accent)] group-hover:text-white rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider transition-colors">
-              Tiến độ →
-            </span>
-          </div>
-        </button>
-
-        {/* Card 4: System Health */}
-        <button
-          type="button"
+          className="col-span-6 rounded-xl border-slate-200 bg-white shadow-none dark:border-slate-800 dark:bg-[#151720] sm:col-span-3"
+        />
+        <StatTile
+          label="Hệ thống"
+          value={systemHealth?.status === 'ONLINE' ? 'ONLINE' : systemHealth?.status ?? (isLoading ? '…' : '—')}
+          icon={Activity}
+          hint={`DB ping ${systemHealth?.database?.latencyMs != null ? `${systemHealth.database.latencyMs}ms` : '—'}`}
+          dense
           onClick={() => setDrillDownModal('system')}
-          className="role-accent-hover-border group rounded-3xl border border-slate-200 bg-white/90 p-5 text-left shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900/80 cursor-pointer"
-        >
-          <div className="flex items-center justify-between text-sm text-slate-500 dark:text-slate-400">
-            <span className="role-accent-text font-medium">Trạng thái hệ thống</span>
-            <div className="p-2.5 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 group-hover:bg-emerald-500 group-hover:text-white transition-colors">
-              <Activity className="h-5 w-5" />
-            </div>
-          </div>
-          <div className="mt-5 flex items-end justify-between gap-3">
+          className="col-span-6 rounded-xl border-slate-200 bg-white shadow-none dark:border-slate-800 dark:bg-[#151720] sm:col-span-3"
+        />
+      </section>
+
+      <section aria-label="Nhân sự và luồng hoạt động" className="grid grid-cols-12 gap-3">
+        <article className="col-span-12 min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-[#151720] xl:col-span-5">
+          <div className="mb-3 flex items-center justify-between gap-3">
             <div>
-              <div className="flex items-center gap-1.5">
-                <span className="h-3 w-3 rounded-full bg-emerald-500 inline-block animate-pulse" />
-                <p className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-                  {systemHealth?.status === 'ONLINE' ? 'Trực Tuyến' : 'Ổn Định'}
-                </p>
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                Phản hồi DB: {systemHealth?.database.latencyMs ?? 2}ms • Hoạt động {systemHealth?.server.uptimeFormatted ?? '—'}
-              </p>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] role-accent-text">Tài khoản</p>
+              <h2 className="mt-1 text-base font-bold text-slate-900 dark:text-white">Nhân sự gần đây</h2>
             </div>
-            <span className="rounded-full bg-emerald-500/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-300 border border-emerald-500/20 group-hover:bg-emerald-500 group-hover:text-white transition-colors">
-              Tình trạng →
-            </span>
+            <button type="button" onClick={() => setActiveTab('users')} className="role-accent-text text-xs font-semibold hover:underline">
+              Quản lý người dùng
+            </button>
           </div>
-        </button>
+          {users.length ? (
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              {users.slice(0, 5).map((person) => (
+                <button
+                  type="button"
+                  key={person.id}
+                  onClick={() => setActiveTab('users')}
+                  className="flex w-full min-w-0 items-center gap-3 py-3 text-left transition hover:bg-slate-50 dark:hover:bg-white/[0.03]"
+                >
+                  <span className="role-accent-gradient flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl text-xs font-bold text-white">
+                    {person.avatar ? <img src={person.avatar} alt="" className="h-full w-full object-cover" /> : person.name.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase()}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold text-slate-800 dark:text-slate-100">{person.name}</span>
+                    <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{person.email}</span>
+                  </span>
+                  <span className={`hidden shrink-0 rounded-full px-2 py-1 text-[10px] font-semibold sm:inline-flex ${roleBadgeStyles[person.role]}`}>
+                    {roleDisplayNames[person.role]}
+                  </span>
+                  <span className={`h-2 w-2 shrink-0 rounded-full ${person.isActive ? 'bg-emerald-500' : 'bg-rose-500'}`} title={person.isActive ? 'Đang hoạt động' : 'Đã khóa'} />
+                </button>
+              ))}
+            </div>
+          ) : (
+            <EmptyState
+              icon={Users}
+              title={isLoading ? 'Đang tải nhân sự' : 'Chưa có tài khoản để hiển thị'}
+              description={isLoading ? 'Danh sách sẽ xuất hiện trong giây lát.' : 'Tạo tài khoản mới để bắt đầu quản lý nhân sự.'}
+              action={!isLoading && <button type="button" onClick={() => setIsCreateUserModalOpen(true)} className="role-accent-text text-sm font-semibold hover:underline">Thêm người dùng</button>}
+              compact
+            />
+          )}
+        </article>
+
+        <article className="col-span-12 min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-[#151720] xl:col-span-7">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] role-accent-text">Nhật ký hệ thống</p>
+              <h2 className="mt-1 text-base font-bold text-slate-900 dark:text-white">Luồng hoạt động</h2>
+            </div>
+            <button type="button" onClick={() => setActiveTab('audit')} className="role-accent-text text-xs font-semibold hover:underline">
+              Mở nhật ký
+            </button>
+          </div>
+          {auditLogs.length ? (
+            <ol className="space-y-1">
+              {auditLogs.slice(0, 7).map((log) => (
+                <li key={log.id} className="relative flex gap-3 rounded-xl px-2 py-2.5 hover:bg-slate-50 dark:hover:bg-white/[0.03]">
+                  <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-violet-500 ring-4 ring-violet-500/10" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${actionBadgeStyles[log.action] || 'border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'}`}>
+                        {activityActionLabel(log.action)}
+                      </span>
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400">{log.user?.name || 'Hệ thống'}</span>
+                    </div>
+                    <p className="mt-1 break-words text-xs text-slate-700 dark:text-slate-300">{log.description}</p>
+                    <p className="mt-1 font-mono text-[10px] text-slate-400">
+                      {activityEntityLabel(log.entityType)} · {new Date(log.createdAt).toLocaleString('vi-VN')}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <EmptyState
+              icon={Activity}
+              title={isLoading ? 'Đang đồng bộ nhật ký' : 'Chưa có hoạt động mới'}
+              description={isLoading ? 'Các sự kiện sẽ xuất hiện tại đây.' : 'Hoạt động quản trị sẽ được ghi nhận và hiển thị ở đây.'}
+              compact
+            />
+          )}
+        </article>
       </section>
 
       {/* ============================================================== */}
@@ -1496,14 +1543,14 @@ export const AdminPage: React.FC = () => {
                             </td>
                             <td className="py-3 px-4">
                               <span className={`inline-block px-2.5 py-1 rounded-full text-[10px] font-bold border ${style}`}>
-                                {log.action}
+                                {activityActionLabel(log.action)}
                               </span>
                             </td>
                             <td className="py-3 px-4 text-slate-700 dark:text-slate-300 font-medium">
                               {log.description}
                             </td>
                             <td className="py-3 px-4 text-slate-400 text-[11px] font-mono">
-                              {log.entityType} ({log.entityId.slice(0, 8)}...)
+                              {activityEntityLabel(log.entityType)} ({log.entityId.slice(0, 8)}...)
                             </td>
                           </tr>
                         );

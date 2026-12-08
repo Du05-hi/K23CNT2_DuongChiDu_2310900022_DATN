@@ -40,6 +40,10 @@ const actionLabels: Record<string, string> = {
   APPROVAL_REJECTED: 'Từ chối đơn',
   BATCH_REVIEW_APPROVALS: 'Xử lý hàng loạt đơn',
   UPDATE_TASK: 'Cập nhật công việc qua đơn',
+  UPDATE_APPROVAL: 'Cập nhật đơn đề xuất',
+  PAYROLL_PERIOD_LOCKED: 'Khóa kỳ lương',
+  PAYROLL_PERIOD_UNLOCKED: 'Mở khóa kỳ lương',
+  AUDIT_MASK_TEST: 'Kiểm tra che dữ liệu nhật ký',
 };
 
 const entityTypeLabels: Record<string, string> = {
