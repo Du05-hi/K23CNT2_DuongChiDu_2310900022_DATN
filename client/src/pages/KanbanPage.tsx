@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import confetti from 'canvas-confetti';
 import {
@@ -69,7 +69,8 @@ import CountdownBadge from '@/components/ui/CountdownBadge';
 import { formatDateTime, fromDatetimeLocalToIso } from '@/utils/deadline';
 import { apiClient, unwrap } from '@/services/apiClient';
 import type { User } from '@/types';
-import VoiceCommandModal, { type ParsedVoiceCommand } from '@/components/calendar/VoiceCommandModal';
+import VoiceCommandModal from '@/components/calendar/VoiceCommandModal';
+import type { ParsedVoiceCommand } from '@/components/calendar/voiceCommandUtils';
 import WorkloadHeatmapModal from '@/components/workload/WorkloadHeatmapModal';
 
 interface KanbanTask {
@@ -164,7 +165,7 @@ export const KanbanPage: React.FC = () => {
 
   const navigate = useNavigate();
   const missingProjectRedirected = useRef(false);
-  const redirectMissingProject = (error: unknown) => {
+  const redirectMissingProject = useCallback((error: unknown) => {
     const responseStatus =
       typeof error === 'object' && error !== null && 'response' in error
         ? (error as { response?: { status?: number } }).response?.status
@@ -174,7 +175,7 @@ export const KanbanPage: React.FC = () => {
     toast.info('Dự án không tồn tại. Đã quay về Lịch.');
     navigate('/calendar', { replace: true });
     return true;
-  };
+  }, [navigate]);
   const { joinProject, leaveProject, socket } = useSocket();
   const { user } = useAuth();
   const canManageTasks = user?.role === 'ADMIN' || user?.role === 'MANAGER';
@@ -309,10 +310,10 @@ export const KanbanPage: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [projectId]);
+  }, [projectId, redirectMissingProject]);
 
   // 3. Fetch Tasks
-  const loadProjectTasks = () => {
+  const loadProjectTasks = useCallback(() => {
     if (!projectId) {
       setTasks([]);
       return;
@@ -340,11 +341,11 @@ export const KanbanPage: React.FC = () => {
         console.error('Không thể tải công việc của dự án:', error);
         toast.error('Không thể tải danh sách công việc.');
       });
-  };
+  }, [projectId, redirectMissingProject]);
 
   useEffect(() => {
     loadProjectTasks();
-  }, [projectId]);
+  }, [loadProjectTasks]);
 
   const handleVoiceCommand = async (cmd: ParsedVoiceCommand) => {
     if (cmd.actionType === 'CREATE_TASK' && projectId) {
@@ -1417,11 +1418,6 @@ export const KanbanPage: React.FC = () => {
       {selectedTaskId && (
         <TaskDetailsModal
           taskId={selectedTaskId}
-          canEditSubtasks={
-            canManageTasks ||
-            tasks.find((task) => task.id === selectedTaskId)?.assigneeId === user?.id
-          }
-          canAssignTask={canManageTasks}
           usersList={users}
           onTaskUpdated={(updatedTask) => {
             setTasks((current) =>

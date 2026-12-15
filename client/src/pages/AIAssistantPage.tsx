@@ -34,7 +34,8 @@ import { useAuth } from '../hooks/useAuth';
 import taskService, { type UserSummary } from '@/services/taskService';
 import aiService, { type AiMeta } from '@/services/aiService';
 import TaskDetailsModal from '@/components/TaskDetailsModal';
-import VoiceCommandModal, { type ParsedVoiceCommand } from '@/components/calendar/VoiceCommandModal';
+import VoiceCommandModal from '@/components/calendar/VoiceCommandModal';
+import type { ParsedVoiceCommand } from '@/components/calendar/voiceCommandUtils';
 
 interface GeneratedSubtask {
   id: string;
@@ -1139,8 +1140,6 @@ export const AIAssistantPage: React.FC = () => {
       {selectedTaskId && (
         <TaskDetailsModal
           taskId={selectedTaskId}
-          canEditSubtasks={true}
-          canAssignTask={canManageTasks}
           usersList={usersList}
           onTaskUpdated={() => {
             toast.success('Đã cập nhật công việc!');

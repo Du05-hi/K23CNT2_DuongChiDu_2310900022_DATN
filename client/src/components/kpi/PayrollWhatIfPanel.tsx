@@ -72,19 +72,41 @@ export const PayrollWhatIfPanel: React.FC<PayrollWhatIfPanelProps> = ({
   } | null>(null);
   const [calculating, setCalculating] = useState(false);
 
+  const selectedRecordUserId = selectedRecord?.userId;
+  const selectedManagementHours = selectedRecord?.managementHours;
+  const selectedProjectHours = selectedRecord?.projectHours;
+  const selectedRdHours = selectedRecord?.rdHours;
+  const selectedRdCappedHours = selectedRecord?.rdCappedHours;
+  const selectedSeniorityLevel = selectedRecord?.seniorityLevel;
+  const selectedStandardHourRate = selectedRecord?.standardHourRate;
+  const selectedProjectHourRate = selectedRecord?.projectHourRate;
+  const selectedProjectScaleFactor = selectedRecord?.projectScaleFactor;
+  const selectedKpiRank = selectedRecord?.kpiRank;
+
   // Đồng bộ giá trị đầu vào thật khi đổi nhân viên
   useEffect(() => {
-    if (!selectedRecord) return;
-    setManagementHours(Math.round(selectedRecord.managementHours || 0));
-    setProjectHours(Math.round(selectedRecord.projectHours || 0));
-    setRdHours(Math.round(selectedRecord.rdHours || selectedRecord.rdCappedHours || 0));
-    setSeniorityLevel(selectedRecord.seniorityLevel || 'MIDDLE');
-    setStandardHourRate(selectedRecord.standardHourRate || 100000);
-    setProjectHourRate(selectedRecord.projectHourRate || 180000);
-    setProjectScaleFactor(selectedRecord.projectScaleFactor || 1.2);
-    const r = (selectedRecord.kpiRank || 'B').toUpperCase();
+    if (!selectedRecordUserId) return;
+    setManagementHours(Math.round(selectedManagementHours || 0));
+    setProjectHours(Math.round(selectedProjectHours || 0));
+    setRdHours(Math.round(selectedRdHours || selectedRdCappedHours || 0));
+    setSeniorityLevel(selectedSeniorityLevel || 'MIDDLE');
+    setStandardHourRate(selectedStandardHourRate || 100000);
+    setProjectHourRate(selectedProjectHourRate || 180000);
+    setProjectScaleFactor(selectedProjectScaleFactor || 1.2);
+    const r = (selectedKpiRank || 'B').toUpperCase();
     setKpiRank((['S', 'A', 'B', 'C', 'D'].includes(r) ? r : 'B') as 'S' | 'A' | 'B' | 'C' | 'D');
-  }, [selectedRecord?.userId]);
+  }, [
+    selectedRecordUserId,
+    selectedManagementHours,
+    selectedProjectHours,
+    selectedRdHours,
+    selectedRdCappedHours,
+    selectedSeniorityLevel,
+    selectedStandardHourRate,
+    selectedProjectHourRate,
+    selectedProjectScaleFactor,
+    selectedKpiRank,
+  ]);
 
   // Debounce 300ms gọi API mô phỏng thật từ payrollEngine (KHÔNG lưu DB)
   useEffect(() => {

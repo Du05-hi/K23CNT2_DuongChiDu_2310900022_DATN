@@ -13,6 +13,29 @@ const optionalDateString = z
   )
   .optional();
 
+const optionalTaskHours = z.preprocess(
+  (value) => (value === null || value === '' ? null : value),
+  z.coerce
+    .number()
+    .min(0, 'Số giờ không được âm.')
+    .max(10000, 'Số giờ quá lớn.')
+    .nullable()
+).optional();
+
+export const TASK_STATUSES = ['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE'] as const;
+
+const optionalTaskPosition = z.preprocess(
+  (value) => {
+    if (typeof value !== 'string') return value;
+    const trimmed = value.trim();
+    return trimmed ? Number(trimmed) : Number.NaN;
+  },
+  z
+    .number({ message: 'Vị trí công việc phải là số nguyên không âm.' })
+    .min(0, 'Vị trí công việc phải là số nguyên không âm.')
+    .refine(Number.isInteger, 'Vị trí công việc phải là số nguyên không âm.')
+).optional();
+
 export const loginSchema = z.object({
   email: z
     .string('Vui lòng nhập email.')
@@ -99,12 +122,8 @@ export const updateTaskSchema = z
     category: z.enum(['CORE_PROJECT', 'RD', 'OPERATIONS']).optional(),
     startDate: optionalDateString,
     dueDate: optionalDateString,
-    estimatedHours: z.coerce
-      .number()
-      .min(0, 'Giờ ước tính không được âm.')
-      .max(10000, 'Giờ ước tính quá lớn.')
-      .optional()
-      .nullable(),
+    estimatedHours: optionalTaskHours,
+    actualHours: optionalTaskHours,
   })
   .passthrough()
   .refine(
@@ -120,6 +139,16 @@ export const updateTaskSchema = z
     },
     { message: 'Ngày bắt đầu phải nhỏ hơn hoặc bằng hạn chót.', path: ['startDate'] }
   );
+
+export const updateTaskStatusSchema = z
+  .object({
+    status: z.enum(TASK_STATUSES, {
+      message: 'Trạng thái công việc không hợp lệ. Chỉ hỗ trợ TODO, IN_PROGRESS, REVIEW, DONE.',
+    }),
+    position: optionalTaskPosition,
+    rejectReason: z.string().nullable().optional(),
+  })
+  .passthrough();
 
 export const logWorkSchema = z
   .object({

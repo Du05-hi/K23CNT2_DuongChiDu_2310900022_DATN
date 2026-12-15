@@ -1,4 +1,5 @@
 import React, { FormEvent, useEffect, useState, useRef } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Check,
   Download,
@@ -46,45 +47,87 @@ import taskService, {
   type TaskChecklist,
   type TaskDependency,
   type DependencyType,
+  type UpdateTaskDto,
 } from '../services/taskService';
 import { useAuth } from '../hooks/useAuth';
+import { useTaskPermissions } from '../hooks/useTaskPermissions';
+import { apiClient } from '../services/apiClient';
 import CountdownBadge from './ui/CountdownBadge';
 
 interface TaskDetailsModalProps {
   taskId: string;
-  canEditSubtasks: boolean;
-  canAssignTask: boolean;
-  usersList: UserSummary[];
+  canEditSubtasks?: boolean;
+  canAssignTask?: boolean;
+  usersList?: UserSummary[];
   onTaskUpdated: (task: Task) => void;
   onClose: () => void;
 }
 
+const personalStatusLabels: Record<TaskStatus, string> = {
+  TODO: 'Cần làm',
+  IN_PROGRESS: 'Đang làm',
+  REVIEW: 'Chờ nghiệm thu',
+  DONE: 'Hoàn thành',
+};
+
+function toLocalDateTimeInput(value: string | Date): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
+function formatPersonalDateTime(value?: string | Date | null): string {
+  if (!value) return '—';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? '—'
+    : date.toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
+}
+
 const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
   taskId,
-  canEditSubtasks,
-  canAssignTask,
-  usersList,
+  canEditSubtasks: canEditSubtasksOverride,
+  canAssignTask: canAssignTaskOverride,
+  usersList = [],
   onTaskUpdated,
   onClose,
 }) => {
   const { user } = useAuth();
+  const queryClient = useQueryClient();
   const [task, setTask] = useState<Task | null>(null);
-  const canEditOwnPersonalTask = task?.isPersonal === true && task.createdById === user?.id;
+  const permissions = useTaskPermissions(task, user);
+  const canEditOwnPersonalTask = permissions.isOwnPersonal;
+  const canAssignTask = canAssignTaskOverride ?? permissions.canAssign;
   const canEditTaskMetadata = canAssignTask || canEditOwnPersonalTask;
-  const canEditTaskSubtasks = canEditSubtasks && !task?.isPersonal;
+  const canEditTaskSubtasks = canEditSubtasksOverride ?? permissions.canEditSubtasks;
+  const [loadedUsers, setLoadedUsers] = useState<UserSummary[]>([]);
+  const effectiveUsers = usersList.length > 0 ? usersList : loadedUsers;
   const [assigneeId, setAssigneeId] = useState('');
   const [reviewerId, setReviewerId] = useState('');
   const [milestoneId, setMilestoneId] = useState('');
   const [category, setCategory] = useState<TaskCategory>('CORE_PROJECT');
   const [priority, setPriority] = useState<TaskPriority>('MEDIUM');
   const [estimatedHours, setEstimatedHours] = useState<number | ''>('');
+  const [actualHours, setActualHours] = useState<number | ''>('');
   const [kpiBonusScore, setKpiBonusScore] = useState<number>(0);
   const [kpiPenaltyScore, setKpiPenaltyScore] = useState<number>(0);
   const [startDate, setStartDate] = useState<string>('');
+  const [dueDateTime, setDueDateTime] = useState<string>('');
+  const [titleDraft, setTitleDraft] = useState('');
+  const [descriptionDraft, setDescriptionDraft] = useState('');
+  const [newSubTaskTitle, setNewSubTaskTitle] = useState('');
+  const [isSavingPersonalTitle, setIsSavingPersonalTitle] = useState(false);
+  const [isSavingPersonalDescription, setIsSavingPersonalDescription] = useState(false);
+  const [isAddingPersonalSubTask, setIsAddingPersonalSubTask] = useState(false);
+  const titleInputRef = useRef<HTMLInputElement>(null);
+  const titleSaveInProgress = useRef(false);
   const [isSavingMeta, setIsSavingMeta] = useState(false);
 
   // Tab switch: 'comments' | 'audit' | 'worklogs'
   const [activeRightTab, setActiveRightTab] = useState<'comments' | 'audit' | 'worklogs'>('comments');
+  const [activeMainTab, setActiveMainTab] = useState<
+    'overview' | 'checklist' | 'dependencies' | 'comments' | 'advanced'
+  >('overview');
 
   // Comment state
   const [commentText, setCommentText] = useState('');
@@ -129,11 +172,30 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
   const [showWbsForm, setShowWbsForm] = useState(false);
 
   useEffect(() => {
+    if (!canAssignTask || usersList.length > 0 || task?.isPersonal) return;
+    let active = true;
+    apiClient
+      .get<UserSummary[]>('/users', { params: { limit: 1000, isActive: true } })
+      .then(({ data }) => {
+        if (active) setLoadedUsers(Array.isArray(data) ? data : []);
+      })
+      .catch((error: unknown) => {
+        console.error('Không thể tải danh sách người dùng cho chi tiết công việc:', error);
+        toast.error('Không thể tải danh sách người dùng.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [canAssignTask, task?.isPersonal, usersList.length]);
+
+  useEffect(() => {
     setCurrentTaskId(taskId);
   }, [taskId]);
 
   const [deletingAttachmentId, setDeletingAttachmentId] = useState<string | null>(null);
   const [attachmentPreviewUrls, setAttachmentPreviewUrls] = useState<Record<string, string>>({});
+  const attachmentPreviewUrlsRef = useRef(attachmentPreviewUrls);
+  attachmentPreviewUrlsRef.current = attachmentPreviewUrls;
   const attachmentInputRef = useRef<HTMLInputElement>(null);
 
   // Log Work Modal state
@@ -152,6 +214,8 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
   useEffect(() => {
     let active = true;
     setIsLoading(true);
+    setActiveMainTab('overview');
+    setActiveRightTab('comments');
 
     taskService
       .getTaskById(currentTaskId)
@@ -164,9 +228,13 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
         setCategory(result.category || 'CORE_PROJECT');
         setPriority(result.priority || 'MEDIUM');
         setEstimatedHours(result.estimatedHours ?? '');
+        setActualHours(result.actualHours ?? '');
         setKpiBonusScore(result.kpiBonusScore ?? 0);
         setKpiPenaltyScore(result.kpiPenaltyScore ?? 0);
         setStartDate(result.startDate ? new Date(result.startDate).toISOString().slice(0, 10) : '');
+        setDueDateTime(result.dueDate ? toLocalDateTimeInput(result.dueDate) : '');
+        setTitleDraft(result.title);
+        setDescriptionDraft(result.description || '');
         setWorkLogsList(result.workLogs || []);
         setChecklists(result.checklists || []);
         setDependencies(result.dependencies || []);
@@ -213,7 +281,7 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
   // Tải ảnh xem trước cho tệp đính kèm
   useEffect(() => {
     if (!task?.attachments) return;
-    const currentUrls = attachmentPreviewUrls;
+    const currentUrls = attachmentPreviewUrlsRef.current;
     let active = true;
 
     task.attachments.forEach((attachment) => {
@@ -233,12 +301,12 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
     return () => {
       active = false;
     };
-  }, [task?.attachments]);
+  }, [task?.attachments, task?.id]);
 
   // Dọn dẹp URL Blob preview
   useEffect(() => {
     return () => {
-      Object.values(attachmentPreviewUrls).forEach((url) => {
+      Object.values(attachmentPreviewUrlsRef.current).forEach((url) => {
         try {
           URL.revokeObjectURL(url);
         } catch {}
@@ -312,7 +380,8 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
   // Cập nhật người thực hiện & thông tin hạch toán nghiệp vụ
   const handleSaveMetadata = async () => {
     if (!task) return;
-    if (startDate && task.dueDate && new Date(startDate) > new Date(task.dueDate)) {
+    const parsedDueDate = dueDateTime ? new Date(dueDateTime) : null;
+    if (startDate && parsedDueDate && new Date(startDate) > parsedDueDate) {
       toast.error('Ngày bắt đầu phải nhỏ hơn hoặc bằng hạn chót.');
       return;
     }
@@ -322,6 +391,9 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
         ? {
             priority,
             startDate: startDate ? new Date(startDate).toISOString() : null,
+            dueDate: parsedDueDate ? parsedDueDate.toISOString() : null,
+            estimatedHours: estimatedHours !== '' ? Number(estimatedHours) : null,
+            actualHours: actualHours !== '' ? Number(actualHours) : null,
           }
         : {
             assigneeId: assigneeId || null,
@@ -335,13 +407,124 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
             kpiPenaltyScore: Number(kpiPenaltyScore) || 0,
           };
       const updatedTask = await taskService.updateTask(task.id, metadata);
-      setTask(updatedTask);
-      onTaskUpdated(updatedTask);
+      const normalizedTask = task.isPersonal ? { ...task, ...updatedTask, isPersonal: true } : updatedTask;
+      setTask(normalizedTask);
+      onTaskUpdated(normalizedTask);
+      if (task.isPersonal) {
+        await queryClient.invalidateQueries({ queryKey: ['calendar-events'] });
+      }
       toast.success(task.isPersonal ? 'Đã lưu cập nhật việc cá nhân.' : 'Đã lưu cập nhật thông tin định mức & quản trị thành công!');
     } catch (error: any) {
       toast.error(error?.response?.data?.message || 'Không thể lưu thông tin công việc.');
     } finally {
       setIsSavingMeta(false);
+    }
+  };
+
+  const savePersonalTaskFields = async (updates: Partial<UpdateTaskDto>): Promise<boolean> => {
+    if (!task || !canEditOwnPersonalTask) return false;
+    try {
+      const updatedTask = await taskService.updateTask(task.id, updates);
+      const normalizedTask = { ...task, ...updatedTask, isPersonal: true };
+      setTask(normalizedTask);
+      onTaskUpdated(normalizedTask);
+      await queryClient.invalidateQueries({ queryKey: ['calendar-events'] });
+      return true;
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || 'Không thể lưu thay đổi việc cá nhân.');
+      return false;
+    }
+  };
+
+  const savePersonalTitle = async () => {
+    if (!task || !canEditOwnPersonalTask || titleSaveInProgress.current) return;
+    const title = titleDraft.trim();
+    if (!title) {
+      setTitleDraft(task.title);
+      toast.error('Tiêu đề công việc không được để trống.');
+      return;
+    }
+    if (title === task.title) return;
+    titleSaveInProgress.current = true;
+    setIsSavingPersonalTitle(true);
+    const saved = await savePersonalTaskFields({ title });
+    if (saved) {
+      setTitleDraft(title);
+      toast.success('Đã lưu tiêu đề.');
+    } else {
+      setTitleDraft(task.title);
+    }
+    titleSaveInProgress.current = false;
+    setIsSavingPersonalTitle(false);
+  };
+
+  const savePersonalDescription = async () => {
+    if (!task || !canEditOwnPersonalTask || isSavingPersonalDescription) return;
+    if (descriptionDraft === (task.description || '')) return;
+    setIsSavingPersonalDescription(true);
+    if (await savePersonalTaskFields({ description: descriptionDraft })) {
+      toast.success('Đã lưu mô tả.');
+    } else {
+      setDescriptionDraft(task.description || '');
+    }
+    setIsSavingPersonalDescription(false);
+  };
+
+  const updatePersonalSubTasks = async (subTasks: NonNullable<Task['subTasks']>) => {
+    if (!task) return;
+    const updatedTask = { ...task, subTasks };
+    setTask(updatedTask);
+    onTaskUpdated(updatedTask);
+    await queryClient.invalidateQueries({ queryKey: ['calendar-events'] });
+  };
+
+  const addPersonalSubTask = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!task || !canEditOwnPersonalTask || !newSubTaskTitle.trim()) return;
+    setIsAddingPersonalSubTask(true);
+    try {
+      const subTask = await taskService.createSubTask(task.id, newSubTaskTitle.trim());
+      await updatePersonalSubTasks([...(task.subTasks || []), subTask]);
+      setNewSubTaskTitle('');
+      toast.success('Đã thêm việc nhỏ.');
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || 'Không thể thêm việc nhỏ.');
+    } finally {
+      setIsAddingPersonalSubTask(false);
+    }
+  };
+
+  const togglePersonalSubTask = async (subTaskId: string, isCompleted: boolean) => {
+    if (!task || !canEditOwnPersonalTask) return;
+    try {
+      const updatedSubTask = await taskService.updateSubTask(task.id, subTaskId, isCompleted);
+      await updatePersonalSubTasks((task.subTasks || []).map((item) => item.id === subTaskId ? updatedSubTask : item));
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || 'Không thể cập nhật việc nhỏ.');
+    }
+  };
+
+  const deletePersonalSubTask = async (subTaskId: string) => {
+    if (!task || !canEditOwnPersonalTask) return;
+    try {
+      await taskService.deleteSubTask(task.id, subTaskId);
+      await updatePersonalSubTasks((task.subTasks || []).filter((item) => item.id !== subTaskId));
+      toast.success('Đã xóa việc nhỏ.');
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || 'Không thể xóa việc nhỏ.');
+    }
+  };
+
+  const deletePersonalTask = async () => {
+    if (!task || !canEditOwnPersonalTask) return;
+    if (!window.confirm('Bạn có chắc muốn xóa việc cá nhân này?')) return;
+    try {
+      await taskService.deleteTask(task.id);
+      toast.success('Đã xóa việc cá nhân.');
+      await queryClient.invalidateQueries({ queryKey: ['calendar-events'] });
+      onClose();
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || 'Không thể xóa việc cá nhân.');
     }
   };
 
@@ -493,6 +676,40 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
     }
   };
 
+  const handlePersonalStatusToggle = async () => {
+    if (!task || !canEditOwnPersonalTask) return;
+    const status: TaskStatus = task.status === 'DONE' ? 'TODO' : 'DONE';
+    setIsSubmitting(true);
+    try {
+      const updated = await taskService.updateTaskStatus(task.id, { status });
+      const personalTask = { ...task, ...updated, isPersonal: true };
+      setTask(personalTask);
+      onTaskUpdated(personalTask);
+      await queryClient.invalidateQueries({ queryKey: ['calendar-events'] });
+      toast.success(status === 'DONE' ? 'Đã đánh dấu hoàn thành.' : 'Đã mở lại công việc.');
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || 'Không thể cập nhật trạng thái công việc.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleTaskStatusChange = async (status: TaskStatus) => {
+    if (!task || !permissions.canChangeStatus || status === task.status) return;
+    setIsSubmitting(true);
+    try {
+      const updated = await taskService.updateTaskStatus(task.id, { status });
+      const updatedTask = { ...task, ...updated };
+      setTask(updatedTask);
+      onTaskUpdated(updatedTask);
+      toast.success('Đã cập nhật trạng thái công việc.');
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || 'Không thể cập nhật trạng thái công việc.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const handleRejectReview = async () => {
     if (!task) return;
     if (!rejectReasonText.trim()) {
@@ -592,9 +809,7 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
 
   // Quyền Reviewer / QA
   const isReviewerOrManager =
-    user?.role === 'ADMIN' ||
-    user?.role === 'MANAGER' ||
-    (task?.reviewerId && task.reviewerId === user?.id);
+    permissions.canManage || Boolean(task?.reviewerId && task.reviewerId === user?.id);
 
   const isTaskInReview = task?.status === 'REVIEW';
 
@@ -605,14 +820,15 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
       aria-labelledby="task-details-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-3 sm:p-4 backdrop-blur-md"
     >
-      <div className="relative flex max-h-[92vh] w-full max-w-6xl flex-col rounded-3xl bg-white shadow-2xl dark:bg-slate-900 border border-slate-200 dark:border-slate-800 animate-in fade-in zoom-in-95 duration-200 overflow-hidden">
+      <div className="relative flex h-[92vh] max-h-[92vh] w-full max-w-6xl flex-col rounded-3xl bg-white shadow-2xl dark:bg-slate-900 border border-slate-200 dark:border-slate-800 animate-in fade-in zoom-in-95 duration-200 overflow-hidden sm:h-[85vh]">
         {/* HEADER MODAL */}
         <header className="flex items-start justify-between border-b border-slate-100 p-5 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50">
           <div className="space-y-1.5 flex-1 pr-4">
             {/* Breadcrumb & Tags */}
             <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={`text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full border ${
+              {task?.isPersonal || !permissions.canChangeStatus ? (
+                <span
+                  className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${
                   task?.status === 'DONE'
                     ? 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/80 dark:text-emerald-300'
                     : task?.status === 'REVIEW'
@@ -620,10 +836,26 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                     : task?.status === 'IN_PROGRESS'
                     ? 'bg-indigo-100 text-indigo-800 border-indigo-300 dark:bg-indigo-950/80 dark:text-indigo-300'
                     : 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300'
-                }`}
-              >
-                Trạng thái: {task?.status || 'TODO'}
-              </span>
+                  }`}
+                >
+                  {task?.isPersonal
+                    ? personalStatusLabels[task.status]
+                    : task?.status || 'TODO'}
+                </span>
+              ) : (
+                <select
+                  aria-label="Trạng thái công việc"
+                  value={task?.status || 'TODO'}
+                  onChange={(event) => void handleTaskStatusChange(event.target.value as TaskStatus)}
+                  disabled={isSubmitting}
+                  className="rounded-full border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                >
+                  <option value="TODO">Cần làm</option>
+                  <option value="IN_PROGRESS">Đang làm</option>
+                  <option value="REVIEW">Chờ nghiệm thu</option>
+                  <option value="DONE">Hoàn thành</option>
+                </select>
+              )}
 
               {/* Milestone Tag */}
               {task?.milestone && (
@@ -635,7 +867,7 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
 
               {/* Parent Task Badge */}
               {(task?.isParent || (task?.subtasks && task.subtasks.length > 0)) && (
-                <span className="text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full border bg-violet-100 text-violet-800 border-violet-300 dark:bg-violet-950/80 dark:text-violet-300">
+                <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full border bg-violet-100 text-violet-800 border-violet-300 dark:bg-violet-950/80 dark:text-violet-300">
                   📦 Hạng mục lớn (Parent Task)
                 </span>
               )}
@@ -649,8 +881,26 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
               )}
             </div>
 
-            <h2 id="task-details-title" className="text-xl font-black text-slate-900 dark:text-white">
-              {task?.title || 'Đang tải công việc...'}
+            <h2 id="task-details-title" className="text-xl font-semibold text-slate-900 dark:text-white">
+              {task?.isPersonal && canEditOwnPersonalTask ? (
+                <input
+                  ref={titleInputRef}
+                  aria-label="Tiêu đề việc cá nhân"
+                  value={titleDraft}
+                  onChange={(event) => setTitleDraft(event.target.value)}
+                  onBlur={() => void savePersonalTitle()}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault();
+                      titleInputRef.current?.blur();
+                    }
+                  }}
+                  disabled={isSavingPersonalTitle}
+                  className="w-full min-w-0 rounded-lg border border-transparent bg-transparent px-1 py-0.5 text-xl font-semibold outline-none hover:border-slate-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 dark:hover:border-slate-700 dark:focus:border-indigo-500"
+                />
+              ) : (
+                task?.title || 'Đang tải công việc...'
+              )}
             </h2>
 
             {/* Breadcrumb nếu là subtask */}
@@ -674,20 +924,61 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
             )}
 
             {task?.project && (
-              <p className="text-xs text-slate-500 flex items-center gap-1.5 font-medium pt-0.5">
-                <Briefcase className="w-3.5 h-3.5 text-slate-400" />
-                {task.isPersonal ? 'Việc cá nhân' : <>Dự án: <strong className="text-slate-700 dark:text-slate-300">{task.project.name}</strong></>}
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-0.5 text-xs font-medium text-slate-500">
+                {!task.isPersonal && (
+                  <>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Briefcase className="h-3.5 w-3.5 text-slate-400" />
+                      Dự án: <strong className="text-slate-700 dark:text-slate-300">{task.project.name}</strong>
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>Hạn: {task.dueDate ? new Date(task.dueDate).toLocaleDateString('vi-VN') : 'Chưa đặt'}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>Ưu tiên {task.priority}</span>
+                  </>
+                )}
+                {task.isPersonal && 'Việc cá nhân'}
               </p>
             )}
           </div>
 
-          <button
-            onClick={onClose}
-            aria-label="Đóng chi tiết"
-            className="rounded-2xl p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200 transition cursor-pointer"
-          >
-            <X className="h-5 w-5" />
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            {task?.isPersonal && (
+              <>
+                <CountdownBadge dueDate={task.dueDate} isDone={task.status === 'DONE'} />
+                {canEditOwnPersonalTask && (
+                  <button
+                    type="button"
+                    aria-label={task.status === 'DONE' ? 'Mở lại' : 'Đánh dấu hoàn thành'}
+                    onClick={handlePersonalStatusToggle}
+                    disabled={isSubmitting}
+                    className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+                  >
+                    {task.status === 'DONE' ? <RotateCcw className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}
+                    <span className="hidden sm:inline">{task.status === 'DONE' ? 'Mở lại' : 'Hoàn thành'}</span>
+                  </button>
+                )}
+              </>
+            )}
+            {task && !task.isPersonal && canEditTaskSubtasks && (
+              <button
+                type="button"
+                onClick={handleAiBreakdown}
+                disabled={isAiBreakingDown || task.status === 'DONE'}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-50 dark:border-indigo-800 dark:text-indigo-300 dark:hover:bg-indigo-950/40"
+              >
+                {isAiBreakingDown ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                Phân rã AI
+              </button>
+            )}
+            <button
+              onClick={onClose}
+              aria-label="Đóng chi tiết"
+              className="rounded-2xl p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200 transition cursor-pointer"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
         </header>
 
         {isLoading ? (
@@ -699,52 +990,345 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
             Không tải được công việc này.
           </p>
         ) : (
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5 lg:grid lg:grid-cols-12 lg:gap-6 space-y-6 lg:space-y-0">
-            {/* CỘT TRÁI (7 CỘT): PHẠM VI CÔNG VIỆC & THỰC THI (WBS, DOD, QA & GEMINI COPILOT) */}
-            <div className="lg:col-span-7 space-y-5">
-              {/* KHỐI 1: GEMINI AI TASK COPILOT BANNER */}
-              <section className="relative overflow-hidden rounded-2xl border border-indigo-200/80 bg-gradient-to-r from-indigo-500/10 via-purple-500/10 to-pink-500/10 p-4 dark:border-indigo-900/60 dark:from-indigo-950/40 dark:via-purple-950/30 dark:to-slate-900 shadow-sm">
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-1.5">
-                      <Sparkles className="w-4 h-4 text-indigo-600 dark:text-indigo-400 animate-pulse" />
-                      <h3 className="text-xs font-black uppercase tracking-wider text-indigo-950 dark:text-indigo-200">
-                        🤖 Google Gemini AI Task Copilot
-                      </h3>
-                    </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-300">
-                      Tự động phân tách cây công việc con WBS và khởi tạo tiêu chí nghiệm thu Definition of Done (DoD) chuẩn kỹ thuật chỉ sau 2 giây.
-                    </p>
+          task.isPersonal ? (
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5">
+              <div className="mx-auto max-w-3xl space-y-4 pb-2">
+                <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+                  <div className="mb-4 flex items-center justify-between gap-3">
+                    <h3 className="text-base font-semibold text-slate-900 dark:text-white">Thông tin</h3>
+                    <button
+                      type="button"
+                      onClick={() => void handleSaveMetadata()}
+                      disabled={!canEditOwnPersonalTask || isSavingMeta}
+                      className="rounded-xl bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {isSavingMeta ? 'Đang lưu…' : 'Lưu'}
+                    </button>
                   </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <label className="space-y-1 text-sm text-slate-600 dark:text-slate-300">
+                      Hạn (ngày và giờ)
+                      <input
+                        type="datetime-local"
+                        aria-label="Hạn chót"
+                        value={dueDateTime}
+                        onChange={(event) => setDueDateTime(event.target.value)}
+                        disabled={!canEditOwnPersonalTask}
+                        className="w-full rounded-xl border border-slate-200 bg-transparent px-3 py-2 text-slate-900 dark:border-slate-700 dark:text-white"
+                      />
+                    </label>
+                    <label className="space-y-1 text-sm text-slate-600 dark:text-slate-300">
+                      Ngày bắt đầu
+                      <input
+                        type="date"
+                        aria-label="Ngày bắt đầu"
+                        value={startDate}
+                        onChange={(event) => setStartDate(event.target.value)}
+                        disabled={!canEditOwnPersonalTask}
+                        className="w-full rounded-xl border border-slate-200 bg-transparent px-3 py-2 text-slate-900 dark:border-slate-700 dark:text-white"
+                      />
+                    </label>
+                    <label className="space-y-1 text-sm text-slate-600 dark:text-slate-300 sm:col-span-2">
+                      Mức ưu tiên
+                      <select
+                        aria-label="Mức ưu tiên"
+                        value={priority}
+                        onChange={(event) => setPriority(event.target.value as TaskPriority)}
+                        disabled={!canEditOwnPersonalTask}
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                      >
+                        <option value="LOW">Thấp</option>
+                        <option value="MEDIUM">Trung bình</option>
+                        <option value="HIGH">Cao</option>
+                        <option value="URGENT">Khẩn cấp</option>
+                      </select>
+                    </label>
+                  </div>
+                </section>
 
-                  <button
-                    type="button"
-                    onClick={handleAiBreakdown}
-                    disabled={isAiBreakingDown}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 shadow-md shadow-indigo-500/20 active:scale-95 transition cursor-pointer disabled:opacity-50 shrink-0"
-                  >
-                    {isAiBreakingDown ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>Đang phân rã WBS...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Sparkles className="w-4 h-4 text-amber-200" />
-                        <span>Phân rã WBS bằng AI</span>
-                      </>
+                <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+                  <div className="mb-3 flex items-center justify-between gap-3">
+                    <h3 className="text-base font-semibold text-slate-900 dark:text-white">Mô tả</h3>
+                    {canEditOwnPersonalTask && (
+                      <button
+                        type="button"
+                        onClick={() => void savePersonalDescription()}
+                        disabled={isSavingPersonalDescription}
+                        className="rounded-xl border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                      >
+                        {isSavingPersonalDescription ? 'Đang lưu…' : 'Lưu mô tả'}
+                      </button>
                     )}
-                  </button>
-                </div>
-              </section>
+                  </div>
+                  <textarea
+                    aria-label="Mô tả việc cá nhân"
+                    value={descriptionDraft}
+                    onChange={(event) => setDescriptionDraft(event.target.value)}
+                    disabled={!canEditOwnPersonalTask}
+                    rows={4}
+                    placeholder="Thêm mô tả cho việc này…"
+                    className="w-full resize-y rounded-xl border border-slate-200 bg-transparent px-3 py-2 text-sm text-slate-700 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-70 dark:border-slate-700 dark:text-slate-200"
+                  />
+                </section>
 
+                <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+                  <div className="mb-3 flex items-center justify-between gap-3">
+                    <h3 className="text-base font-semibold text-slate-900 dark:text-white">Việc nhỏ cần làm</h3>
+                    <span className="text-sm font-medium text-slate-500">
+                      {(task.subTasks || []).filter((item) => item.isCompleted).length}/{task.subTasks?.length || 0}
+                    </span>
+                  </div>
+                  {(() => {
+                    const items = task.subTasks || [];
+                    const doneCount = items.filter((item) => item.isCompleted).length;
+                    const progress = items.length ? Math.round((doneCount / items.length) * 100) : 0;
+                    return (
+                      <div className="mb-3 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                        <div className="h-full rounded-full bg-indigo-500 transition-all" style={{ width: `${progress}%` }} />
+                      </div>
+                    );
+                  })()}
+                  <div className="space-y-2">
+                    {(task.subTasks || []).map((item) => (
+                      <div key={item.id} className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 dark:bg-slate-800/60">
+                        <input
+                          type="checkbox"
+                          aria-label={`Hoàn thành ${item.title}`}
+                          checked={item.isCompleted}
+                          onChange={(event) => void togglePersonalSubTask(item.id, event.target.checked)}
+                          disabled={!canEditOwnPersonalTask}
+                          className="h-4 w-4 accent-indigo-600"
+                        />
+                        <span className={`min-w-0 flex-1 break-words text-sm ${item.isCompleted ? 'text-slate-400 line-through' : 'text-slate-700 dark:text-slate-200'}`}>
+                          {item.title}
+                        </span>
+                        {canEditOwnPersonalTask && (
+                          <button
+                            type="button"
+                            aria-label={`Xóa ${item.title}`}
+                            onClick={() => void deletePersonalSubTask(item.id)}
+                            className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                    {(!task.subTasks || task.subTasks.length === 0) && (
+                      <p className="py-2 text-sm text-slate-400">Chưa có việc nhỏ nào.</p>
+                    )}
+                  </div>
+                  {canEditOwnPersonalTask && (
+                    <form onSubmit={addPersonalSubTask} className="mt-3 flex gap-2">
+                      <input
+                        aria-label="Tên việc nhỏ"
+                        value={newSubTaskTitle}
+                        onChange={(event) => setNewSubTaskTitle(event.target.value)}
+                        placeholder="Thêm việc nhỏ…"
+                        className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-transparent px-3 py-2 text-sm dark:border-slate-700"
+                      />
+                      <button
+                        type="submit"
+                        disabled={isAddingPersonalSubTask || !newSubTaskTitle.trim()}
+                        className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
+                      >
+                        <Plus className="h-4 w-4" />
+                        Thêm
+                      </button>
+                    </form>
+                  )}
+                </section>
+
+                <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+                  <h3 className="mb-3 text-base font-semibold text-slate-900 dark:text-white">Thời gian</h3>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <label className="space-y-1 text-sm text-slate-600 dark:text-slate-300">
+                      Giờ ước tính
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.25"
+                        aria-label="Giờ ước tính"
+                        value={estimatedHours}
+                        onChange={(event) => setEstimatedHours(event.target.value === '' ? '' : Number(event.target.value))}
+                        disabled={!canEditOwnPersonalTask}
+                        className="w-full rounded-xl border border-slate-200 bg-transparent px-3 py-2 text-slate-900 dark:border-slate-700 dark:text-white"
+                      />
+                    </label>
+                    <label className="space-y-1 text-sm text-slate-600 dark:text-slate-300">
+                      Giờ thực tế
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.25"
+                        aria-label="Giờ thực tế"
+                        value={actualHours}
+                        onChange={(event) => setActualHours(event.target.value === '' ? '' : Number(event.target.value))}
+                        disabled={!canEditOwnPersonalTask}
+                        className="w-full rounded-xl border border-slate-200 bg-transparent px-3 py-2 text-slate-900 dark:border-slate-700 dark:text-white"
+                      />
+                    </label>
+                  </div>
+                  {(task.workLogs || workLogsList).length > 0 && (
+                    <div className="mt-4 border-t border-slate-100 pt-3 dark:border-slate-800">
+                      <h4 className="mb-2 text-sm font-medium text-slate-700 dark:text-slate-300">Nhật ký giờ</h4>
+                      <ul className="space-y-2">
+                        {(task.workLogs || workLogsList).map((log) => (
+                          <li key={log.id} className="flex flex-wrap justify-between gap-2 text-sm text-slate-600 dark:text-slate-300">
+                            <span>{formatPersonalDateTime(log.loggedDate)} · {log.hours} giờ{log.description ? ` · ${log.description}` : ''}</span>
+                            <span className="text-slate-400">{log.user?.name || ''}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </section>
+
+                <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+                  <div className="mb-3 flex items-center justify-between gap-3">
+                    <h3 className="text-base font-semibold text-slate-900 dark:text-white">Tệp đính kèm</h3>
+                    {canEditOwnPersonalTask && (
+                      <button
+                        type="button"
+                        onClick={() => attachmentInputRef.current?.click()}
+                        disabled={isUploadingAttachment}
+                        className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                      >
+                        {isUploadingAttachment ? <Loader2 className="h-4 w-4 animate-spin" /> : <UploadCloud className="h-4 w-4" />}
+                        Tải tệp lên
+                      </button>
+                    )}
+                    <input
+                      ref={attachmentInputRef}
+                      type="file"
+                      multiple
+                      className="hidden"
+                      aria-label="Chọn tệp đính kèm"
+                      onChange={(event) => void handleAttachmentInput(event)}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    {(task.attachments || []).map((attachment) => (
+                      <div key={attachment.id} className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 dark:bg-slate-800/60">
+                        <Paperclip className="h-4 w-4 shrink-0 text-slate-400" />
+                        <span className="min-w-0 flex-1 truncate text-sm text-slate-700 dark:text-slate-200">{attachment.fileName}</span>
+                        <button
+                          type="button"
+                          aria-label={`Tải xuống ${attachment.fileName}`}
+                          onClick={() => void downloadAttachment(attachment)}
+                          className="rounded-lg p-1.5 text-slate-500 hover:bg-white dark:hover:bg-slate-700"
+                        >
+                          <Download className="h-4 w-4" />
+                        </button>
+                        {canEditOwnPersonalTask && (
+                          <button
+                            type="button"
+                            aria-label={`Xóa tệp ${attachment.fileName}`}
+                            onClick={() => void deleteAttachment(attachment.id)}
+                            disabled={deletingAttachmentId === attachment.id}
+                            className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50 dark:hover:bg-rose-950/40"
+                          >
+                            {deletingAttachmentId === attachment.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                    {(!task.attachments || task.attachments.length === 0) && (
+                      <p className="py-2 text-sm text-slate-400">Chưa có tệp đính kèm.</p>
+                    )}
+                  </div>
+                </section>
+
+                <section className="flex min-h-64 flex-col rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+                  <h3 className="mb-3 text-base font-semibold text-slate-900 dark:text-white">
+                    Ghi chú ({task.comments?.length || 0})
+                  </h3>
+                  <div className="min-h-0 flex-1 space-y-2 overflow-y-auto">
+                    {(task.comments || []).map((comment) => (
+                      <article key={comment.id} className="rounded-xl bg-slate-50 p-3 text-sm dark:bg-slate-800/60">
+                        <div className="mb-1 flex flex-wrap justify-between gap-2 text-xs text-slate-500">
+                          <span className="font-medium text-slate-800 dark:text-slate-200">{comment.author?.name || 'Thành viên'}</span>
+                          <time>{formatPersonalDateTime(comment.createdAt)}</time>
+                        </div>
+                        <p className="whitespace-pre-wrap text-slate-700 dark:text-slate-300">{comment.content}</p>
+                      </article>
+                    ))}
+                    {(!task.comments || task.comments.length === 0) && (
+                      <p className="py-6 text-center text-sm text-slate-400">Chưa có ghi chú nào.</p>
+                    )}
+                  </div>
+                  <form onSubmit={addComment} className="mt-3 flex gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+                    <input
+                      type="text"
+                      value={commentText}
+                      onChange={(event) => setCommentText(event.target.value)}
+                      placeholder="Viết ghi chú…"
+                      className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-transparent px-3 py-2 text-sm dark:border-slate-700"
+                    />
+                    <button
+                      type="submit"
+                      disabled={isSubmitting || !commentText.trim()}
+                      className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+                    >
+                      Gửi
+                    </button>
+                  </form>
+                </section>
+
+                <footer className="flex flex-col gap-3 border-t border-slate-200 pt-4 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-xs text-slate-500">
+                    Tạo lúc {formatPersonalDateTime(task.createdAt)}
+                    {task.completedAt ? ` · Hoàn thành lúc ${formatPersonalDateTime(task.completedAt)}` : ''}
+                  </p>
+                  {canEditOwnPersonalTask && (
+                    <button
+                      type="button"
+                      onClick={() => void deletePersonalTask()}
+                      className="inline-flex items-center justify-center gap-2 self-start rounded-xl border border-rose-200 px-3 py-2 text-sm font-medium text-rose-700 hover:bg-rose-50 dark:border-rose-900/70 dark:text-rose-300 dark:hover:bg-rose-950/40 sm:self-auto"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                      Xóa việc
+                    </button>
+                  )}
+                </footer>
+              </div>
+            </div>
+          ) : (
+          <div className="min-h-0 flex flex-1 flex-col overflow-hidden overscroll-contain p-5 lg:grid lg:grid-cols-12 lg:gap-6">
+            {/* CỘT TRÁI (7 CỘT): PHẠM VI CÔNG VIỆC & THỰC THI (WBS, DOD, QA & GEMINI COPILOT) */}
+            <div className="min-h-0 flex-1 lg:col-span-8 flex flex-col">
+              <nav aria-label="Các mục chi tiết công việc" className="mb-4 flex shrink-0 gap-1 overflow-x-auto border-b border-slate-200 dark:border-slate-800">
+                {([
+                  { id: 'overview', label: 'Tổng quan' },
+                  { id: 'checklist', label: `Việc cần làm ${checklists.filter((item) => item.isCompleted).length}/${checklists.length}` },
+                  ...(dependencies.length + dependedBy.length > 0 || canAssignTask ? [{ id: 'dependencies' as const, label: `Phụ thuộc ${dependencies.length + dependedBy.length}` }] : []),
+                  { id: 'comments', label: `Trao đổi ${task.comments?.length || 0}` },
+                  ...(permissions.canManage ? [{ id: 'advanced' as const, label: 'Nâng cao' }] : []),
+                ] as const).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveMainTab(tab.id)}
+                    className={`shrink-0 border-b-2 px-3 py-2 text-xs font-semibold transition ${
+                      activeMainTab === tab.id
+                        ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400'
+                        : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </nav>
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain space-y-5 pr-1">
               {/* KHỐI 2: HỘP PHÊ DUYỆT REVIEWER / QA */}
-              {(isTaskInReview || isReviewerOrManager || Boolean(task.rejectReason)) && (
+              {activeMainTab === 'overview' &&
+                (isTaskInReview || Boolean(task.rejectReason)) &&
+                isReviewerOrManager && (
                 <section className="rounded-2xl border border-amber-200 bg-amber-50/50 p-4 dark:border-amber-900/60 dark:bg-amber-950/20 space-y-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <ShieldCheck className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                      <h3 className="text-xs font-black uppercase tracking-wider text-amber-950 dark:text-amber-200">
+                      <h3 className="text-sm font-semibold text-amber-950 dark:text-amber-200">
                         Nghiệm thu kiểm thử (QA / Reviewer Approval)
                       </h3>
                     </div>
@@ -767,7 +1351,7 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                   )}
 
                   {/* Các nút thao tác dành cho Reviewer/Manager */}
-                  {isReviewerOrManager && task.status !== 'DONE' && (
+                  {permissions.canReview && (
                     <div className="pt-2 space-y-2.5">
                       <div className="flex items-center gap-2">
                         <button
@@ -827,13 +1411,30 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                 </section>
               )}
 
+              {activeMainTab === 'overview' && (
+                <section className="grid gap-3 sm:grid-cols-2">
+                  <div className="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+                    <p className="text-xs font-semibold text-slate-500">Tiêu chí hoàn thành</p>
+                    <p className="mt-1 text-sm font-semibold text-slate-900 dark:text-white">
+                      {checklists.filter((item) => item.isCompleted).length}/{checklists.length} hoàn thành
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+                    <p className="text-xs font-semibold text-slate-500">Công việc con</p>
+                    <p className="mt-1 text-sm font-semibold text-slate-900 dark:text-white">
+                      {doneWbsCount}/{wbsSubtasks.length} hoàn thành
+                    </p>
+                  </div>
+                </section>
+              )}
+
               {/* KHỐI 3: TIÊU CHÍ NGHIỆM THU (ACCEPTANCE CRITERIA / DEFINITION OF DONE - DoD) */}
-              <section className="rounded-2xl border border-slate-200 p-4 dark:border-slate-800 bg-white dark:bg-slate-900/60 shadow-sm space-y-3.5">
+              {activeMainTab === 'checklist' && <section className="rounded-2xl border border-slate-200 p-4 dark:border-slate-800 bg-white dark:bg-slate-900/60 shadow-sm space-y-3.5">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <ListChecks className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                     <div>
-                      <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white">
+                      <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
                         Tiêu chí nghiệm thu (Definition of Done - DoD)
                       </h3>
                       <p className="text-[11px] text-slate-500">
@@ -912,7 +1513,7 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                 </div>
 
                 {/* Form thêm tiêu chí mới */}
-                <form onSubmit={handleAddChecklist} className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                {task.status !== 'DONE' && <form onSubmit={handleAddChecklist} className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                   <input
                     type="text"
                     value={newChecklistText}
@@ -936,16 +1537,16 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                   >
                     + Thêm
                   </button>
-                </form>
-              </section>
+                </form>}
+              </section>}
 
               {/* KHỐI 4: CÂY CÔNG VIỆC CON WBS (SUBTASKS TREE) */}
-              <section className="rounded-2xl border border-slate-200 p-4 dark:border-slate-800 bg-white dark:bg-slate-900/60 shadow-sm space-y-3.5">
+              {activeMainTab === 'checklist' && <section className="rounded-2xl border border-slate-200 p-4 dark:border-slate-800 bg-white dark:bg-slate-900/60 shadow-sm space-y-3.5">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <FolderTree className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                     <div>
-                      <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white">
+                      <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
                         Cây Công việc con WBS (Subtasks Tree)
                       </h3>
                       <p className="text-[11px] text-slate-500">
@@ -953,7 +1554,7 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                       </p>
                     </div>
                   </div>
-                  {canEditTaskSubtasks && (
+                  {canEditTaskSubtasks && task.status !== 'DONE' && (
                     <button
                       type="button"
                       onClick={() => setShowWbsForm(!showWbsForm)}
@@ -990,7 +1591,7 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                         className="text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5"
                       >
                         <option value="">Giao cho...</option>
-                        {usersList.map((u) => (
+                        {effectiveUsers.map((u) => (
                           <option key={u.id} value={u.id}>
                             {u.name}
                           </option>
@@ -1098,11 +1699,11 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                     </p>
                   )}
                 </div>
-              </section>
+              </section>}
 
               {/* KHỐI 5: MÔ TẢ & TỆP ĐÍNH KÈM */}
-              <section className="rounded-2xl border border-slate-200 p-4 dark:border-slate-800 bg-white dark:bg-slate-900/60 shadow-sm space-y-3">
-                <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white">
+              {activeMainTab === 'overview' && <section className="rounded-2xl border border-slate-200 p-4 dark:border-slate-800 bg-white dark:bg-slate-900/60 shadow-sm space-y-3">
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
                   Mô tả công việc
                 </h3>
                 <p className="whitespace-pre-wrap text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/50 p-3 rounded-2xl border border-slate-200/60 dark:border-slate-800">
@@ -1167,17 +1768,54 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                     ))}
                   </div>
                 </div>
-              </section>
+              </section>}
+              </div>
             </div>
 
             {/* CỘT PHẢI (5 CỘT): QUẢN TRỊ DỰ ÁN, PHỤ THUỘC, ĐỊNH MỨC & TABS DỮ LIỆU */}
-            <div className="lg:col-span-5 space-y-5">
+            <aside className="order-first min-h-0 flex-1 lg:order-last lg:col-span-4 flex flex-col gap-4">
+              <section className="shrink-0 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/60">
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Thông tin chính</h3>
+                  {canEditTaskMetadata && (
+                    <button
+                      type="button"
+                      onClick={handleSaveMetadata}
+                      disabled={isSavingMeta}
+                      className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                    >
+                      {isSavingMeta ? 'Đang lưu...' : 'Lưu'}
+                    </button>
+                  )}
+                </div>
+                <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+                  <dt className="text-slate-500">Người làm</dt>
+                  <dd className="truncate text-right font-medium text-slate-800 dark:text-slate-200">{task.assignee?.name || 'Chưa giao'}</dd>
+                  <dt className="text-slate-500">Người nghiệm thu</dt>
+                  <dd className="truncate text-right font-medium text-slate-800 dark:text-slate-200">{task.reviewer?.name || 'Chưa chỉ định'}</dd>
+                  <dt className="text-slate-500">Hạn / Bắt đầu</dt>
+                  <dd className="text-right font-medium text-slate-800 dark:text-slate-200">
+                    {task.dueDate ? new Date(task.dueDate).toLocaleDateString('vi-VN') : '—'}
+                    {' / '}
+                    {task.startDate ? new Date(task.startDate).toLocaleDateString('vi-VN') : '—'}
+                  </dd>
+                  <dt className="text-slate-500">Mức ưu tiên</dt>
+                  <dd className="text-right font-medium text-slate-800 dark:text-slate-200">{task.priority}</dd>
+                  <dt className="text-slate-500">Giờ ước tính / thực tế</dt>
+                  <dd className="text-right font-medium text-slate-800 dark:text-slate-200">
+                    {task.estimatedHours ?? 0} / {task.actualHours ?? 0}
+                  </dd>
+                  <dt className="text-slate-500">Tiến độ việc con</dt>
+                  <dd className="text-right font-medium text-slate-800 dark:text-slate-200">{doneWbsCount}/{wbsSubtasks.length}</dd>
+                </dl>
+              </section>
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain space-y-5 pr-1">
               {/* KHỐI 1: QUAN HỆ PHỤ THUỘC (DEPENDENCIES) */}
-              <section className="rounded-2xl border border-slate-200 p-4 dark:border-slate-800 bg-white dark:bg-slate-900/60 shadow-sm space-y-3">
+              {activeMainTab === 'dependencies' && <section className="rounded-2xl border border-slate-200 p-4 dark:border-slate-800 bg-white dark:bg-slate-900/60 shadow-sm space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Lock className="w-4 h-4 text-rose-500" />
-                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white">
+                    <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
                       Quan hệ phụ thuộc (Dependencies)
                     </h3>
                   </div>
@@ -1188,7 +1826,7 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
 
                 {/* Danh sách task đang chặn task này (Blocked by) */}
                 <div className="space-y-1.5">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400 block">
+                  <span className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 block">
                     🔒 Bị khóa bởi các task tiền đề:
                   </span>
                   {dependencies.filter((d) => d.type === 'BLOCKED_BY').length === 0 && (
@@ -1230,7 +1868,7 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
 
                 {/* Danh sách task bị task này chặn (Blocks) */}
                 <div className="space-y-1.5 pt-1">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 block">
+                  <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 block">
                     ⛔ Đang khóa các task tiếp theo:
                   </span>
                   {dependedBy.length === 0 && (
@@ -1263,7 +1901,7 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                 </div>
 
                 {/* Form thêm liên kết phụ thuộc */}
-                {canAssignTask && (
+                {canAssignTask && task.status !== 'DONE' && (
                   <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <select
@@ -1300,12 +1938,12 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                     </button>
                   </div>
                 )}
-              </section>
+              </section>}
 
               {/* KHỐI 2: THUỘC TÍNH QUẢN TRỊ DỰ ÁN (MILESTONE, REVIEWER, ASSIGNEE, NORM) */}
-              <section className="rounded-2xl border border-slate-200 p-4 dark:border-slate-800 bg-white dark:bg-slate-900/60 shadow-sm space-y-3.5">
+              {activeMainTab === 'advanced' && permissions.canManage && <section className="rounded-2xl border border-slate-200 p-4 dark:border-slate-800 bg-white dark:bg-slate-900/60 shadow-sm space-y-3.5">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
                     <Sliders className="w-4 h-4 text-indigo-500" />
                     {task?.isPersonal ? 'Tùy chỉnh việc cá nhân' : 'Cấu hình Quản trị & Định mức 3P'}
                   </h3>
@@ -1356,7 +1994,7 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                       className="w-full text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2"
                     >
                       <option value="">Chưa gán Reviewer</option>
-                      {usersList.map((u) => (
+                      {effectiveUsers.map((u) => (
                         <option key={u.id} value={u.id}>
                           {u.name}
                         </option>
@@ -1376,7 +2014,7 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                       className="w-full text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2"
                     >
                       <option value="">Chưa giao việc</option>
-                      {usersList.map((u) => (
+                      {effectiveUsers.map((u) => (
                         <option key={u.id} value={u.id}>
                           {u.name}
                         </option>
@@ -1486,10 +2124,10 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                   </button>
                 </div>
                 )}
-              </section>
+              </section>}
 
               {/* KHỐI 3: HỆ THỐNG TABS (TRAO ĐỔI | WORKLOGS | AUDIT TRAIL) */}
-              <section className="rounded-2xl border border-slate-200 p-4 dark:border-slate-800 bg-white dark:bg-slate-900/60 shadow-sm flex flex-col h-96">
+              {activeMainTab === 'comments' && <section className="min-h-0 flex-1 rounded-2xl border border-slate-200 p-4 dark:border-slate-800 bg-white dark:bg-slate-900/60 shadow-sm flex flex-col">
                 {/* Tab Switcher */}
                 <div className="flex border-b border-slate-100 dark:border-slate-800 mb-3 gap-1">
                   <button
@@ -1615,9 +2253,11 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                     </div>
                   )}
                 </div>
-              </section>
-            </div>
+              </section>}
+              </div>
+            </aside>
           </div>
+          )
         )}
 
         {/* MODAL LOG WORK */}

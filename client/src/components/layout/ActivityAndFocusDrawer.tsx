@@ -29,6 +29,9 @@ import { apiClient } from '@/services/apiClient';
 import { useAuth } from '@/hooks/useAuth';
 import Avatar from '../ui/Avatar';
 
+const FOCUS_TIME = 25 * 60;
+const BREAK_TIME = 5 * 60;
+
 export interface ActivityAndFocusDrawerProps {
   isOpen: boolean;
   onClose: () => void;
@@ -229,9 +232,6 @@ export const ActivityAndFocusDrawer: React.FC<ActivityAndFocusDrawerProps> = ({
   // ==========================================
   // TAB 2: POMODORO FOCUS TIMER STATE
   // ==========================================
-  const FOCUS_TIME = 25 * 60; // 25 phút
-  const BREAK_TIME = 5 * 60;  // 5 phút
-
   const [mode, setMode] = useState<'focus' | 'break'>('focus');
   const [timeLeft, setTimeLeft] = useState(FOCUS_TIME);
   const [isRunning, setIsRunning] = useState(false);

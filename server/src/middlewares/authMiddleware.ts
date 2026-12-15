@@ -32,7 +32,7 @@ export const verifyToken = (
   if (!bearerToken) {
     return res.status(401).json({
       success: false,
-      message: 'Access token is missing or invalid format. Expected "Bearer <token>"',
+      message: 'Thiếu access token hoặc sai định dạng. Vui lòng dùng "Bearer <token>".',
       code: 'TOKEN_MISSING',
     });
   }
@@ -44,7 +44,7 @@ export const verifyToken = (
     if (error instanceof TokenExpiredError) {
       return res.status(401).json({
         success: false,
-        message: 'Token has expired. Please refresh your session.',
+        message: 'Access token đã hết hạn. Vui lòng làm mới phiên đăng nhập.',
         code: 'TOKEN_EXPIRED',
       });
     }
@@ -52,14 +52,14 @@ export const verifyToken = (
     if (error instanceof JsonWebTokenError) {
       return res.status(401).json({
         success: false,
-        message: 'Invalid access token.',
+        message: 'Access token không hợp lệ.',
         code: 'TOKEN_INVALID',
       });
     }
 
     return res.status(401).json({
       success: false,
-      message: 'Authentication failed.',
+      message: 'Xác thực thất bại.',
       code: 'AUTH_FAILED',
     });
   }
@@ -74,7 +74,7 @@ export const requireRole = (...roles: string[]) => {
     if (!req.user) {
       return res.status(401).json({
         success: false,
-        message: 'Authentication required prior to role check.',
+        message: 'Vui lòng xác thực trước khi kiểm tra quyền truy cập.',
         code: 'UNAUTHORIZED',
       });
     }
@@ -82,9 +82,7 @@ export const requireRole = (...roles: string[]) => {
     if (!roles.includes(req.user.role)) {
       return res.status(403).json({
         success: false,
-        message: `Forbidden: You do not have permission to perform this action. Required roles: ${roles.join(
-          ', '
-        )}.`,
+        message: `Bạn không có quyền thực hiện thao tác này. Vai trò được yêu cầu: ${roles.join(', ')}.`,
         code: 'FORBIDDEN',
       });
     }
@@ -103,7 +101,7 @@ export const authenticateToken = (
     if (!userId) {
       return res.status(401).json({
         success: false,
-        message: 'Authentication required.',
+        message: 'Vui lòng đăng nhập để tiếp tục.',
         code: 'UNAUTHORIZED',
       });
     }

@@ -145,6 +145,8 @@ export interface Task {
   project?: {
     id: string;
     name: string;
+    createdById?: string;
+    departmentId?: string | null;
   };
   isPersonal?: boolean;
   assigneeId?: string | null;
@@ -222,9 +224,9 @@ export interface UpdateTaskDto {
   priority?: TaskPriority;
   status?: TaskStatus;
   startDate?: string | null;
-  dueDate?: string;
-  estimatedHours?: number;
-  actualHours?: number;
+  dueDate?: string | null;
+  estimatedHours?: number | null;
+  actualHours?: number | null;
   kpiBonusScore?: number;
   kpiPenaltyScore?: number;
   parentId?: string | null;
@@ -258,7 +260,7 @@ export const taskService = {
   },
 
   async updateTaskStatus(id: string, dto: UpdateTaskStatusDto): Promise<Task> {
-    const response = await api.put<Task>(`/tasks/${id}/status`, dto);
+    const response = await api.patch<Task>(`/tasks/${id}/status`, dto);
     return response.data;
   },
 

@@ -43,6 +43,7 @@ import {
   createTaskSchema,
   logWorkSchema,
   updateTaskSchema,
+  updateTaskStatusSchema,
 } from '../validators/schemas';
 import { uploadTaskFiles } from '../config/upload';
 import { rejectPersonalProject } from '../middlewares/rejectPersonalProject';
@@ -71,8 +72,8 @@ router.get('/:id', getTaskById);
 router.put('/:id', validate({ body: updateTaskSchema }), updateTask);
 router.patch('/:id/deadline', updateTaskDeadline);
 router.put('/:id/deadline', updateTaskDeadline);
-router.put('/:id/status', updateTaskStatus);
-router.patch('/:id/status', updateTaskStatus);
+router.put('/:id/status', validate({ body: updateTaskStatusSchema }), updateTaskStatus);
+router.patch('/:id/status', validate({ body: updateTaskStatusSchema }), updateTaskStatus);
 router.delete('/:id', deleteTask);
 
 // 3. Quy trình Review & QA nghiệm thu công việc

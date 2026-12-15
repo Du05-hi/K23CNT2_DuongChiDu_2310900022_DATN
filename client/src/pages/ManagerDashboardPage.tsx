@@ -1046,8 +1046,6 @@ const ManagerDashboardPage: React.FC = () => {
       {selectedTaskId && (
         <TaskDetailsModal
           taskId={selectedTaskId}
-          canEditSubtasks={true}
-          canAssignTask={true}
           usersList={staffMembers.map((member) => ({
             id: member.id,
             name: member.name,

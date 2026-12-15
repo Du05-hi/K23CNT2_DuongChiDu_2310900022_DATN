@@ -752,8 +752,9 @@ async function main() {
     });
   }
 
+  const totalTaskCount = await prisma.task.count();
   console.log(
-    `[SEED-DEMO] Hoàn tất! Đã tạo/cập nhật: 3 phòng ban, ${users.length} nhân sự, ${projects.length} dự án, ${createdTasks.length} công việc, ${totalWorkLogsCreated} worklog, 12 đơn phê duyệt, 3 kỳ KPI & Lương.`
+    `[SEED-DEMO] Hoàn tất! Đã tạo/cập nhật: 3 phòng ban, ${users.length} nhân sự, ${projects.length} dự án, ${totalTaskCount} công việc, ${totalWorkLogsCreated} worklog, 12 đơn phê duyệt, 3 kỳ KPI & Lương.`
   );
 }
 

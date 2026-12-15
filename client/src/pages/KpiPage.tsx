@@ -440,7 +440,7 @@ export const KpiPage: React.FC = () => {
       return payrollData.every((record) => record.status === 'CONFIRMED' || record.status === 'LOCKED');
     }
     return false;
-  }, [payrollData, payrollRecords]);
+  }, [payrollData]);
 
   // Thống kê số lượng chốt lương & quỹ lương thực tế
   const tab4Stats = useMemo(() => {
@@ -466,7 +466,7 @@ export const KpiPage: React.FC = () => {
       avgRdHours,
       avgRdPercent,
     };
-  }, [payrollRecords]);
+  }, [filteredPayrolls]);
 
   // Payroll confirmations use the server-calculated row, not what-if inputs.
   const handleConfirmPayroll = async (targetRecord: EnterprisePayrollRecord) => {

@@ -36,7 +36,8 @@ import CountdownBadge from '@/components/ui/CountdownBadge';
 import { formatDateTime, formatDateOnly, pad } from '@/utils/deadline';
 import { extractDateStr, toDateKey, getLocalDateString, extractTimeStr, getTimeString } from '@/utils/date';
 import TaskDetailsModal from '@/components/TaskDetailsModal';
-import VoiceCommandModal, { type ParsedVoiceCommand } from '@/components/calendar/VoiceCommandModal';
+import VoiceCommandModal from '@/components/calendar/VoiceCommandModal';
+import type { ParsedVoiceCommand } from '@/components/calendar/voiceCommandUtils';
 import ScheduleSummaryModal from '@/components/calendar/ScheduleSummaryModal';
 
 interface ProjectDeadlineItem {
@@ -1647,12 +1648,6 @@ export const CalendarPage: React.FC = () => {
       {selectedTaskId && (
         <TaskDetailsModal
           taskId={selectedTaskId}
-          canEditSubtasks={Boolean(selectedCalendarTask && !selectedCalendarTask.isPersonal)}
-          canAssignTask={
-            Boolean(selectedCalendarTask?.isPersonal) ||
-            (Boolean(selectedCalendarTask && !selectedCalendarTask.isPersonal) &&
-              (user?.role === 'ADMIN' || user?.role === 'MANAGER'))
-          }
           usersList={[]}
           onTaskUpdated={() => {
             queryClient.invalidateQueries({ queryKey: ['calendar-events'] });

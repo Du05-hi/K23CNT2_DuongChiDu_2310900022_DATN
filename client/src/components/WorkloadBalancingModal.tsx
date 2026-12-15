@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Scale,
@@ -61,7 +61,7 @@ export const WorkloadBalancingModal: React.FC<WorkloadBalancingModalProps> = ({
   const [isApplying, setIsApplying] = useState(false);
 
   // Tải dữ liệu tải nhân sự từ API backend
-  const fetchWorkloadData = async (capacity: number = standardCapacity) => {
+  const fetchWorkloadData = useCallback(async (capacity: number = standardCapacity) => {
     if (!projectId) return;
     setLoading(true);
     try {
@@ -73,7 +73,7 @@ export const WorkloadBalancingModal: React.FC<WorkloadBalancingModalProps> = ({
     } finally {
       setLoading(false);
     }
-  };
+  }, [projectId, standardCapacity]);
 
   useEffect(() => {
     if (isOpen && projectId) {
@@ -83,7 +83,7 @@ export const WorkloadBalancingModal: React.FC<WorkloadBalancingModalProps> = ({
       setAiSummary('');
       setSelectedTaskIds(new Set());
     }
-  }, [isOpen, projectId]);
+  }, [fetchWorkloadData, isOpen, projectId, standardCapacity]);
 
   // Xử lý đổi định mức giờ
   const handleCapacityChange = (newCap: number) => {

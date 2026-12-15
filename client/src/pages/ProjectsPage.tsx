@@ -1195,8 +1195,6 @@ export const ProjectsPage: React.FC = () => {
       {selectedTaskId && (
         <TaskDetailsModal
           taskId={selectedTaskId}
-          canEditSubtasks={!myTasks.find((task) => task.id === selectedTaskId)?.isPersonal}
-          canAssignTask={Boolean(myTasks.find((task) => task.id === selectedTaskId)?.isPersonal) || canManage}
           usersList={formattedUsersList}
           onTaskUpdated={() => {
             void refetchMyTasks();

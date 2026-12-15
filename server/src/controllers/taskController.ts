@@ -8,6 +8,7 @@ import { logActivity } from '../services/activityLogService';
 import { createNotification, sendRealtimeNotification } from '../services/notificationService';
 import { canAccessProject, canManageProject } from '../utils/projectAccess';
 import { excludePersonalProjectWhere, isPersonalProject, personalProjectWhere } from '../utils/personalProject';
+import { TASK_STATUSES } from '../validators/schemas';
 
 /**
  * Hàm hỗ trợ tính toán cập nhật KPI tạm thời khi một task chuyển sang DONE
@@ -491,7 +492,7 @@ export const getTaskById = async (req: AuthenticatedRequest, res: Response): Pro
           select: { id: true, name: true, email: true },
         },
         project: {
-          select: { id: true, name: true, status: true },
+          select: { id: true, name: true, status: true, departmentId: true, createdById: true },
         },
         parentTask: {
           select: { id: true, title: true, status: true, priority: true },
@@ -943,8 +944,6 @@ export const updateTask = async (req: AuthenticatedRequest, res: Response): Prom
         reviewerId,
         milestoneId,
         rejectReason,
-        estimatedHours,
-        actualHours,
         kpiBonusScore,
         kpiPenaltyScore,
         position,
@@ -1019,8 +1018,12 @@ export const updateTask = async (req: AuthenticatedRequest, res: Response): Prom
         reviewerId: reviewerId !== undefined ? (reviewerId || null) : undefined,
         milestoneId: milestoneId !== undefined ? (milestoneId || null) : undefined,
         rejectReason: rejectReason !== undefined ? (rejectReason || null) : undefined,
-        estimatedHours: estimatedHours !== undefined ? (estimatedHours ? parseFloat(estimatedHours) : null) : undefined,
-        actualHours: actualHours !== undefined ? (actualHours ? parseFloat(actualHours) : null) : undefined,
+        estimatedHours: estimatedHours !== undefined
+          ? (estimatedHours === null ? null : parseFloat(estimatedHours))
+          : undefined,
+        actualHours: actualHours !== undefined
+          ? (actualHours === null ? null : parseFloat(actualHours))
+          : undefined,
         kpiBonusScore: kpiBonusScore !== undefined ? (kpiBonusScore ? parseFloat(kpiBonusScore) : 0) : undefined,
         kpiPenaltyScore: kpiPenaltyScore !== undefined ? (kpiPenaltyScore ? parseFloat(kpiPenaltyScore) : 0) : undefined,
         position: position !== undefined ? parseInt(position, 10) : undefined,
@@ -1093,7 +1096,7 @@ export const updateTask = async (req: AuthenticatedRequest, res: Response): Prom
     }
 
     // Nếu chuyển sang DONE, cập nhật KPI tạm
-    if (isStatusChangedToDone && updatedTask.assigneeId) {
+    if (isStatusChangedToDone && updatedTask.assigneeId && !isOwnedPersonalTask) {
       await updateTemporaryKpiOnTaskDone(updatedTask.assigneeId, updatedTask.dueDate);
 
       if (io) {
@@ -1150,6 +1153,20 @@ export const updateTaskStatus = async (req: AuthenticatedRequest, res: Response)
       res.status(400).json({ success: false, message: 'Trạng thái status là bắt buộc.' });
       return;
     }
+    if (!TASK_STATUSES.includes(status)) {
+      res.status(400).json({
+        success: false,
+        message: 'Trạng thái công việc không hợp lệ. Chỉ hỗ trợ TODO, IN_PROGRESS, REVIEW, DONE.',
+      });
+      return;
+    }
+    if (position !== undefined && (!Number.isInteger(position) || position < 0)) {
+      res.status(400).json({
+        success: false,
+        message: 'Vị trí công việc phải là số nguyên không âm.',
+      });
+      return;
+    }
 
     const currentTask = await prisma.task.findUnique({
       where: { id },
@@ -1167,6 +1184,7 @@ export const updateTaskStatus = async (req: AuthenticatedRequest, res: Response)
       !(await canManageProject(req.user, currentTask.projectId))
       && currentTask.assigneeId !== req.user.id
       && currentTask.reviewerId !== req.user.id
+      && !(isPersonalProject(currentTask.project) && currentTask.createdById === req.user.id)
     )) {
       res.status(403).json({ success: false, message: 'Bạn không có quyền cập nhật trạng thái công việc này.' });
       return;
@@ -1222,7 +1240,7 @@ export const updateTaskStatus = async (req: AuthenticatedRequest, res: Response)
       where: { id },
       data: {
         status,
-        position: position !== undefined ? parseInt(position, 10) : currentTask.position,
+        position: position !== undefined ? position : currentTask.position,
         completedAt: isTransitionToDone ? new Date() : isTransitionFromDone ? null : undefined,
         rejectReason: isRejecting ? rejectReason : (status === 'DONE' ? null : undefined),
       },
@@ -1260,7 +1278,7 @@ export const updateTaskStatus = async (req: AuthenticatedRequest, res: Response)
       });
 
       // Nếu DONE thì emit sự kiện task:completed tới đúng user để trigger Confetti
-      if (isTransitionToDone && currentTask.assigneeId) {
+      if (isTransitionToDone && currentTask.assigneeId && !isPersonalProject(currentTask.project)) {
         io.to(`user:${currentTask.assigneeId}`).emit('task:completed', {
           taskId: currentTask.id,
           title: currentTask.title,
@@ -1297,7 +1315,7 @@ export const updateTaskStatus = async (req: AuthenticatedRequest, res: Response)
       });
     }
 
-    if (isTransitionToDone && currentTask.assigneeId) {
+    if (isTransitionToDone && currentTask.assigneeId && !isPersonalProject(currentTask.project)) {
       await updateTemporaryKpiOnTaskDone(currentTask.assigneeId, currentTask.dueDate);
     }
 
@@ -1331,6 +1349,14 @@ export const approveTaskReview = async (req: AuthenticatedRequest, res: Response
 
     if (!currentTask) {
       res.status(404).json({ success: false, message: 'Công việc không tồn tại.' });
+      return;
+    }
+    if (isPersonalProject(currentTask.project)) {
+      res.status(400).json({ success: false, message: 'Việc cá nhân không cần nghiệm thu.' });
+      return;
+    }
+    if (currentTask.status !== 'REVIEW') {
+      res.status(400).json({ success: false, message: 'Công việc chưa ở trạng thái chờ nghiệm thu.' });
       return;
     }
     if (!req.user || (
@@ -1853,11 +1879,12 @@ export const deleteTask = async (req: AuthenticatedRequest, res: Response): Prom
       )) ||
       task.project.members.some((m) => m.userId === userId && m.role === 'PROJECT_MANAGER');
 
-    const canDelete =
-      req.user.role === 'ADMIN' ||
-      task.createdById === userId ||
-      task.assigneeId === userId ||
-      isProjectManager;
+    const canDelete = isPersonalProject(task.project)
+      ? task.createdById === userId
+      : req.user.role === 'ADMIN' ||
+        task.createdById === userId ||
+        task.assigneeId === userId ||
+        isProjectManager;
 
     if (!canDelete) {
       res.status(403).json({
@@ -2106,6 +2133,7 @@ export const createSubTask = async (req: AuthenticatedRequest, res: Response): P
 
     const task = await prisma.task.findUnique({
       where: { id: taskId },
+      include: { project: { select: { name: true } } },
     });
 
     if (!task) {
@@ -2113,9 +2141,14 @@ export const createSubTask = async (req: AuthenticatedRequest, res: Response): P
       return;
     }
     if (!req.user || (
-      !(await canManageProject(req.user, task.projectId))
-      && task.assigneeId !== req.user.id
+      isPersonalProject(task.project)
+        ? task.createdById !== req.user.id
+        : !(await canManageProject(req.user, task.projectId)) && task.assigneeId !== req.user.id
     )) {
+      if (req.user && isPersonalProject(task.project) && task.createdById !== req.user.id) {
+        res.status(404).json({ success: false, message: 'Công việc không tồn tại.' });
+        return;
+      }
       res.status(403).json({ success: false, message: 'Bạn không có quyền quản lý công việc con này.' });
       return;
     }
@@ -2165,7 +2198,7 @@ export const updateSubTask = async (req: AuthenticatedRequest, res: Response): P
 
     const existingSubTask = await prisma.subTask.findUnique({
       where: { id: subTaskId },
-      include: { task: true },
+      include: { task: { include: { project: { select: { name: true } } } } },
     });
 
     if (!existingSubTask) {
@@ -2173,9 +2206,16 @@ export const updateSubTask = async (req: AuthenticatedRequest, res: Response): P
       return;
     }
     if (!req.user || (
-      !(await canManageProject(req.user, existingSubTask.task.projectId))
-      && existingSubTask.task.assigneeId !== req.user.id
+      isPersonalProject(existingSubTask.task.project)
+        ? existingSubTask.task.createdById !== req.user.id
+        : !(await canManageProject(req.user, existingSubTask.task.projectId)) &&
+          existingSubTask.task.assigneeId !== req.user.id
     )) {
+      if (req.user && isPersonalProject(existingSubTask.task.project) &&
+          existingSubTask.task.createdById !== req.user.id) {
+        res.status(404).json({ success: false, message: 'Công việc không tồn tại.' });
+        return;
+      }
       res.status(403).json({ success: false, message: 'Bạn không có quyền chỉnh sửa công việc con này.' });
       return;
     }
@@ -2224,14 +2264,23 @@ export const deleteSubTask = async (req: AuthenticatedRequest, res: Response): P
 
     const existingSubTask = await prisma.subTask.findUnique({
       where: { id: subTaskId },
-      include: { task: true },
+      include: { task: { include: { project: { select: { name: true } } } } },
     });
 
     if (!existingSubTask) {
       res.status(404).json({ success: false, message: 'Công việc con không tồn tại.' });
       return;
     }
-    if (!req.user || !(await canManageProject(req.user, existingSubTask.task.projectId))) {
+    if (!req.user || (
+      isPersonalProject(existingSubTask.task.project)
+        ? existingSubTask.task.createdById !== req.user.id
+        : !(await canManageProject(req.user, existingSubTask.task.projectId))
+    )) {
+      if (req.user && isPersonalProject(existingSubTask.task.project) &&
+          existingSubTask.task.createdById !== req.user.id) {
+        res.status(404).json({ success: false, message: 'Công việc không tồn tại.' });
+        return;
+      }
       res.status(403).json({ success: false, message: 'Chỉ quản trị viên hoặc quản lý dự án mới được xóa công việc con.' });
       return;
     }

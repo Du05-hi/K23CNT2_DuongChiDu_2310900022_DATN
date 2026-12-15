@@ -653,8 +653,6 @@ const MyWorkPage: React.FC = () => {
       {selectedTaskId && (
         <TaskDetailsModal
           taskId={selectedTaskId}
-          canEditSubtasks={true}
-          canAssignTask={false}
           usersList={[]}
           onTaskUpdated={async () => {
             await refetch();

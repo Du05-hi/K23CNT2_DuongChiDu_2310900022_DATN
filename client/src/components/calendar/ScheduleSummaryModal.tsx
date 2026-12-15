@@ -204,7 +204,7 @@ export const ScheduleSummaryModal: React.FC<ScheduleSummaryModalProps> = ({
     } else {
       stopSpeaking();
     }
-  }, [isOpen, targetKey]);
+  }, [fullSpeechText, isOpen, targetKey]);
 
   if (!isOpen) return null;
 
