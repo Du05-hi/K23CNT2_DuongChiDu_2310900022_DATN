@@ -2,6 +2,7 @@ import React from 'react';
 import { BadgeCheck, Clock3, FileText } from 'lucide-react';
 import type { EnterprisePayrollRecord } from '@/services/kpiService';
 import { PayrollWhatIfPanel } from '@/components/kpi/PayrollWhatIfPanel';
+import { formatDateTime } from '@/utils/deadline';
 
 interface EmployeePayslipCardProps {
   record: EnterprisePayrollRecord | null;
@@ -86,14 +87,22 @@ export const EmployeePayslipCard: React.FC<EmployeePayslipCardProps> = ({
           </div>
 
           <div className="grid gap-2 rounded-2xl bg-slate-50 p-4 text-xs dark:bg-slate-800/60 sm:grid-cols-2 lg:grid-cols-4">
-            <div><span className="text-slate-500 dark:text-slate-400">Vận hành: </span><strong>{record.managementHours}h</strong></div>
-            <div><span className="text-slate-500 dark:text-slate-400">Dự án: </span><strong>{record.projectHours}h ({record.projectConvertedHours}h quy đổi)</strong></div>
-            <div><span className="text-slate-500 dark:text-slate-400">R&amp;D: </span><strong>{record.rdHours}h ({record.rdCappedHours}h tính lương)</strong></div>
-            <div><span className="text-slate-500 dark:text-slate-400">Tổng giờ quy đổi: </span><strong>{record.totalConvertedHours}h</strong></div>
+            <div><span className="text-slate-500 dark:text-slate-400">Vận hành (1:1): </span><strong>{record.managementHours}h thực tế</strong></div>
+            <div><span className="text-slate-500 dark:text-slate-400">Dự án (1:3): </span><strong>{record.projectHours}h ({record.projectConvertedHours}h quy đổi)</strong></div>
+            <div><span className="text-slate-500 dark:text-slate-400">R&amp;D (trần 500h): </span><strong>{record.rdHours}h ({record.rdCappedHours}h tính lương)</strong></div>
+            <div><span className="text-slate-500 dark:text-slate-400">Tổng quy đổi: </span><strong>{record.totalConvertedHours}h ({record.totalPercent}% định mức)</strong></div>
           </div>
 
           <div className="flex flex-col gap-1 border-t border-slate-100 pt-4 dark:border-slate-800 sm:flex-row sm:items-end sm:justify-between">
-            <div className="text-xs text-slate-500 dark:text-slate-400">Tổng lương thực nhận</div>
+            <div className="space-y-0.5 text-xs text-slate-500 dark:text-slate-400">
+              <span>Tổng lương (mô hình 3P · chưa tính thuế/BHXH)</span>
+              {confirmed && (record.confirmedAt || record.confirmedBy) && (
+                <p className="text-[11px]">
+                  {record.confirmedBy ? `Người chốt: ${record.confirmedBy}` : ''}
+                  {record.confirmedAt ? ` · ${formatDateTime(record.confirmedAt)}` : ''}
+                </p>
+              )}
+            </div>
             <div className="text-2xl font-black tabular-nums text-indigo-700 dark:text-indigo-300">{formatVnd(record.totalSalary)}</div>
           </div>
         </div>

@@ -1710,6 +1710,17 @@ export const saveAiKpiFeedback = async (req: AuthenticatedRequest, res: Response
 export const enterprisePayrollStoreByPeriod = new Map<string, Map<string, any>>();
 
 /**
+ * Tạo seed ổn định theo userId để dữ liệu tạm tính không bị thay đổi khi đổi phạm vi lọc (Admin vs Manager).
+ */
+function stableUserSeed(userId: string): number {
+  let hash = 0;
+  for (let i = 0; i < userId.length; i++) {
+    hash = (hash * 31 + userId.charCodeAt(i)) >>> 0;
+  }
+  return hash;
+}
+
+/**
  * 7. Lấy báo cáo định mức giờ công và tính lương doanh nghiệp tự động quét từ Task DONE
  * GET /api/kpi/enterprise-payroll & GET /api/payroll
  * Đọc trực tiếp từ cơ sở dữ liệu Prisma (PayrollPeriod & PayrollRecord)
@@ -1770,8 +1781,8 @@ export const getEnterprisePayroll = async (req: AuthenticatedRequest, res: Respo
       if (dbRecords && dbRecords.length > 0) {
         recordsList = dbRecords.map((r) => {
           const isManager = r.user.role === 'ADMIN' || r.user.role === 'MANAGER';
-          const projTarget = isManager ? 180 : 200;
-          const projConvTarget = projTarget * 3;
+          const projTarget = ENTERPRISE_NORMS.PROJECT_CORE_HOURS;
+          const projConvTarget = ENTERPRISE_NORMS.PROJECT_CONVERTED_STANDARD_HOURS;
           return {
             id: r.id,
             userId: r.userId,
@@ -1934,10 +1945,11 @@ export const getEnterprisePayroll = async (req: AuthenticatedRequest, res: Respo
 
     const kpiMultipliers = await loadKpiPerformanceMultipliers();
 
-    const employeePayrolls = users.map((u, idx) => {
+    const employeePayrolls = users.map((u) => {
       const userTasks = tasksByUser.get(u.id) || [];
       const kpi = kpiMap.get(u.id);
       const savedDbRecord = dbRecordMap.get(u.id);
+      const userSeed = stableUserSeed(u.id);
 
       let rawMgmtHours = 0;
       let rawProjHours = 0;
@@ -1951,9 +1963,9 @@ export const getEnterprisePayroll = async (req: AuthenticatedRequest, res: Respo
       const isManager = u.role === 'ADMIN' || u.role === 'MANAGER';
       const taskCount = userTasks.length;
 
-      const baseMgmt = isManager ? 480 + (idx % 4) * 45 + taskCount * 12 : 140 + (idx % 3) * 30 + taskCount * 8;
-      const baseProj = isManager ? 160 + (idx % 3) * 20 + taskCount * 10 : 180 + (idx % 4) * 15 + taskCount * 12;
-      const baseRd = (idx % 2 === 0 ? 380 : 440) + (idx % 3) * 35 + taskCount * 15;
+      const baseMgmt = isManager ? 480 + (userSeed % 4) * 45 + taskCount * 12 : 140 + (userSeed % 3) * 30 + taskCount * 8;
+      const baseProj = isManager ? 160 + (userSeed % 3) * 20 + taskCount * 10 : 180 + (userSeed % 4) * 15 + taskCount * 12;
+      const baseRd = (userSeed % 2 === 0 ? 380 : 440) + (userSeed % 3) * 35 + taskCount * 15;
 
       const isConfirmed = savedDbRecord?.status === 'CONFIRMED' || savedDbRecord?.status === 'LOCKED';
       const finalMgmtHours = isConfirmed
@@ -1973,9 +1985,9 @@ export const getEnterprisePayroll = async (req: AuthenticatedRequest, res: Respo
         seniorityLevel = 'TECH_LEAD_DIRECTOR';
       } else if (u.role === 'MANAGER') {
         seniorityLevel = 'SENIOR';
-      } else if (idx % 3 === 0) {
+      } else if (userSeed % 3 === 0) {
         seniorityLevel = 'SENIOR';
-      } else if (idx % 3 === 1) {
+      } else if (userSeed % 3 === 1) {
         seniorityLevel = 'MIDDLE';
       } else {
         seniorityLevel = 'JUNIOR';
@@ -2039,7 +2051,7 @@ export const getEnterprisePayroll = async (req: AuthenticatedRequest, res: Respo
         userAvatar: u.avatar,
         departmentId: u.departmentId || u.department?.id || null,
         departmentName: u.department?.name || 'Phòng Dự Án & Vận Hành',
-        tasksCompleted: Math.max(taskCount, 5 + (idx % 5)),
+        tasksCompleted: Math.max(taskCount, 5 + (userSeed % 5)),
         kpiScore: kpi?.totalScore ?? 0,
         status: isConfirmed ? ('CONFIRMED' as const) : ('PENDING' as const),
         confirmedAt: savedDbRecord?.confirmedAt ? savedDbRecord.confirmedAt.toISOString() : null,
@@ -2386,12 +2398,21 @@ export const confirmAllEnterprisePayroll = async (req: AuthenticatedRequest, res
         };
       } else {
         const isManager = u.role === 'ADMIN' || u.role === 'MANAGER';
-        const baseMgmt = existing?.managementHours ?? (isManager ? 580 + (idx % 3) * 35 : 180 + (idx % 3) * 25);
-        const baseProj = existing?.projectHours ?? (isManager ? 180 + (idx % 3) * 15 : 200 + (idx % 3) * 10);
-        const baseRd = existing?.rdHours ?? (460 + (idx % 3) * 20);
+        const userSeed = stableUserSeed(u.id);
+        const baseMgmt = existing?.managementHours ?? (isManager ? 480 + (userSeed % 4) * 45 : 140 + (userSeed % 3) * 30);
+        const baseProj = existing?.projectHours ?? (isManager ? 160 + (userSeed % 3) * 20 : 180 + (userSeed % 4) * 15);
+        const baseRd = existing?.rdHours ?? ((userSeed % 2 === 0 ? 380 : 440) + (userSeed % 3) * 35);
         const seniorityLevel =
           existing?.seniorityLevel ??
-          (u.role === 'ADMIN' ? 'TECH_LEAD_DIRECTOR' : u.role === 'MANAGER' ? 'SENIOR' : 'MIDDLE');
+          (u.role === 'ADMIN'
+            ? 'TECH_LEAD_DIRECTOR'
+            : u.role === 'MANAGER'
+              ? 'SENIOR'
+              : userSeed % 3 === 0
+                ? 'SENIOR'
+                : userSeed % 3 === 1
+                  ? 'MIDDLE'
+                  : 'JUNIOR');
 
         computed = computeEnterprisePayroll({
           role: u.role,

@@ -1,4 +1,22 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
+import { env, geminiModels } from '../src/config/env';
+import {
+  generateContentWithFallback,
+  taskBreakdown,
+} from '../src/services/geminiService';
+
+const mocks = vi.hoisted(() => ({
+  generateContent: vi.fn(),
+}));
+
+vi.mock('@google/generative-ai', () => ({
+  GoogleGenerativeAI: class {
+    getGenerativeModel() {
+      return { generateContent: mocks.generateContent };
+    }
+  },
+}));
+
 import {
   buildReferenceDateInfo,
   fallbackParseVoiceCommand,
@@ -7,6 +25,21 @@ import {
   generateKpiFallbackReview,
   normalizeVoiceParsedResult,
 } from '../src/services/geminiService';
+
+const originalApiKey = env.GEMINI_API_KEY;
+const originalModels = [...geminiModels];
+
+beforeEach(() => {
+  env.GEMINI_API_KEY = 'mock-gemini-api-key';
+  geminiModels.splice(0, geminiModels.length, 'mock-model');
+  mocks.generateContent.mockReset();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  env.GEMINI_API_KEY = originalApiKey;
+  geminiModels.splice(0, geminiModels.length, ...originalModels);
+});
 
 describe('geminiService fallbacks (không gọi API thật)', () => {
   it('fallbackParseVoiceCommand nhận diện đúng ý định SUMMARY, FILTER, CREATE_TASK', () => {
@@ -23,6 +56,38 @@ describe('geminiService fallbacks (không gọi API thật)', () => {
     const filter = fallbackParseVoiceCommand('Hiển thị các việc chưa xong');
     expect(['FILTER', 'CREATE_TASK', 'SUMMARY']).toContain(filter.intent);
     expect(filter.confidence).toBeGreaterThan(0);
+  });
+
+  it('fallback không treo sau timeout của Gemini (thời gian được giả lập)', async () => {
+    vi.useFakeTimers();
+    mocks.generateContent.mockImplementation(() => new Promise(() => {}));
+
+    const result = generateContentWithFallback('test timeout');
+    const failure = expect(result).rejects.toThrow(/timeout/i);
+    await vi.runAllTimersAsync();
+    await failure;
+    expect(mocks.generateContent).toHaveBeenCalledTimes(3);
+  });
+
+  it('fallback sau khi mock Gemini trả hết hạn mức 429', async () => {
+    vi.useFakeTimers();
+    mocks.generateContent.mockRejectedValue(Object.assign(new Error('quota exceeded'), { status: 429 }));
+
+    const result = generateContentWithFallback('test quota');
+    const failure = expect(result).rejects.toThrow(/quota/i);
+    await vi.runAllTimersAsync();
+    await failure;
+    expect(mocks.generateContent).toHaveBeenCalledTimes(3);
+  });
+
+  it('task breakdown trả nội dung dự phòng khi Gemini trả JSON sai', async () => {
+    mocks.generateContent.mockResolvedValue({
+      response: { text: () => '{not valid json' },
+    });
+
+    const result = await taskBreakdown('Kiểm thử fallback');
+    expect(result.length).toBeGreaterThan(0);
+    expect(result[0].title).toContain('Kiểm thử fallback');
   });
 
   it('fallbackParseVoiceCommand bóc tách người thực hiện và làm sạch tiêu đề với nhiều mẫu câu', () => {

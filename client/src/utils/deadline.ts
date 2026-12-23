@@ -5,13 +5,13 @@
 export const pad = (n: number) => String(n).padStart(2, '0');
 
 /**
- * Format date-time as "HH:mm - DD/MM/YYYY" (e.g. "17:30 - 22/10/2026")
+ * Format date-time as "DD/MM/YYYY lúc HH:mm" (e.g. "24/12/2026 lúc 05:27")
  */
 export const formatDateTime = (date?: string | Date | null): string => {
   if (!date) return 'Chưa đặt hạn';
   const d = new Date(date);
   if (isNaN(d.getTime())) return 'Ngày không hợp lệ';
-  return `${pad(d.getHours())}:${pad(d.getMinutes())} - ${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} lúc ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 
 /**
@@ -101,7 +101,7 @@ export const getCountdownDetails = (
           lateStr = `${Math.max(1, minutes)} phút`;
         }
         return {
-          text: `✓ Đã hoàn thành (Trễ hạn ${lateStr} so với kế hoạch)`,
+          text: `✓ Hoàn thành trễ hạn ${lateStr}`,
           type: 'COMPLETED',
           badgeClass: 'bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950/80 dark:text-amber-200 dark:border-amber-700 font-bold',
           isOverdue: false,
@@ -110,9 +110,9 @@ export const getCountdownDetails = (
     }
 
     return {
-      text: '✓ Hoàn thành đúng hạn',
+      text: '✓ Đã hoàn thành',
       type: 'COMPLETED',
-      badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/80 dark:text-emerald-300 dark:border-emerald-700 font-bold',
+      badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800 font-semibold',
       isOverdue: false,
     };
   }

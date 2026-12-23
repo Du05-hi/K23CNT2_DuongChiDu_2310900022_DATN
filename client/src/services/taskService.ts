@@ -235,6 +235,7 @@ export interface UpdateTaskDto {
 
 export interface UpdateTaskStatusDto {
   status: TaskStatus;
+  position?: number;
   rejectReason?: string;
 }
 
