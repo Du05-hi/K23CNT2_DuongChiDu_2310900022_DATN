@@ -95,6 +95,51 @@ describe('TaskDetailsModal', () => {
     });
 
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Demo task' })).toBeTruthy());
-    expect(screen.queryByText(/Nghiệm thu kiểm thử/)).toBeNull();
+    expect(screen.queryByText(/Nghiệm thu công việc/)).toBeNull();
+  });
+
+  it('renders dependencies and comments tabs in main area and shows read-only badge for employee', async () => {
+    renderModal({
+      ...baseTask,
+      status: 'TODO',
+      project: { id: 'project-1', name: 'Project' },
+    });
+
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Demo task' })).toBeTruthy());
+    expect(screen.getByText('Chế độ chỉ xem')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Phụ thuộc/ }));
+    expect(screen.getByText('Liên kết phụ thuộc công việc')).toBeTruthy();
+    expect(screen.getByText('Chưa có liên kết phụ thuộc nào')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Trao đổi/ }));
+    expect(screen.getByText('Chưa có bình luận nào')).toBeTruthy();
+  });
+
+  it('distinguishes unset estimatedHours ("Chưa đặt") from 0 ("0 giờ") and shows empty checklist/subtask states', async () => {
+    renderModal({
+      ...baseTask,
+      estimatedHours: null as unknown as number,
+      actualHours: 0,
+      project: { id: 'project-1', name: 'Project' },
+    });
+
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Demo task' })).toBeTruthy());
+    expect(screen.getAllByText('Chưa đặt').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/Ước lượng: Chưa đặt/)).toBeTruthy();
+    expect(screen.getByText('Chưa có tiêu chí')).toBeTruthy();
+    expect(screen.getByText('Chưa có công việc con')).toBeTruthy();
+    expect(screen.queryByText('0/0 hoàn thành')).toBeNull();
+
+    cleanup();
+    renderModal({
+      ...baseTask,
+      estimatedHours: 0,
+      actualHours: 2,
+      project: { id: 'project-1', name: 'Project' },
+    });
+
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Demo task' })).toBeTruthy());
+    expect(screen.getByText(/Ước lượng: 0 giờ/)).toBeTruthy();
   });
 });

@@ -1962,13 +1962,14 @@ export const getReportProjects = async (
         orderBy: [{ createdAt: 'asc' }],
       });
     } else {
-      // EMPLOYEE: Chỉ trả về dự án tham gia hoặc tạo bởi user
+      // EMPLOYEE: Dự án do user tạo, tham gia hoặc có công việc được giao
       projects = await prisma.project.findMany({
         where: {
           AND: [excludePersonalProjectWhere, {
           OR: [
             { createdById: user.id },
             { members: { some: { userId: user.id } } },
+            { tasks: { some: { assigneeId: user.id } } },
           ],
           }],
         },

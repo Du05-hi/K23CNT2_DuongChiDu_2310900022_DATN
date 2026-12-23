@@ -6,11 +6,13 @@ import {
   LockKeyholeOpen,
   Printer,
   RefreshCw,
+  Search,
   ShieldCheck,
   Users,
   Zap,
 } from 'lucide-react';
 import type { EnterprisePayrollRecord } from '@/services/kpiService';
+import { formatDateTime } from '@/utils/deadline';
 import { EmployeePayslipCard } from './EmployeePayslipCard';
 import { PayrollDetailDrawer } from './PayrollDetailDrawer';
 import { PayrollRulesPanel } from './PayrollRulesPanel';
@@ -21,6 +23,7 @@ interface PayrollTabProps {
   currentUserId?: string;
   departmentId?: string | null;
   departmentName?: string | null;
+  departments?: Array<{ id: string; name: string }>;
   period: string;
   monthValue: string;
   onMonthChange: (month: string) => void;
@@ -28,6 +31,8 @@ interface PayrollTabProps {
   isLoading: boolean;
   isError: boolean;
   isPeriodLocked: boolean;
+  lockedAt?: string | null;
+  lockedBy?: string | null;
   isCalculating: boolean;
   isConfirming: boolean;
   isConfirmingAll: boolean;
@@ -52,6 +57,7 @@ export const PayrollTab: React.FC<PayrollTabProps> = ({
   currentUserId,
   departmentId,
   departmentName,
+  departments = [],
   period,
   monthValue,
   onMonthChange,
@@ -59,6 +65,8 @@ export const PayrollTab: React.FC<PayrollTabProps> = ({
   isLoading,
   isError,
   isPeriodLocked,
+  lockedAt,
+  lockedBy,
   isCalculating,
   isConfirming,
   isConfirmingAll,
@@ -74,9 +82,12 @@ export const PayrollTab: React.FC<PayrollTabProps> = ({
   onOpenPayslip,
 }) => {
   const [detailRecord, setDetailRecord] = useState<EnterprisePayrollRecord | null>(null);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [selectedDeptId, setSelectedDeptId] = useState('ALL');
+  const [pendingBatchAction, setPendingBatchAction] = useState<'LOCK' | 'UNLOCK' | null>(null);
   const isAdmin = role === 'ADMIN';
   const canManage = isAdmin || role === 'MANAGER';
-  const visibleRecords = useMemo(
+  const scopedRecords = useMemo(
     () => {
       if (role === 'EMPLOYEE') return records.filter((record) => record.userId === currentUserId);
       if (role === 'MANAGER') {
@@ -91,16 +102,48 @@ export const PayrollTab: React.FC<PayrollTabProps> = ({
     },
     [records, role, currentUserId, departmentId, departmentName]
   );
-  const employeeRecord = visibleRecords.find((record) => record.userId === currentUserId) || null;
+
+  const visibleRecords = useMemo(() => {
+    const query = searchTerm.trim().toLowerCase();
+    return scopedRecords.filter((record) => {
+      if (isAdmin && selectedDeptId !== 'ALL' && record.departmentId !== selectedDeptId) {
+        return false;
+      }
+      if (!query) return true;
+      return (
+        record.userName.toLowerCase().includes(query) ||
+        (record.userEmail || '').toLowerCase().includes(query) ||
+        (record.departmentName || '').toLowerCase().includes(query)
+      );
+    });
+  }, [scopedRecords, isAdmin, selectedDeptId, searchTerm]);
+
+  const employeeRecord = scopedRecords.find((record) => record.userId === currentUserId) || null;
   const confirmedCount = isPeriodLocked
     ? visibleRecords.length
     : visibleRecords.filter((record) => record.status === 'CONFIRMED' || record.status === 'LOCKED').length;
   const pendingCount = Math.max(0, visibleRecords.length - confirmedCount);
   const payrollTotal = visibleRecords.reduce((sum, record) => sum + record.totalSalary, 0);
+  const scopeLabel =
+    role === 'EMPLOYEE'
+      ? 'Cá nhân'
+      : role === 'MANAGER'
+        ? `Phòng ban${departmentName ? `: ${departmentName}` : ''}`
+        : selectedDeptId === 'ALL'
+          ? 'Toàn công ty'
+          : `Phòng ban: ${departments.find((d) => d.id === selectedDeptId)?.name || 'Đã chọn'}`;
 
   useEffect(() => {
     setDetailRecord(null);
   }, [period]);
+
+  useEffect(() => {
+    if (!detailRecord) return;
+    const latest = records.find((r) => r.userId === detailRecord.userId);
+    if (latest && latest !== detailRecord) {
+      setDetailRecord(latest);
+    }
+  }, [records, detailRecord]);
 
   return (
     <section className="space-y-4 pb-8" aria-labelledby="payroll-tab-title">
@@ -121,11 +164,17 @@ export const PayrollTab: React.FC<PayrollTabProps> = ({
             </label>
             <span className={`inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-bold ${isPeriodLocked ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'}`}>
               {isPeriodLocked ? <ShieldCheck className="h-4 w-4" /> : <BadgeCheck className="h-4 w-4" />}
-              {isPeriodLocked ? 'Đã chốt' : 'Đang tạm tính'}
+              {isPeriodLocked ? 'Đã khóa kỳ' : 'Đang tạm tính'}
             </span>
-            <span className="pb-2 text-[11px] text-slate-400" aria-live="polite">
-              Đang xem: {period}
+            <span className="rounded-xl bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300" aria-live="polite">
+              Phạm vi: {scopeLabel}
             </span>
+            {isPeriodLocked && (lockedAt || lockedBy) && (
+              <span className="pb-1 text-[11px] text-slate-500 dark:text-slate-400">
+                {lockedBy ? `Khóa bởi ${lockedBy}` : ''}
+                {lockedAt ? ` · ${formatDateTime(lockedAt)}` : ''}
+              </span>
+            )}
           </div>
 
           <div className="flex flex-wrap gap-2">
@@ -134,6 +183,7 @@ export const PayrollTab: React.FC<PayrollTabProps> = ({
                 type="button"
                 onClick={onRecalculate}
                 disabled={isCalculating || isPeriodLocked}
+                title={isPeriodLocked ? 'Kỳ đã khóa, hãy mở khóa trước khi tính lại' : 'Tính lại KPI và dữ liệu lương tạm tính'}
                 className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
               >
                 {isCalculating ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
@@ -143,18 +193,18 @@ export const PayrollTab: React.FC<PayrollTabProps> = ({
             {isAdmin && !isPeriodLocked && (
               <button
                 type="button"
-                onClick={onConfirmAll}
-                disabled={isConfirmingAll || isLoading || visibleRecords.length === 0}
+                onClick={() => setPendingBatchAction('LOCK')}
+                disabled={isConfirmingAll || isLoading || scopedRecords.length === 0}
                 className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {isConfirmingAll ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Zap className="h-4 w-4" />}
-                Chốt lương hàng loạt
+                Chốt &amp; khóa kỳ lương
               </button>
             )}
             {isAdmin && isPeriodLocked && (
               <button
                 type="button"
-                onClick={onUnlock}
+                onClick={() => setPendingBatchAction('UNLOCK')}
                 disabled={isUnlocking}
                 className="inline-flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
               >
@@ -237,11 +287,46 @@ export const PayrollTab: React.FC<PayrollTabProps> = ({
         </div>
       ) : (
         <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <div>
-            <h2 id="payroll-tab-title" className="text-base font-bold text-slate-900 dark:text-white">Bảng lương kỳ này</h2>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              {role === 'MANAGER' ? 'Chỉ nhân sự thuộc phòng ban của bạn.' : 'Phạm vi toàn công ty.'}
-            </p>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 id="payroll-tab-title" className="text-base font-bold text-slate-900 dark:text-white">
+                Bảng lương 3P kỳ {period}
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                {scopeLabel} · Nhấn Chi tiết để xem cấu phần P1/P2/P3 và mô phỏng What-if.
+              </p>
+            </div>
+
+            {canManage && (
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                  <input
+                    type="search"
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    placeholder="Tìm nhân sự..."
+                    aria-label="Tìm kiếm nhân sự trong bảng lương"
+                    className="w-48 rounded-xl border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-3 text-xs text-slate-800 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  />
+                </div>
+                {isAdmin && departments.length > 0 && (
+                  <select
+                    value={selectedDeptId}
+                    onChange={(e) => setSelectedDeptId(e.target.value)}
+                    aria-label="Lọc theo phòng ban"
+                    className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  >
+                    <option value="ALL">Tất cả phòng ban</option>
+                    {departments.map((dept) => (
+                      <option key={dept.id} value={dept.id}>
+                        {dept.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            )}
           </div>
           <PayrollTable records={visibleRecords} isPeriodLocked={isPeriodLocked} onDetails={setDetailRecord} />
         </section>
@@ -260,6 +345,65 @@ export const PayrollTab: React.FC<PayrollTabProps> = ({
         onConfirm={onConfirm}
         onOpenPayslip={onOpenPayslip}
       />
+
+      {pendingBatchAction && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+        >
+          <div className="w-full max-w-md space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+            <h3 className="text-base font-bold text-slate-900 dark:text-white">
+              {pendingBatchAction === 'LOCK'
+                ? 'Xác nhận chốt & khóa kỳ lương'
+                : 'Xác nhận mở khóa kỳ lương'}
+            </h3>
+            <div className="space-y-1.5 text-xs text-slate-600 dark:text-slate-300">
+              <p>
+                Kỳ lương: <strong className="text-slate-900 dark:text-white">{period}</strong>
+              </p>
+              <p>
+                Phạm vi tác động: <strong className="text-slate-900 dark:text-white">Toàn công ty</strong> (
+                {scopedRecords.length} nhân sự)
+              </p>
+              {pendingBatchAction === 'LOCK' ? (
+                <p className="pt-1 text-slate-500 dark:text-slate-400">
+                  Thao tác này sẽ chốt toàn bộ bảng lương chưa xác nhận và khóa kỳ lương để không thể chỉnh sửa.
+                </p>
+              ) : (
+                <p className="pt-1 text-amber-700 dark:text-amber-300">
+                  Thao tác này sẽ mở khóa kỳ lương và đưa các bản ghi về trạng thái Tạm tính để điều chỉnh hoặc tính lại KPI.
+                </p>
+              )}
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setPendingBatchAction(null)}
+                className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const action = pendingBatchAction;
+                  setPendingBatchAction(null);
+                  if (action === 'LOCK') onConfirmAll();
+                  else onUnlock();
+                }}
+                className={`rounded-xl px-4 py-2 text-xs font-bold text-white ${
+                  pendingBatchAction === 'LOCK'
+                    ? 'bg-emerald-600 hover:bg-emerald-700'
+                    : 'bg-amber-600 hover:bg-amber-700'
+                }`}
+              >
+                {pendingBatchAction === 'LOCK' ? 'Xác nhận chốt & khóa kỳ' : 'Xác nhận mở khóa'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 };

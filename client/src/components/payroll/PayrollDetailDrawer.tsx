@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { CheckCircle2, Clock3, FileText, X } from 'lucide-react';
 import type { EnterprisePayrollRecord } from '@/services/kpiService';
 import { PayrollWhatIfPanel } from '@/components/kpi/PayrollWhatIfPanel';
+import { formatDateTime } from '@/utils/deadline';
 
 interface PayrollDetailDrawerProps {
   record: EnterprisePayrollRecord | null;
@@ -104,31 +105,61 @@ export const PayrollDetailDrawer: React.FC<PayrollDetailDrawerProps> = ({
           </section>
 
           <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white">Giờ công trong kỳ</h3>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">Giờ công trong kỳ &amp; KPI</h3>
+            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+              Định mức chuẩn kỳ cấu hình: 1.760 giờ quy đổi (660h vận hành + 600h dự án quy đổi + 500h R&amp;D)
+            </p>
             <div className="mt-3 grid gap-3 text-xs sm:grid-cols-2">
               <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
-                <span className="text-slate-500 dark:text-slate-400">Vận hành & quản trị</span>
-                <p className="mt-1 font-bold text-slate-900 dark:text-white">{record.managementHours}h · {record.managementPercent}%</p>
+                <span className="text-slate-500 dark:text-slate-400">Vận hành &amp; quản trị (1:1)</span>
+                <p className="mt-1 font-bold text-slate-900 dark:text-white">
+                  Thực tế: {record.managementHours}h · Đạt {record.managementPercent}% định mức
+                </p>
               </div>
               <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
-                <span className="text-slate-500 dark:text-slate-400">Dự án cốt lõi</span>
-                <p className="mt-1 font-bold text-slate-900 dark:text-white">{record.projectHours}h · {record.projectConvertedHours}h quy đổi</p>
+                <span className="text-slate-500 dark:text-slate-400">Dự án cốt lõi (1:3)</span>
+                <p className="mt-1 font-bold text-slate-900 dark:text-white">
+                  Thực tế: {record.projectHours}h · Quy đổi: {record.projectConvertedHours}h
+                </p>
               </div>
               <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
-                <span className="text-slate-500 dark:text-slate-400">R&amp;D · trần 500h</span>
-                <p className="mt-1 font-bold text-slate-900 dark:text-white">{record.rdHours}h · {record.rdCappedHours}h tính lương</p>
+                <span className="text-slate-500 dark:text-slate-400">R&amp;D &amp; sáng kiến (trần 500h)</span>
+                <p className="mt-1 font-bold text-slate-900 dark:text-white">
+                  Thực tế: {record.rdHours}h · Tính lương: {record.rdCappedHours}h
+                </p>
               </div>
               <div className="rounded-xl bg-indigo-50 p-3 dark:bg-indigo-950/40">
-                <span className="text-indigo-700 dark:text-indigo-300">Tổng giờ quy đổi</span>
-                <p className="mt-1 font-bold text-indigo-800 dark:text-indigo-200">{record.totalConvertedHours}h · {record.totalPercent}%</p>
+                <span className="text-indigo-700 dark:text-indigo-300">Tổng giờ quy đổi &amp; KPI</span>
+                <p className="mt-1 font-bold text-indigo-800 dark:text-indigo-200">
+                  {record.totalConvertedHours}h quy đổi · {record.totalPercent}% định mức
+                </p>
+                <p className="mt-0.5 text-[11px] text-indigo-700/80 dark:text-indigo-300/80">
+                  {record.kpiRank
+                    ? `KPI: Hạng ${record.kpiRank} (${record.kpiScore ?? 0}đ · hệ số ×${record.kpiMultiplier ?? 1})`
+                    : 'KPI: Chưa có dữ liệu'}
+                </p>
               </div>
             </div>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4 dark:border-slate-800">
-              <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold ${confirmed ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'}`}>
-                <Clock3 className="h-4 w-4" /> {confirmed ? 'Đã chốt' : 'Đang tạm tính'}
-              </span>
-              <span className="text-xl font-black tabular-nums text-slate-900 dark:text-white">{formatVnd(record.totalSalary)}</span>
+              <div className="space-y-1">
+                <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold ${confirmed ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'}`}>
+                  <Clock3 className="h-4 w-4" /> {confirmed ? 'Đã chốt' : 'Đang tạm tính'}
+                </span>
+                {confirmed && (record.confirmedAt || record.confirmedBy) && (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {record.confirmedBy ? `Người chốt: ${record.confirmedBy}` : ''}
+                    {record.confirmedAt ? ` · ${formatDateTime(record.confirmedAt)}` : ''}
+                  </p>
+                )}
+              </div>
+              <div className="text-right">
+                <span className="block text-[11px] text-slate-500 dark:text-slate-400">Tổng lương (mô hình 3P)</span>
+                <span className="text-xl font-black tabular-nums text-slate-900 dark:text-white">{formatVnd(record.totalSalary)}</span>
+              </div>
             </div>
+            <p className="mt-2 text-[11px] text-slate-400 dark:text-slate-500">
+              Số liệu tính theo mô hình lương 3P của hệ thống (chưa bao gồm thuế TNCN, BHXH hoặc các khoản khấu trừ ngoài hệ thống).
+            </p>
           </section>
 
           <PayrollWhatIfPanel records={[record]} isEmployee={false} currentUserId={currentUserId} />
@@ -144,12 +175,20 @@ export const PayrollDetailDrawer: React.FC<PayrollDetailDrawerProps> = ({
             {canConfirm && !confirmed && (
               <button
                 type="button"
-                onClick={() => onConfirm(record)}
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      `Xác nhận chốt lương cá nhân kỳ ${period} cho ${record.userName} với tổng lương ${formatVnd(record.totalSalary)}?`
+                    )
+                  ) {
+                    onConfirm(record);
+                  }
+                }}
                 disabled={isConfirming}
                 className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <CheckCircle2 className="h-4 w-4" />
-                {isConfirming ? 'Đang chốt...' : `Chốt lương cho ${record.userName}`}
+                {isConfirming ? 'Đang chốt...' : `Chốt cá nhân (${record.userName})`}
               </button>
             )}
           </div>

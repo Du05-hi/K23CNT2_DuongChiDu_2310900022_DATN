@@ -1821,6 +1821,7 @@ export const KpiPage: React.FC = () => {
           currentUserId={user?.id}
           departmentId={user?.departmentId}
           departmentName={user?.department?.name}
+          departments={departments}
           period={payrollPeriod}
           monthValue={payrollPeriod}
           onMonthChange={setPayrollPeriod}
@@ -1828,13 +1829,15 @@ export const KpiPage: React.FC = () => {
           isLoading={isLoadingPayroll}
           isError={isPayrollError}
           isPeriodLocked={isPeriodLocked}
+          lockedAt={!Array.isArray(payrollData) ? payrollData?.lockedAt ?? null : null}
+          lockedBy={!Array.isArray(payrollData) ? payrollData?.lockedBy ?? null : null}
           isCalculating={isCalculating}
           isConfirming={isConfirming}
           isConfirmingAll={isConfirmingAll}
           isUnlocking={isUnlocking}
           isExporting={isExportingPayroll}
           onRetry={() => { void refetchPayroll(); }}
-          onRecalculate={() => { void handleRecalculateKpi(payrollPeriod, 'ALL'); }}
+          onRecalculate={() => { void handleRecalculateKpi(payrollPeriod, isManager && user?.departmentId ? user.departmentId : 'ALL'); }}
           onConfirm={(record) => { void handleConfirmPayroll(record); }}
           onConfirmAll={() => { void handleConfirmAllPayroll(); }}
           onUnlock={() => { void handleUnlockPayrollPeriod(); }}
@@ -2064,7 +2067,7 @@ export const KpiPage: React.FC = () => {
                           </span>
                         </td>
 
-                        <td className="py-3 px-4 text-right font-mono font-black text-indigo-600 dark:text-indigo-400 text-sm">
+                        <td className="py-3 px-4 text-right font-bold tabular-nums text-indigo-600 dark:text-indigo-400 text-sm">
                           {item.totalSalary.toLocaleString('vi-VN')} đ
                         </td>
 

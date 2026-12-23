@@ -5,3 +5,6 @@ coverage/
 server/coverage/
 snapshots/
 migrations_old/
+.env.test
+backup/
+client/e2e/artifacts/

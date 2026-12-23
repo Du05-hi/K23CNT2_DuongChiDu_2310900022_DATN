@@ -7,6 +7,7 @@
     "dev": "npx concurrently -n SERVER,CLIENT -c blue,green \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
     "build": "npm --prefix server run build && npm --prefix client run build",
     "test": "npm --prefix server test",
+    "test:all": "npm --prefix server run test:all && npm --prefix client test && npm --prefix server run test:e2e && npm run build",
     "seed:demo": "npm --prefix server run db:seed:demo",
     "demo:setup": "npm --prefix server run demo:setup",
     "eval:all": "npm --prefix server run eval:all",
