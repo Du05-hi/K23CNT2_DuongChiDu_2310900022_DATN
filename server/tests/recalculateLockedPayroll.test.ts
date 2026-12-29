@@ -18,6 +18,8 @@ describe('KPI/Payroll fixes & POST /api/kpi/enterprise-payroll/recalculate-locke
   let employeeUser: { id: string; email: string; role: string };
   let workProjectId: string;
   let personalProjectId: string;
+  // Chỉ có giá trị khi test tự tạo dự án "việc cá nhân" (CI có DB trống) -> phải tự dọn.
+  let createdPersonalProjectId: string | undefined;
   let adminToken: string;
   let managerToken: string;
   let employeeToken: string;
@@ -99,21 +101,20 @@ describe('KPI/Payroll fixes & POST /api/kpi/enterprise-payroll/recalculate-locke
         },
       });
       personalProjectId = createdPersonal.id;
+      createdPersonalProjectId = createdPersonal.id;
     }
   }, 30_000);
 
   afterAll(async () => {
     if (!prisma) return;
     try {
+      const testUserIds = [adminUser?.id, managerUser?.id, employeeUser?.id].filter(Boolean) as string[];
+
       await prisma.activityLog.deleteMany({
-        where: {
-          userId: { in: [adminUser?.id, managerUser?.id, employeeUser?.id].filter(Boolean) },
-        },
+        where: { userId: { in: testUserIds } },
       });
       await prisma.notification.deleteMany({
-        where: {
-          userId: { in: [adminUser?.id, managerUser?.id, employeeUser?.id].filter(Boolean) },
-        },
+        where: { userId: { in: testUserIds } },
       });
       await prisma.payrollRecord.deleteMany({
         where: { period: { in: [TEST_PERIOD, TEST_EMPTY_PERIOD] } },
@@ -124,16 +125,28 @@ describe('KPI/Payroll fixes & POST /api/kpi/enterprise-payroll/recalculate-locke
       await prisma.kpiLog.deleteMany({
         where: { period: { in: [TEST_PERIOD, TEST_EMPTY_PERIOD] } },
       });
-      if (createdTaskIds.length > 0) {
-        await prisma.task.deleteMany({ where: { id: { in: createdTaskIds } } });
+
+      // Xóa mọi task do test tạo (theo id) và mọi task còn tham chiếu tới user test,
+      // để không vướng ràng buộc khóa ngoại khi xóa user.
+      if (testUserIds.length > 0 || createdTaskIds.length > 0) {
+        await prisma.task.deleteMany({
+          where: {
+            OR: [
+              { id: { in: createdTaskIds } },
+              { createdById: { in: testUserIds } },
+              { assigneeId: { in: testUserIds } },
+            ],
+          },
+        });
       }
       if (workProjectId) {
         await prisma.project.deleteMany({ where: { id: workProjectId } });
       }
+      if (createdPersonalProjectId) {
+        await prisma.project.deleteMany({ where: { id: createdPersonalProjectId } });
+      }
       await prisma.user.deleteMany({
-        where: {
-          id: { in: [adminUser?.id, managerUser?.id, employeeUser?.id].filter(Boolean) },
-        },
+        where: { id: { in: testUserIds } },
       });
       if (deptId) {
         await prisma.department.deleteMany({ where: { id: deptId } });
