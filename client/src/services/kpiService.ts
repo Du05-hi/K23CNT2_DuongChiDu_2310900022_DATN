@@ -210,6 +210,30 @@ export interface WorkflowStepItem {
   notes?: string | null;
 }
 
+export interface RecalculatedLockedRow {
+  userId: string;
+  userName: string;
+  departmentName: string;
+  status: string;
+  oldSalary: number;
+  newSalary: number;
+  diff: number;
+  oldRank: string | null;
+  newRank: string | null;
+  oldConvertedHours: number;
+  newConvertedHours: number;
+  tasksCompleted: number;
+}
+
+export interface RecalculateLockedPayrollResponse {
+  success: boolean;
+  message: string;
+  period: string;
+  changedCount: number;
+  totalEvaluated: number;
+  data: RecalculatedLockedRow[];
+}
+
 export interface EnterpriseWorkflowResponse {
   success: boolean;
   period: string;
@@ -413,6 +437,18 @@ export const kpiService = {
     const response = await api.post<{ success: boolean; message: string; isLocked?: boolean; status?: string }>(
       '/payroll/unlock-period',
       { period }
+    );
+    return response.data;
+  },
+
+  async recalculateLockedPayroll(payload: {
+    period: string;
+    reason: string;
+    departmentId?: string;
+  }): Promise<RecalculateLockedPayrollResponse> {
+    const response = await api.post<RecalculateLockedPayrollResponse>(
+      '/kpi/enterprise-payroll/recalculate-locked',
+      payload
     );
     return response.data;
   },

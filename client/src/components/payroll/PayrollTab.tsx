@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   BadgeCheck,
   Download,
   LoaderCircle,
@@ -11,7 +12,7 @@ import {
   Users,
   Zap,
 } from 'lucide-react';
-import type { EnterprisePayrollRecord } from '@/services/kpiService';
+import type { EnterprisePayrollRecord, RecalculatedLockedRow } from '@/services/kpiService';
 import { formatDateTime } from '@/utils/deadline';
 import { EmployeePayslipCard } from './EmployeePayslipCard';
 import { PayrollDetailDrawer } from './PayrollDetailDrawer';
@@ -31,15 +32,19 @@ interface PayrollTabProps {
   isLoading: boolean;
   isError: boolean;
   isPeriodLocked: boolean;
+  hasConfirmedRecords: boolean;
   lockedAt?: string | null;
   lockedBy?: string | null;
   isCalculating: boolean;
+  isRecalculatingLocked?: boolean;
   isConfirming: boolean;
   isConfirmingAll: boolean;
   isUnlocking: boolean;
   isExporting: boolean;
+  recalcLockedChanges?: RecalculatedLockedRow[] | null;
   onRetry: () => void;
   onRecalculate: () => void;
+  onRecalculateLocked?: (reason: string) => Promise<boolean>;
   onConfirm: (record: EnterprisePayrollRecord) => void;
   onConfirmAll: () => void;
   onUnlock: () => void;
@@ -65,15 +70,19 @@ export const PayrollTab: React.FC<PayrollTabProps> = ({
   isLoading,
   isError,
   isPeriodLocked,
+  hasConfirmedRecords,
   lockedAt,
   lockedBy,
   isCalculating,
+  isRecalculatingLocked = false,
   isConfirming,
   isConfirmingAll,
   isUnlocking,
   isExporting,
+  recalcLockedChanges = null,
   onRetry,
   onRecalculate,
+  onRecalculateLocked,
   onConfirm,
   onConfirmAll,
   onUnlock,
@@ -85,6 +94,9 @@ export const PayrollTab: React.FC<PayrollTabProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedDeptId, setSelectedDeptId] = useState('ALL');
   const [pendingBatchAction, setPendingBatchAction] = useState<'LOCK' | 'UNLOCK' | null>(null);
+  const [isRecalcLockedModalOpen, setIsRecalcLockedModalOpen] = useState(false);
+  const [recalcReason, setRecalcReason] = useState('');
+  const [recalcReasonError, setRecalcReasonError] = useState('');
   const isAdmin = role === 'ADMIN';
   const canManage = isAdmin || role === 'MANAGER';
   const scopedRecords = useMemo(
@@ -201,11 +213,26 @@ export const PayrollTab: React.FC<PayrollTabProps> = ({
                 Chốt &amp; khóa kỳ lương
               </button>
             )}
+            {isAdmin && (isPeriodLocked || hasConfirmedRecords) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setRecalcReason('');
+                  setRecalcReasonError('');
+                  setIsRecalcLockedModalOpen(true);
+                }}
+                disabled={isRecalculatingLocked || isUnlocking}
+                className="inline-flex items-center gap-2 rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-800 hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200 dark:hover:bg-rose-950"
+              >
+                {isRecalculatingLocked ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                Tính lại sau chốt
+              </button>
+            )}
             {isAdmin && isPeriodLocked && (
               <button
                 type="button"
                 onClick={() => setPendingBatchAction('UNLOCK')}
-                disabled={isUnlocking}
+                disabled={isUnlocking || isRecalculatingLocked}
                 className="inline-flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
               >
                 {isUnlocking ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <LockKeyholeOpen className="h-4 w-4" />}
@@ -332,6 +359,57 @@ export const PayrollTab: React.FC<PayrollTabProps> = ({
         </section>
       )}
 
+      {isAdmin && recalcLockedChanges && recalcLockedChanges.length > 0 && (
+        <section className="space-y-3 rounded-2xl border border-indigo-200 bg-indigo-50/40 p-4 dark:border-indigo-900 dark:bg-indigo-950/20">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+              Thay đổi sau khi tính lại (Kỳ {period})
+            </h3>
+            <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-bold text-indigo-800 dark:bg-indigo-900/60 dark:text-indigo-200">
+              {recalcLockedChanges.length} nhân sự
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[560px] text-left text-xs">
+              <thead>
+                <tr className="border-b border-indigo-200 text-[11px] uppercase text-slate-500 dark:border-indigo-900 dark:text-slate-400">
+                  <th className="py-2 pr-3 font-bold">Tên nhân sự</th>
+                  <th className="py-2 px-3 text-right font-bold">Lương cũ</th>
+                  <th className="py-2 px-3 text-right font-bold">Lương mới</th>
+                  <th className="py-2 pl-3 text-right font-bold">Chênh lệch</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-indigo-100 dark:divide-indigo-900/50">
+                {recalcLockedChanges.map((row) => (
+                  <tr key={row.userId}>
+                    <td className="py-2 pr-3 font-semibold text-slate-900 dark:text-white">
+                      {row.userName}
+                    </td>
+                    <td className="py-2 px-3 text-right font-mono text-slate-600 dark:text-slate-300">
+                      {formatVnd(row.oldSalary)}
+                    </td>
+                    <td className="py-2 px-3 text-right font-mono font-semibold text-slate-900 dark:text-white">
+                      {formatVnd(row.newSalary)}
+                    </td>
+                    <td
+                      className={`py-2 pl-3 text-right font-mono font-bold ${
+                        row.diff > 0
+                          ? 'text-emerald-700 dark:text-emerald-300'
+                          : row.diff < 0
+                            ? 'text-rose-700 dark:text-rose-300'
+                            : 'text-slate-500'
+                      }`}
+                    >
+                      {row.diff > 0 ? `+${formatVnd(row.diff)}` : formatVnd(row.diff)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
       <PayrollRulesPanel />
 
       <PayrollDetailDrawer
@@ -345,6 +423,89 @@ export const PayrollTab: React.FC<PayrollTabProps> = ({
         onConfirm={onConfirm}
         onOpenPayslip={onOpenPayslip}
       />
+
+      {isRecalcLockedModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+        >
+          <div className="w-full max-w-md space-y-4 rounded-2xl border border-rose-200 bg-white p-5 shadow-2xl dark:border-rose-900 dark:bg-slate-900">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600 dark:text-rose-400" />
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  Tính lại bảng lương sau chốt
+                </h3>
+                <p className="mt-1 text-xs font-semibold text-rose-700 dark:text-rose-300">
+                  Thao tác này ghi đè bảng lương đã chốt kỳ {period}
+                </p>
+              </div>
+            </div>
+            <div className="space-y-2 text-xs text-slate-600 dark:text-slate-300">
+              <p>
+                Hệ thống sẽ lưu bản chụp lịch sử trước khi ghi đè, giữ nguyên trạng thái đã chốt/khóa và gửi thông báo tới các nhân sự có lương thay đổi.
+              </p>
+              {!isPeriodLocked && (
+                <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 font-medium text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                  Chỉ tính lại các bản ghi đã chốt. Các bản ghi chưa chốt vẫn là tạm tính.
+                </p>
+              )}
+              <label className="block space-y-1 pt-1">
+                <span className="font-bold text-slate-800 dark:text-slate-200">
+                  Lý do điều chỉnh <span className="text-rose-600">*</span>
+                </span>
+                <textarea
+                  rows={3}
+                  value={recalcReason}
+                  onChange={(e) => {
+                    setRecalcReason(e.target.value);
+                    if (recalcReasonError) setRecalcReasonError('');
+                  }}
+                  placeholder="Nhập lý do chi tiết (tối thiểu 10 ký tự)..."
+                  className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-xs text-slate-900 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                />
+                {recalcReasonError && (
+                  <span className="block text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                    {recalcReasonError}
+                  </span>
+                )}
+              </label>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={isRecalculatingLocked}
+                onClick={() => setIsRecalcLockedModalOpen(false)}
+                className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={isRecalculatingLocked}
+                onClick={async () => {
+                  const trimmed = recalcReason.trim();
+                  if (trimmed.length < 10) {
+                    setRecalcReasonError('Vui lòng nhập lý do tối thiểu 10 ký tự.');
+                    return;
+                  }
+                  if (!onRecalculateLocked) return;
+                  const ok = await onRecalculateLocked(trimmed);
+                  if (ok) {
+                    setIsRecalcLockedModalOpen(false);
+                    setRecalcReason('');
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isRecalculatingLocked && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
+                Xác nhận
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {pendingBatchAction && (
         <div

@@ -18,12 +18,17 @@ import {
   confirmAllEnterprisePayroll,
   lockPayrollPeriod,
   unlockPayrollPeriod,
+  recalculateLockedPayroll,
   getEnterpriseWorkflow,
   updateEnterpriseWorkflowStep,
 } from '../controllers/kpiController';
 import { authenticateToken, authorizeRoles } from '../middlewares/authMiddleware';
 import { validate } from '../middlewares/validate';
-import { payrollPeriodSchema, payrollWhatIfSchema } from '../validators/schemas';
+import {
+  payrollPeriodSchema,
+  payrollWhatIfSchema,
+  recalculateLockedPayrollSchema,
+} from '../validators/schemas';
 
 const router = express.Router();
 
@@ -88,6 +93,8 @@ router.post('/enterprise-payroll/lock-period', authorizeRoles('ADMIN'), validate
 router.post('/payroll/lock-period', authorizeRoles('ADMIN'), validate({ body: payrollPeriodSchema }), lockPayrollPeriod);
 router.post('/enterprise-payroll/unlock-period', authorizeRoles('ADMIN'), validate({ body: payrollPeriodSchema }), unlockPayrollPeriod);
 router.post('/payroll/unlock-period', authorizeRoles('ADMIN'), validate({ body: payrollPeriodSchema }), unlockPayrollPeriod);
+router.post('/enterprise-payroll/recalculate-locked', authorizeRoles('ADMIN'), validate({ body: recalculateLockedPayrollSchema }), recalculateLockedPayroll);
+router.post('/payroll/recalculate-locked', authorizeRoles('ADMIN'), validate({ body: recalculateLockedPayrollSchema }), recalculateLockedPayroll);
 
 // Lấy trạng thái quy trình phê duyệt 7 bước
 router.get('/enterprise-workflow', getEnterpriseWorkflow);
