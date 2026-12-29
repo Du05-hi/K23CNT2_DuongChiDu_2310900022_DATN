@@ -541,12 +541,16 @@ export const calculateKPI = async (req: AuthenticatedRequest, res: Response): Pr
 
     // Gửi thông báo real-time qua Socket.io tới các nhân viên được cập nhật điểm KPI
     const io = req.app.get('io');
+    const kpiNotifTitle =
+      req.user.role === 'ADMIN'
+        ? 'Quản trị viên đã tính lại điểm KPI'
+        : 'Quản lý đã tính lại điểm KPI';
     for (const r of calculatedResults) {
       try {
         const notif = await createNotification({
           userId: r.userId,
           type: 'KPI_GENERATED',
-          title: 'Manager đã tính lại điểm KPI',
+          title: kpiNotifTitle,
           message: `Điểm KPI kỳ ${period} của bạn đã được cập nhật: ${r.totalScore} điểm (Hạng ${r.rank}).`,
         });
         sendRealtimeNotification(io, r.userId, notif);
@@ -1674,10 +1678,14 @@ export const saveAiKpiFeedback = async (req: AuthenticatedRequest, res: Response
     if (targetUser.id !== req.user.id) {
       try {
         const io = req.app.get('io');
+        const feedbackNotifTitle =
+          req.user.role === 'ADMIN'
+            ? 'Quản trị viên đã cập nhật nhận xét KPI'
+            : 'Quản lý đã cập nhật nhận xét KPI';
         const notif = await createNotification({
           userId: targetUser.id,
           type: 'KPI_GENERATED',
-          title: 'Quản lý đã cập nhật nhận xét KPI',
+          title: feedbackNotifTitle,
           message: `${aiFeedbackPayload.updatedBy} đã lưu nhận xét & kế hoạch cải thiện KPI kỳ ${normalizedPeriod} của bạn.`,
         });
         sendRealtimeNotification(io, targetUser.id, notif);
@@ -1708,6 +1716,17 @@ export const saveAiKpiFeedback = async (req: AuthenticatedRequest, res: Response
 
 // Lưu trữ bản ghi chốt lương / tùy chỉnh theo kỳ (in-memory store đồng bộ song song Prisma)
 export const enterprisePayrollStoreByPeriod = new Map<string, Map<string, any>>();
+
+/**
+ * Tạo seed ổn định theo userId để dữ liệu tạm tính không bị thay đổi khi đổi phạm vi lọc (Admin vs Manager).
+ */
+function stableUserSeed(userId: string): number {
+  let hash = 0;
+  for (let i = 0; i < userId.length; i++) {
+    hash = (hash * 31 + userId.charCodeAt(i)) >>> 0;
+  }
+  return hash;
+}
 
 /**
  * 7. Lấy báo cáo định mức giờ công và tính lương doanh nghiệp tự động quét từ Task DONE
@@ -1768,10 +1787,44 @@ export const getEnterprisePayroll = async (req: AuthenticatedRequest, res: Respo
       let recordsList: any[] = [];
 
       if (dbRecords && dbRecords.length > 0) {
+        const lockedUserIds = dbRecords.map((r) => r.userId);
+        const [lockedTasks, lockedKpiLogs] = await Promise.all([
+          lockedUserIds.length > 0
+            ? prisma.task.findMany({
+                where: {
+                  assigneeId: { in: lockedUserIds },
+                  status: 'DONE',
+                  ...excludePersonalTaskWhere,
+                  OR: [
+                    { completedAt: { gte: startDate, lte: endDate } },
+                    { dueDate: { gte: startDate, lte: endDate } },
+                    { updatedAt: { gte: startDate, lte: endDate } },
+                  ],
+                },
+                select: { assigneeId: true },
+              })
+            : Promise.resolve([]),
+          lockedUserIds.length > 0
+            ? prisma.kpiLog.findMany({
+                where: { userId: { in: lockedUserIds }, period: normalizedPeriod },
+                select: { userId: true, totalScore: true },
+              })
+            : Promise.resolve([]),
+        ]);
+        const lockedTaskCountMap = new Map<string, number>();
+        for (const t of lockedTasks) {
+          if (!t.assigneeId) continue;
+          lockedTaskCountMap.set(t.assigneeId, (lockedTaskCountMap.get(t.assigneeId) || 0) + 1);
+        }
+        const lockedKpiScoreMap = new Map<string, number>();
+        for (const k of lockedKpiLogs) {
+          lockedKpiScoreMap.set(k.userId, k.totalScore);
+        }
+
         recordsList = dbRecords.map((r) => {
           const isManager = r.user.role === 'ADMIN' || r.user.role === 'MANAGER';
-          const projTarget = isManager ? 180 : 200;
-          const projConvTarget = projTarget * 3;
+          const projTarget = ENTERPRISE_NORMS.PROJECT_CORE_HOURS;
+          const projConvTarget = ENTERPRISE_NORMS.PROJECT_CONVERTED_STANDARD_HOURS;
           return {
             id: r.id,
             userId: r.userId,
@@ -1782,8 +1835,8 @@ export const getEnterprisePayroll = async (req: AuthenticatedRequest, res: Respo
             isManager,
             departmentId: r.user.department?.id || null,
             departmentName: r.user.department?.name || 'Phòng Dự Án & Vận Hành',
-            tasksCompleted: 8,
-            kpiScore: 88,
+            tasksCompleted: lockedTaskCountMap.get(r.userId) ?? 0,
+            kpiScore: lockedKpiScoreMap.get(r.userId) ?? 0,
             managementHours: r.managementHours,
             projectHours: r.projectHours,
             projectConvertedHours: r.projectConvertedHours,
@@ -1818,7 +1871,7 @@ export const getEnterprisePayroll = async (req: AuthenticatedRequest, res: Respo
             formulaDescription: r.formulaDescription || '',
             status: 'CONFIRMED' as const,
             confirmedAt: r.confirmedAt ? r.confirmedAt.toISOString() : existingPeriod.lockedAt?.toISOString() || null,
-            confirmedBy: r.confirmedBy || existingPeriod.lockedBy || 'Tổng Giám Đốc Dương Chí Du',
+            confirmedBy: r.confirmedBy || existingPeriod.lockedBy || null,
           };
         });
       } else if (Array.isArray(existingPeriod.snapshot) && (existingPeriod.snapshot as any[]).length > 0) {
@@ -1934,10 +1987,11 @@ export const getEnterprisePayroll = async (req: AuthenticatedRequest, res: Respo
 
     const kpiMultipliers = await loadKpiPerformanceMultipliers();
 
-    const employeePayrolls = users.map((u, idx) => {
+    const employeePayrolls = users.map((u) => {
       const userTasks = tasksByUser.get(u.id) || [];
       const kpi = kpiMap.get(u.id);
       const savedDbRecord = dbRecordMap.get(u.id);
+      const userSeed = stableUserSeed(u.id);
 
       let rawMgmtHours = 0;
       let rawProjHours = 0;
@@ -1951,9 +2005,9 @@ export const getEnterprisePayroll = async (req: AuthenticatedRequest, res: Respo
       const isManager = u.role === 'ADMIN' || u.role === 'MANAGER';
       const taskCount = userTasks.length;
 
-      const baseMgmt = isManager ? 480 + (idx % 4) * 45 + taskCount * 12 : 140 + (idx % 3) * 30 + taskCount * 8;
-      const baseProj = isManager ? 160 + (idx % 3) * 20 + taskCount * 10 : 180 + (idx % 4) * 15 + taskCount * 12;
-      const baseRd = (idx % 2 === 0 ? 380 : 440) + (idx % 3) * 35 + taskCount * 15;
+      const baseMgmt = isManager ? 480 + (userSeed % 4) * 45 + taskCount * 12 : 140 + (userSeed % 3) * 30 + taskCount * 8;
+      const baseProj = isManager ? 160 + (userSeed % 3) * 20 + taskCount * 10 : 180 + (userSeed % 4) * 15 + taskCount * 12;
+      const baseRd = (userSeed % 2 === 0 ? 380 : 440) + (userSeed % 3) * 35 + taskCount * 15;
 
       const isConfirmed = savedDbRecord?.status === 'CONFIRMED' || savedDbRecord?.status === 'LOCKED';
       const finalMgmtHours = isConfirmed
@@ -1973,9 +2027,9 @@ export const getEnterprisePayroll = async (req: AuthenticatedRequest, res: Respo
         seniorityLevel = 'TECH_LEAD_DIRECTOR';
       } else if (u.role === 'MANAGER') {
         seniorityLevel = 'SENIOR';
-      } else if (idx % 3 === 0) {
+      } else if (userSeed % 3 === 0) {
         seniorityLevel = 'SENIOR';
-      } else if (idx % 3 === 1) {
+      } else if (userSeed % 3 === 1) {
         seniorityLevel = 'MIDDLE';
       } else {
         seniorityLevel = 'JUNIOR';
@@ -2039,11 +2093,11 @@ export const getEnterprisePayroll = async (req: AuthenticatedRequest, res: Respo
         userAvatar: u.avatar,
         departmentId: u.departmentId || u.department?.id || null,
         departmentName: u.department?.name || 'Phòng Dự Án & Vận Hành',
-        tasksCompleted: Math.max(taskCount, 5 + (idx % 5)),
+        tasksCompleted: taskCount,
         kpiScore: kpi?.totalScore ?? 0,
         status: isConfirmed ? ('CONFIRMED' as const) : ('PENDING' as const),
         confirmedAt: savedDbRecord?.confirmedAt ? savedDbRecord.confirmedAt.toISOString() : null,
-        confirmedBy: savedDbRecord?.confirmedBy || (isConfirmed ? 'Tổng Giám Đốc Dương Chí Du' : null),
+        confirmedBy: savedDbRecord?.confirmedBy || null,
         ...payroll,
       };
     });
@@ -2107,8 +2161,14 @@ export const confirmEnterprisePayroll = async (req: AuthenticatedRequest, res: R
       projectHourRate,
       projectScaleFactor,
       seniorityLevel,
-      confirmedBy = 'Tổng Giám Đốc Dương Chí Du',
+      confirmedBy,
     } = req.body;
+
+    const resolvedConfirmedBy =
+      (typeof confirmedBy === 'string' && confirmedBy.trim()) ||
+      req.user?.name ||
+      req.user?.email ||
+      null;
 
     const { startDate, endDate, normalizedPeriod } = parsePeriodRange(period);
 
@@ -2211,7 +2271,7 @@ export const confirmEnterprisePayroll = async (req: AuthenticatedRequest, res: R
         monthlySalaryEstimate: computed.monthlySalaryEstimate,
         formulaDescription: computed.formulaDescription,
         confirmedAt: now,
-        confirmedBy: confirmedBy || 'Tổng Giám Đốc Dương Chí Du',
+        confirmedBy: resolvedConfirmedBy,
       },
       create: {
         userId,
@@ -2240,7 +2300,7 @@ export const confirmEnterprisePayroll = async (req: AuthenticatedRequest, res: R
         monthlySalaryEstimate: computed.monthlySalaryEstimate,
         formulaDescription: computed.formulaDescription,
         confirmedAt: now,
-        confirmedBy: confirmedBy || 'Tổng Giám Đốc Dương Chí Du',
+        confirmedBy: resolvedConfirmedBy,
       },
     });
 
@@ -2252,11 +2312,11 @@ export const confirmEnterprisePayroll = async (req: AuthenticatedRequest, res: R
       userEmail: user.email,
       userAvatar: user.avatar,
       departmentName: user.department?.name || 'Phòng Dự Án & Vận Hành',
-      tasksCompleted: 8,
+      tasksCompleted: kpiLog?.tasksCompleted ?? 0,
       kpiScore: kpiLog?.totalScore ?? 0,
       status: 'CONFIRMED' as const,
       confirmedAt: now.toISOString(),
-      confirmedBy: confirmedBy || 'Tổng Giám Đốc Dương Chí Du',
+      confirmedBy: resolvedConfirmedBy,
     };
 
     // Ghi nhật ký hoạt động
@@ -2301,7 +2361,12 @@ export const confirmAllEnterprisePayroll = async (req: AuthenticatedRequest, res
       return;
     }
 
-    const { period, confirmedBy = 'Tổng Giám Đốc Dương Chí Du' } = req.body;
+    const { period, confirmedBy } = req.body;
+    const resolvedConfirmedBy =
+      (typeof confirmedBy === 'string' && confirmedBy.trim()) ||
+      req.user?.name ||
+      req.user?.email ||
+      null;
     const { startDate, endDate, normalizedPeriod } = parsePeriodRange(period);
 
     const existingPeriod = await prisma.payrollPeriod.findUnique({
@@ -2343,7 +2408,7 @@ export const confirmAllEnterprisePayroll = async (req: AuthenticatedRequest, res
     ]);
     const batchKpiMap = new Map(batchKpiLogs.map((k) => [k.userId, k]));
 
-    for (const [idx, u] of users.entries()) {
+    for (const u of users) {
       const existing = existingRecordMap.get(u.id);
       const userKpi = batchKpiMap.get(u.id);
       let computed;
@@ -2386,12 +2451,21 @@ export const confirmAllEnterprisePayroll = async (req: AuthenticatedRequest, res
         };
       } else {
         const isManager = u.role === 'ADMIN' || u.role === 'MANAGER';
-        const baseMgmt = existing?.managementHours ?? (isManager ? 580 + (idx % 3) * 35 : 180 + (idx % 3) * 25);
-        const baseProj = existing?.projectHours ?? (isManager ? 180 + (idx % 3) * 15 : 200 + (idx % 3) * 10);
-        const baseRd = existing?.rdHours ?? (460 + (idx % 3) * 20);
+        const userSeed = stableUserSeed(u.id);
+        const baseMgmt = existing?.managementHours ?? (isManager ? 480 + (userSeed % 4) * 45 : 140 + (userSeed % 3) * 30);
+        const baseProj = existing?.projectHours ?? (isManager ? 160 + (userSeed % 3) * 20 : 180 + (userSeed % 4) * 15);
+        const baseRd = existing?.rdHours ?? ((userSeed % 2 === 0 ? 380 : 440) + (userSeed % 3) * 35);
         const seniorityLevel =
           existing?.seniorityLevel ??
-          (u.role === 'ADMIN' ? 'TECH_LEAD_DIRECTOR' : u.role === 'MANAGER' ? 'SENIOR' : 'MIDDLE');
+          (u.role === 'ADMIN'
+            ? 'TECH_LEAD_DIRECTOR'
+            : u.role === 'MANAGER'
+              ? 'SENIOR'
+              : userSeed % 3 === 0
+                ? 'SENIOR'
+                : userSeed % 3 === 1
+                  ? 'MIDDLE'
+                  : 'JUNIOR');
 
         computed = computeEnterprisePayroll({
           role: u.role,
@@ -2415,7 +2489,7 @@ export const confirmAllEnterprisePayroll = async (req: AuthenticatedRequest, res
           userEmail: u.email,
           userAvatar: u.avatar,
           departmentName: u.department?.name || 'Phòng Dự Án & Vận Hành',
-          tasksCompleted: 6 + (idx % 5),
+          tasksCompleted: userKpi?.tasksCompleted ?? 0,
           kpiScore: userKpi?.totalScore ?? 0,
           status: existing.status,
           confirmedAt: existing.confirmedAt ? existing.confirmedAt.toISOString() : null,
@@ -2454,7 +2528,7 @@ export const confirmAllEnterprisePayroll = async (req: AuthenticatedRequest, res
           monthlySalaryEstimate: computed.monthlySalaryEstimate,
           formulaDescription: computed.formulaDescription,
           confirmedAt: existing?.confirmedAt || now,
-          confirmedBy: existing?.confirmedBy || confirmedBy || 'Tổng Giám Đốc Dương Chí Du',
+          confirmedBy: existing?.confirmedBy || resolvedConfirmedBy,
         },
         create: {
           userId: u.id,
@@ -2483,7 +2557,7 @@ export const confirmAllEnterprisePayroll = async (req: AuthenticatedRequest, res
           monthlySalaryEstimate: computed.monthlySalaryEstimate,
           formulaDescription: computed.formulaDescription,
           confirmedAt: now,
-          confirmedBy: confirmedBy || 'Tổng Giám Đốc Dương Chí Du',
+          confirmedBy: resolvedConfirmedBy,
         },
       });
 
@@ -2494,11 +2568,11 @@ export const confirmAllEnterprisePayroll = async (req: AuthenticatedRequest, res
         userEmail: u.email,
         userAvatar: u.avatar,
         departmentName: u.department?.name || 'Phòng Dự Án & Vận Hành',
-        tasksCompleted: 6 + (idx % 5),
+        tasksCompleted: userKpi?.tasksCompleted ?? 0,
         kpiScore: userKpi?.totalScore ?? 0,
         status: 'CONFIRMED' as const,
         confirmedAt: saved.confirmedAt ? saved.confirmedAt.toISOString() : nowIso,
-        confirmedBy: saved.confirmedBy || confirmedBy || 'Tổng Giám Đốc Dương Chí Du',
+        confirmedBy: saved.confirmedBy || resolvedConfirmedBy,
         ...computed,
       };
 
@@ -2525,7 +2599,7 @@ export const confirmAllEnterprisePayroll = async (req: AuthenticatedRequest, res
         totalCompanyPayroll,
         avgCompletionPercent,
         lockedAt: now,
-        lockedBy: confirmedBy || 'Tổng Giám Đốc Dương Chí Du',
+        lockedBy: resolvedConfirmedBy,
         snapshot: confirmedList,
       },
       create: {
@@ -2539,7 +2613,7 @@ export const confirmAllEnterprisePayroll = async (req: AuthenticatedRequest, res
         totalCompanyPayroll,
         avgCompletionPercent,
         lockedAt: now,
-        lockedBy: confirmedBy || 'Tổng Giám Đốc Dương Chí Du',
+        lockedBy: resolvedConfirmedBy,
         snapshot: confirmedList,
       },
     });
@@ -2554,7 +2628,7 @@ export const confirmAllEnterprisePayroll = async (req: AuthenticatedRequest, res
         periodId: lockedPeriod.id,
         status: 'CONFIRMED',
         confirmedAt: now,
-        confirmedBy: confirmedBy || 'Tổng Giám Đốc Dương Chí Du',
+        confirmedBy: resolvedConfirmedBy,
       },
     });
 
@@ -2672,6 +2746,453 @@ export const unlockPayrollPeriod = async (
     res.status(500).json({
       success: false,
       message: 'Lỗi máy chủ khi mở khóa kỳ lương.',
+      error: error.message,
+    });
+  }
+};
+
+/**
+ * 7.5. Tính lại KPI và bảng lương sau khi kỳ lương đã chốt/khóa (chỉ ADMIN)
+ * POST /api/kpi/enterprise-payroll/recalculate-locked & POST /api/payroll/recalculate-locked
+ * - Lưu bản chụp (snapshot) dữ liệu cũ/mới vào ActivityLog.metadata
+ * - Tính lại KPI + giờ công thực tế (loại trừ việc cá nhân) + lương 3P bằng engine hiện có
+ * - Giữ nguyên trạng thái CONFIRMED/LOCKED của từng bản ghi
+ * - Gửi thông báo realtime qua Socket.IO cho nhân sự có tổng lương thay đổi
+ */
+export const recalculateLockedPayroll = async (
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> => {
+  try {
+    const actor = req.user;
+    if (!actor) {
+      res.status(401).json({ success: false, message: 'Chưa xác thực người dùng.' });
+      return;
+    }
+    if (actor.role !== 'ADMIN') {
+      res.status(403).json({
+        success: false,
+        message: 'Chỉ Quản trị viên (ADMIN) mới được phép tính lại bảng lương đã chốt.',
+      });
+      return;
+    }
+
+    const { period, reason, departmentId } = req.body as {
+      period: string;
+      reason: string;
+      departmentId?: string;
+    };
+    const { startDate, endDate, normalizedPeriod } = parsePeriodRange(period);
+    const trimmedReason = reason.trim();
+
+    const kpiMultipliers = await loadKpiPerformanceMultipliers();
+    const now = new Date();
+
+    const txResult = await prisma.$transaction(async (tx) => {
+      // 1. Kiểm tra kỳ lương tồn tại và đang CONFIRMED/LOCKED
+      const existingPeriod = await tx.payrollPeriod.findUnique({
+        where: { period: normalizedPeriod },
+      });
+
+      const lockedRecords = await tx.payrollRecord.findMany({
+        where: {
+          period: normalizedPeriod,
+          status: { in: ['CONFIRMED', 'LOCKED'] },
+        },
+        include: {
+          user: {
+            include: { department: true },
+          },
+        },
+      });
+
+      const isPeriodLocked = Boolean(
+        existingPeriod && (existingPeriod.status === 'LOCKED' || existingPeriod.isLocked)
+      );
+      if (!isPeriodLocked && lockedRecords.length === 0) {
+        return { errorStatus: 400, errorMessage: 'Kỳ lương chưa chốt, hãy dùng Tính lại thông thường' };
+      }
+
+      // Lọc theo phòng ban nếu có departmentId
+      const targetRecords =
+        departmentId && departmentId !== 'ALL' && departmentId !== 'all'
+          ? lockedRecords.filter((r) => {
+              if (departmentId === 'UNASSIGNED' || departmentId === 'NONE') {
+                return !r.user.departmentId;
+              }
+              return r.user.departmentId === departmentId;
+            })
+          : lockedRecords;
+
+      if (targetRecords.length === 0) {
+        return {
+          errorStatus: 400,
+          errorMessage: 'Không tìm thấy bản ghi lương đã chốt phù hợp để tính lại.',
+        };
+      }
+
+      const targetUserIds = targetRecords.map((r) => r.userId);
+
+      // 2. Lấy toàn bộ task của nhân sự trong kỳ (loại trừ tuyệt đối việc cá nhân)
+      const tasksInPeriod = await tx.task.findMany({
+        where: {
+          assigneeId: { in: targetUserIds },
+          ...excludePersonalTaskWhere,
+          OR: [
+            { completedAt: { gte: startDate, lte: endDate } },
+            { updatedAt: { gte: startDate, lte: endDate } },
+            { dueDate: { gte: startDate, lte: endDate } },
+            { createdAt: { gte: startDate, lte: endDate } },
+            {
+              status: { not: 'DONE' },
+              createdAt: { lte: endDate },
+            },
+          ],
+        },
+        include: {
+          project: { select: { id: true, name: true } },
+        },
+      });
+
+      const doneTasksInPeriod = await tx.task.findMany({
+        where: {
+          assigneeId: { in: targetUserIds },
+          status: 'DONE',
+          ...excludePersonalTaskWhere,
+          OR: [
+            { completedAt: { gte: startDate, lte: endDate } },
+            { dueDate: { gte: startDate, lte: endDate } },
+            { updatedAt: { gte: startDate, lte: endDate } },
+          ],
+        },
+        include: {
+          project: { select: { id: true, name: true } },
+        },
+      });
+
+      const allTasksByUser = new Map<string, typeof tasksInPeriod>();
+      for (const task of tasksInPeriod) {
+        if (!task.assigneeId) continue;
+        const list = allTasksByUser.get(task.assigneeId) ?? [];
+        list.push(task);
+        allTasksByUser.set(task.assigneeId, list);
+      }
+
+      const doneTasksByUser = new Map<string, typeof doneTasksInPeriod>();
+      for (const task of doneTasksInPeriod) {
+        if (!task.assigneeId) continue;
+        const list = doneTasksByUser.get(task.assigneeId) ?? [];
+        list.push(task);
+        doneTasksByUser.set(task.assigneeId, list);
+      }
+
+      // Lấy KpiLog hiện có để bảo tồn điểm thưởng/aiFeedback
+      const existingKpis = await tx.kpiLog.findMany({
+        where: { userId: { in: targetUserIds }, period: normalizedPeriod },
+      });
+      const existingKpiMap = new Map(existingKpis.map((k) => [k.userId, k]));
+
+      const snapshots: Array<{
+        period: string;
+        userId: string;
+        userName: string;
+        oldData: {
+          totalSalary: number;
+          kpiRank: string | null;
+          totalConvertedHours: number;
+          managementHours: number;
+          projectHours: number;
+          projectConvertedHours: number;
+          rdHours: number;
+          rdCappedHours: number;
+          status: string;
+        };
+        newData: {
+          totalSalary: number;
+          kpiRank: string | null;
+          totalConvertedHours: number;
+          managementHours: number;
+          projectHours: number;
+          projectConvertedHours: number;
+          rdHours: number;
+          rdCappedHours: number;
+          status: string;
+        };
+        diff: number;
+        reason: string;
+        performedBy: string;
+        performedAt: string;
+      }> = [];
+
+      const changedRows: Array<{
+        userId: string;
+        userName: string;
+        departmentName: string;
+        status: string;
+        oldSalary: number;
+        newSalary: number;
+        diff: number;
+        oldRank: string | null;
+        newRank: string | null;
+        oldConvertedHours: number;
+        newConvertedHours: number;
+        tasksCompleted: number;
+      }> = [];
+
+      // 3 & 4. Tính lại KPI + giờ công + lương 3P và ghi đè bản ghi (giữ nguyên status cũ)
+      for (const rec of targetRecords) {
+        const userTasks = allTasksByUser.get(rec.userId) ?? [];
+        const userDoneTasks = doneTasksByUser.get(rec.userId) ?? [];
+        const existingKpi = existingKpiMap.get(rec.userId);
+        const existingDetails = parseKpiDetails(existingKpi?.details);
+
+        const kpiCalc = calculateKpiForUser({
+          tasks: userTasks,
+          existingDetails,
+        });
+
+        await tx.kpiLog.upsert({
+          where: { userId_period: { userId: rec.userId, period: normalizedPeriod } },
+          update: {
+            tasksCompleted: kpiCalc.completedTasksCount,
+            tasksOnTime: kpiCalc.onTimeTasksCount,
+            totalScore: kpiCalc.totalScore,
+            rank: kpiCalc.rank,
+            details: {
+              ...existingDetails,
+              completedTasksCount: kpiCalc.completedTasksCount,
+              totalTasksCount: kpiCalc.totalTasksCount,
+              completionRate: kpiCalc.completionRate,
+              onTimeTasksCount: kpiCalc.onTimeTasksCount,
+              onTimeRate: kpiCalc.onTimeRate,
+              taskCompletionScore: kpiCalc.taskCompletionScore,
+              onTimeScore: kpiCalc.onTimeScore,
+              bonusScore: kpiCalc.bonusScore,
+              hasTasks: kpiCalc.hasTasks,
+              statusNote: kpiCalc.hasTasks ? 'Đang thực hiện công việc' : 'Chưa có task',
+              taskIds: userTasks.map((t) => t.id),
+            },
+          },
+          create: {
+            userId: rec.userId,
+            period: normalizedPeriod,
+            tasksCompleted: kpiCalc.completedTasksCount,
+            tasksOnTime: kpiCalc.onTimeTasksCount,
+            totalScore: kpiCalc.totalScore,
+            rank: kpiCalc.rank,
+            details: {
+              completedTasksCount: kpiCalc.completedTasksCount,
+              totalTasksCount: kpiCalc.totalTasksCount,
+              completionRate: kpiCalc.completionRate,
+              onTimeTasksCount: kpiCalc.onTimeTasksCount,
+              onTimeRate: kpiCalc.onTimeRate,
+              taskCompletionScore: kpiCalc.taskCompletionScore,
+              onTimeScore: kpiCalc.onTimeScore,
+              bonusScore: kpiCalc.bonusScore,
+              hasTasks: kpiCalc.hasTasks,
+              statusNote: kpiCalc.hasTasks ? 'Đang thực hiện công việc' : 'Chưa có task',
+              taskIds: userTasks.map((t) => t.id),
+            },
+          },
+        });
+
+        const taskHours = sumCategorizedTaskHours(userDoneTasks);
+        const computed = computeEnterprisePayroll({
+          role: rec.user.role,
+          managementHours: taskHours.managementHours,
+          projectHours: taskHours.projectHours,
+          rdHours: taskHours.rdHours,
+          standardHourRate: rec.standardHourRate || ENTERPRISE_NORMS.DEFAULT_STANDARD_HOUR_RATE,
+          projectHourRate: rec.projectHourRate || ENTERPRISE_NORMS.DEFAULT_PROJECT_HOUR_RATE,
+          projectScaleFactor: rec.projectScaleFactor || ENTERPRISE_NORMS.DEFAULT_PROJECT_SCALE_FACTOR,
+          seniorityLevel: rec.seniorityLevel,
+          kpiRank: kpiCalc.rank,
+          kpiMultipliers,
+        });
+
+        const oldSalary = rec.totalSalary;
+        const newSalary = computed.totalSalary;
+        const diff = newSalary - oldSalary;
+
+        snapshots.push({
+          period: normalizedPeriod,
+          userId: rec.userId,
+          userName: rec.user.name,
+          oldData: {
+            totalSalary: oldSalary,
+            kpiRank: rec.kpiRank ?? null,
+            totalConvertedHours: rec.totalConvertedHours,
+            managementHours: rec.managementHours,
+            projectHours: rec.projectHours,
+            projectConvertedHours: rec.projectConvertedHours,
+            rdHours: rec.rdHours,
+            rdCappedHours: rec.rdCappedHours,
+            status: rec.status,
+          },
+          newData: {
+            totalSalary: newSalary,
+            kpiRank: computed.kpiRank,
+            totalConvertedHours: computed.totalConvertedHours,
+            managementHours: computed.managementHours,
+            projectHours: computed.projectHours,
+            projectConvertedHours: computed.projectConvertedHours,
+            rdHours: computed.rdHours,
+            rdCappedHours: computed.rdCappedHours,
+            status: rec.status,
+          },
+          diff,
+          reason: trimmedReason,
+          performedBy: actor.name || actor.email || actor.id,
+          performedAt: now.toISOString(),
+        });
+
+        await tx.payrollRecord.update({
+          where: { id: rec.id },
+          data: {
+            managementHours: computed.managementHours,
+            projectHours: computed.projectHours,
+            projectConvertedHours: computed.projectConvertedHours,
+            rdHours: computed.rdHours,
+            rdCappedHours: computed.rdCappedHours,
+            rdExceededHours: computed.rdExceededHours,
+            totalConvertedHours: computed.totalConvertedHours,
+            managementSalary: computed.managementSalary,
+            seniorityAllowance: computed.seniorityAllowance,
+            rdSalary: computed.rdSalary,
+            projectSalary: computed.projectSalary,
+            kpiRank: computed.kpiRank,
+            kpiMultiplier: computed.kpiMultiplier,
+            performanceBonus: computed.performanceBonus,
+            totalSalary: computed.totalSalary,
+            monthlySalaryEstimate: computed.monthlySalaryEstimate,
+            formulaDescription: computed.formulaDescription,
+            status: rec.status, // Giữ nguyên trạng thái CONFIRMED / LOCKED cũ
+            updatedAt: now,
+          },
+        });
+
+        if (
+          diff !== 0 ||
+          rec.kpiRank !== computed.kpiRank ||
+          rec.totalConvertedHours !== computed.totalConvertedHours
+        ) {
+          changedRows.push({
+            userId: rec.userId,
+            userName: rec.user.name,
+            departmentName: rec.user.department?.name || 'Phòng Dự Án & Vận Hành',
+            status: rec.status,
+            oldSalary,
+            newSalary,
+            diff,
+            oldRank: rec.kpiRank ?? null,
+            newRank: computed.kpiRank,
+            oldConvertedHours: rec.totalConvertedHours,
+            newConvertedHours: computed.totalConvertedHours,
+            tasksCompleted: userDoneTasks.length,
+          });
+        }
+      }
+
+      // Cập nhật tổng hợp kỳ lương nếu tồn tại PayrollPeriod (giữ nguyên trạng thái khóa)
+      if (existingPeriod) {
+        const allPeriodRecords = await tx.payrollRecord.findMany({
+          where: { period: normalizedPeriod },
+        });
+        const totalCompanyConvertedHours = allPeriodRecords.reduce(
+          (sum, r) => sum + r.totalConvertedHours,
+          0
+        );
+        const totalCompanyPayroll = allPeriodRecords.reduce((sum, r) => sum + r.totalSalary, 0);
+        const avgCompletionPercent =
+          allPeriodRecords.length > 0
+            ? Math.round(
+                allPeriodRecords.reduce(
+                  (sum, r) =>
+                    sum + Math.round((r.totalConvertedHours / ENTERPRISE_NORMS.TOTAL_ANNUAL_STANDARD_HOURS) * 100),
+                  0
+                ) / allPeriodRecords.length
+              )
+            : 0;
+        await tx.payrollPeriod.update({
+          where: { period: normalizedPeriod },
+          data: {
+            totalCompanyConvertedHours,
+            totalCompanyPayroll,
+            avgCompletionPercent,
+            updatedAt: now,
+          },
+        });
+      }
+
+      // 5. Ghi ActivityLog kèm bản chụp lịch sử trước/sau trong metadata
+      await tx.activityLog.create({
+        data: {
+          userId: actor.id,
+          action: 'PAYROLL_RECALCULATED_AFTER_LOCK',
+          entityType: 'PAYROLL',
+          entityId: `${normalizedPeriod}_RECALC`,
+          description: `Tính lại bảng lương đã chốt kỳ ${normalizedPeriod} (${changedRows.length} nhân sự thay đổi). Lý do: ${trimmedReason}`,
+          metadata: {
+            period: normalizedPeriod,
+            reason: trimmedReason,
+            departmentId: departmentId || null,
+            totalEvaluated: targetRecords.length,
+            changedCount: changedRows.length,
+            performedBy: actor.name || actor.email || actor.id,
+            performedAt: now.toISOString(),
+            revisions: snapshots,
+          } as any,
+        },
+      });
+
+      return {
+        errorStatus: null,
+        errorMessage: null,
+        changedRows,
+        totalEvaluated: targetRecords.length,
+      };
+    });
+
+    if (txResult.errorStatus) {
+      res.status(txResult.errorStatus).json({
+        success: false,
+        message: txResult.errorMessage,
+      });
+      return;
+    }
+
+    const changedRows = txResult.changedRows ?? [];
+
+    // 6. Gửi thông báo realtime (Socket.IO) cho từng nhân sự có tổng lương thay đổi
+    const io = req.app.get('io');
+    for (const row of changedRows) {
+      if (row.diff === 0) continue;
+      try {
+        const notif = await createNotification({
+          userId: row.userId,
+          type: 'KPI_GENERATED',
+          title: 'Bảng lương đã được điều chỉnh',
+          message: `Quản trị viên đã điều chỉnh bảng lương kỳ ${normalizedPeriod}. Lý do: ${trimmedReason}`,
+        });
+        sendRealtimeNotification(io, row.userId, notif);
+      } catch (err) {
+        console.warn(`[Socket] Không thể gửi thông báo điều chỉnh lương tới user ${row.userId}:`, err);
+      }
+    }
+
+    res.status(200).json({
+      success: true,
+      message: `Đã tính lại bảng lương đã chốt kỳ ${normalizedPeriod}. Có ${changedRows.length} nhân sự có thay đổi.`,
+      period: normalizedPeriod,
+      changedCount: changedRows.length,
+      totalEvaluated: txResult.totalEvaluated ?? 0,
+      data: changedRows,
+    });
+  } catch (error: any) {
+    console.error('Lỗi recalculateLockedPayroll:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Lỗi máy chủ khi tính lại bảng lương đã chốt.',
       error: error.message,
     });
   }

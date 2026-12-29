@@ -90,29 +90,33 @@ app.get('/health', (req, res) => res.json({ status: 'OK', timestamp: new Date().
 app.use(notFoundHandler);
 app.use(errorHandler);
 
-const PORT = env.PORT;
+export const startServer = (): void => {
+  const PORT = env.PORT;
 
-httpServer.listen(PORT, async () => {
-  console.log(`🚀 Server running on port ${PORT}`);
-  try {
-    await prisma.$connect();
-    console.log('✅ Database connected successfully');
-    await cleanupPersonalProjects().catch((err) => console.warn('Lỗi cleanup projects rác:', err));
-    await syncAllProjectsStatus().catch((err) => console.warn('Lỗi auto-sync project status:', err));
-    startDeadlineReminderJob(io);
-    void verifyGeminiOnStartup();
-    const address = httpServer.address();
-    const port = typeof address === 'object' && address ? address.port : PORT;
-    console.log(`Server running at http://localhost:${port}`);
-  } catch (error) {
-    console.error('❌ Database connection failed:', error);
-    process.exit(1);
-  }
-});
+  httpServer.listen(PORT, async () => {
+    console.log(`🚀 Server running on port ${PORT}`);
+    try {
+      await prisma.$connect();
+      console.log('✅ Database connected successfully');
+      await cleanupPersonalProjects().catch((err) => console.warn('Lỗi cleanup projects rác:', err));
+      await syncAllProjectsStatus().catch((err) => console.warn('Lỗi auto-sync project status:', err));
+      startDeadlineReminderJob(io);
+      void verifyGeminiOnStartup();
+      const address = httpServer.address();
+      const port = typeof address === 'object' && address ? address.port : PORT;
+      console.log(`Server running at http://localhost:${port}`);
+    } catch (error) {
+      console.error('❌ Database connection failed:', error);
+      process.exit(1);
+    }
+  });
 
-process.on('SIGTERM', async () => {
-  await prisma.$disconnect();
-  process.exit(0);
-});
+  process.on('SIGTERM', async () => {
+    await prisma.$disconnect();
+    process.exit(0);
+  });
+};
+
+if (require.main === module) startServer();
 
 export default app;

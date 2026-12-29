@@ -260,6 +260,10 @@ export const toggleUserStatus = async (req: AuthenticatedRequest, res: Response)
       select: { id: true, email: true, name: true, isActive: true },
     });
 
+    if (!newStatus) {
+      req.app.get('io')?.in(`user:${id}`).disconnectSockets(true);
+    }
+
     if (adminId) {
       await logActivity({
         userId: adminId,

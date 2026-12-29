@@ -62,6 +62,7 @@ import {
   KpiEmployeeRecord,
   kpiService,
   EnterprisePayrollRecord,
+  RecalculatedLockedRow,
   WorkflowStepItem,
   KpiAiFeedback,
 } from '../services/kpiService';
@@ -203,7 +204,13 @@ export const KpiPage: React.FC = () => {
   const [isConfirming, setIsConfirming] = useState(false);
   const [isConfirmingAll, setIsConfirmingAll] = useState(false);
   const [isUnlocking, setIsUnlocking] = useState(false);
+  const [isRecalculatingLocked, setIsRecalculatingLocked] = useState(false);
+  const [recalcLockedChanges, setRecalcLockedChanges] = useState<RecalculatedLockedRow[] | null>(null);
   const [isExportingPayroll, setIsExportingPayroll] = useState(false);
+
+  useEffect(() => {
+    setRecalcLockedChanges(null);
+  }, [payrollPeriod]);
 
   // Salary rows come only from the role-scoped payroll API.
   useEffect(() => {
@@ -229,10 +236,25 @@ export const KpiPage: React.FC = () => {
         : [];
       setKpiList(items);
       queryClient.setQueryData(['kpiEmployees', targetPeriod, targetDepartment], items);
-      toast.success(raw?.message || 'Đã tính toán lại điểm KPI toàn diện cho đội ngũ.');
-      await queryClient.invalidateQueries({ queryKey: ['kpiEmployees'] });
-      await queryClient.invalidateQueries({ queryKey: ['enterprisePayroll'] });
-      await queryClient.invalidateQueries({ queryKey: ['kpiTrends'] });
+      const allZero = items.length > 0 && items.every((item) => (Number(item.totalScore) || 0) === 0);
+      if (allZero) {
+        toast('Chưa có công việc hoàn thành trong kỳ này nên điểm KPI là 0', {
+          icon: '⚠️',
+          style: {
+            background: '#FEF3C7',
+            color: '#92400E',
+            border: '1px solid #F59E0B',
+          },
+        });
+      } else {
+        toast.success(raw?.message || 'Đã tính toán lại điểm KPI toàn diện cho đội ngũ.');
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['kpiEmployees'] }),
+        queryClient.invalidateQueries({ queryKey: ['enterprisePayroll'] }),
+        queryClient.invalidateQueries({ queryKey: ['kpiTrends'] }),
+      ]);
+      await refetchPayroll();
     } catch (error: unknown) {
       const message = axios.isAxiosError<{ message?: string }>(error)
         ? error.response?.data?.message
@@ -431,6 +453,12 @@ export const KpiPage: React.FC = () => {
     });
   }, [payrollRecords, searchQuery, isEmployee, isManager, user]);
 
+  // Kiểm tra có ít nhất một bản ghi đã chốt/khóa (kể cả khi kỳ chưa khóa)
+  const hasConfirmedRecords = useMemo(
+    () => payrollRecords.some((record) => record.status === 'CONFIRMED' || record.status === 'LOCKED'),
+    [payrollRecords]
+  );
+
   // Nhân sự hiện tại đang được chọn tính lương
   const isPeriodLocked = useMemo(() => {
     if (payrollData && !Array.isArray(payrollData)) {
@@ -484,7 +512,7 @@ export const KpiPage: React.FC = () => {
         projectScaleFactor: targetRecord.projectScaleFactor,
         seniorityLevel: targetRecord.seniorityLevel,
         totalSalary: targetRecord.totalSalary,
-        confirmedBy: 'Tổng Giám Đốc Dương Chí Du',
+        confirmedBy: user?.name || user?.email || undefined,
       });
 
       // Cập nhật ngay State payrollRecords tại Frontend
@@ -525,7 +553,7 @@ export const KpiPage: React.FC = () => {
     try {
       const res = await kpiService.confirmAllEnterprisePayroll({
         period: payrollPeriod,
-        confirmedBy: 'Tổng Giám Đốc Dương Chí Du',
+        confirmedBy: user?.name || user?.email || undefined,
       });
 
       const savedRecords = new Map(res.data.map((record) => [record.userId, record]));
@@ -554,6 +582,33 @@ export const KpiPage: React.FC = () => {
       toast.error(err?.response?.data?.message || err?.message || 'Có lỗi khi chốt lương hàng loạt.');
     } finally {
       setIsConfirmingAll(false);
+    }
+  };
+
+  // Tính lại bảng lương sau khi đã chốt/khóa (chỉ ADMIN)
+  const handleRecalculateLockedPayroll = async (reason: string): Promise<boolean> => {
+    setIsRecalculatingLocked(true);
+    try {
+      const res = await kpiService.recalculateLockedPayroll({
+        period: payrollPeriod,
+        reason,
+      });
+      setRecalcLockedChanges(Array.isArray(res.data) ? res.data : []);
+      toast.success(
+        res.message || `Đã tính lại bảng lương đã chốt kỳ ${payrollPeriod}.`
+      );
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['enterprisePayroll'] }),
+        queryClient.invalidateQueries({ queryKey: ['kpiEmployees'] }),
+        queryClient.invalidateQueries({ queryKey: ['kpiTrends'] }),
+      ]);
+      await refetchPayroll();
+      return true;
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || err?.message || 'Không thể tính lại bảng lương đã chốt.');
+      return false;
+    } finally {
+      setIsRecalculatingLocked(false);
     }
   };
 
@@ -705,7 +760,7 @@ export const KpiPage: React.FC = () => {
       ];
       const rows = payrollRecords.map((e) => {
         const statusLabel = e.status === 'CONFIRMED' ? 'Đã chốt lương' : 'Đang tạm tính';
-        const approver = e.confirmedBy || (e.status === 'CONFIRMED' ? 'Tổng Giám Đốc Dương Chí Du' : '');
+        const approver = e.confirmedBy || '';
         return `"${e.userName}","${e.userEmail}","${e.departmentName}","${e.role}","${e.seniorityLevel}",${e.managementHours},${e.projectHours},${e.projectConvertedHours},${e.rdCappedHours},${e.totalConvertedHours},${e.totalPercent}%,${e.managementSalary},${e.seniorityAllowance},${e.projectSalary},${e.performanceBonus ?? 0},${e.rdSalary},${e.totalSalary},"${e.kpiRank || 'Chưa có'}","${statusLabel}","${approver}"`;
       });
       const csvContent = 'data:text/csv;charset=utf-8,\uFEFF' + [headers, ...rows].join('\n');
@@ -1821,6 +1876,7 @@ export const KpiPage: React.FC = () => {
           currentUserId={user?.id}
           departmentId={user?.departmentId}
           departmentName={user?.department?.name}
+          departments={departments}
           period={payrollPeriod}
           monthValue={payrollPeriod}
           onMonthChange={setPayrollPeriod}
@@ -1828,13 +1884,19 @@ export const KpiPage: React.FC = () => {
           isLoading={isLoadingPayroll}
           isError={isPayrollError}
           isPeriodLocked={isPeriodLocked}
+          hasConfirmedRecords={hasConfirmedRecords}
+          lockedAt={!Array.isArray(payrollData) ? payrollData?.lockedAt ?? null : null}
+          lockedBy={!Array.isArray(payrollData) ? payrollData?.lockedBy ?? null : null}
           isCalculating={isCalculating}
+          isRecalculatingLocked={isRecalculatingLocked}
           isConfirming={isConfirming}
           isConfirmingAll={isConfirmingAll}
           isUnlocking={isUnlocking}
           isExporting={isExportingPayroll}
+          recalcLockedChanges={recalcLockedChanges}
           onRetry={() => { void refetchPayroll(); }}
-          onRecalculate={() => { void handleRecalculateKpi(payrollPeriod, 'ALL'); }}
+          onRecalculate={() => { void handleRecalculateKpi(payrollPeriod, isManager && user?.departmentId ? user.departmentId : 'ALL'); }}
+          onRecalculateLocked={handleRecalculateLockedPayroll}
           onConfirm={(record) => { void handleConfirmPayroll(record); }}
           onConfirmAll={() => { void handleConfirmAllPayroll(); }}
           onUnlock={() => { void handleUnlockPayrollPeriod(); }}
@@ -2064,7 +2126,7 @@ export const KpiPage: React.FC = () => {
                           </span>
                         </td>
 
-                        <td className="py-3 px-4 text-right font-mono font-black text-indigo-600 dark:text-indigo-400 text-sm">
+                        <td className="py-3 px-4 text-right font-bold tabular-nums text-indigo-600 dark:text-indigo-400 text-sm">
                           {item.totalSalary.toLocaleString('vi-VN')} đ
                         </td>
 

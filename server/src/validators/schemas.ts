@@ -210,6 +210,19 @@ export const payrollPeriodSchema = z
   })
   .passthrough();
 
+export const recalculateLockedPayrollSchema = z.object({
+  period: z
+    .string('Vui lòng chọn kỳ lương.')
+    .trim()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Kỳ lương phải có định dạng YYYY-MM (vd: 2026-11).'),
+  reason: z
+    .string('Vui lòng nhập lý do tính lại.')
+    .trim()
+    .min(10, 'Lý do điều chỉnh phải có ít nhất 10 ký tự.')
+    .max(1000, 'Lý do điều chỉnh không được vượt quá 1000 ký tự.'),
+  departmentId: z.string().trim().min(1).optional(),
+});
+
 export const aiChatSchema = z
   .object({
     message: z.string().trim().max(2000, 'Tin nhắn AI tối đa 2000 ký tự.').optional(),

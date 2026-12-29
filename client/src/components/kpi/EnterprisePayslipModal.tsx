@@ -181,7 +181,9 @@ export const EnterprisePayslipModal: React.FC<EnterprisePayslipModalProps> = ({
                 </span>
                 {record.status === 'CONFIRMED' ? (
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-300">
-                    ✅ ĐÃ CHỐT LƯƠNG BỞI {record.confirmedBy || 'TỔNG GIÁM ĐỐC DƯƠNG CHÍ DU'}
+                    {record.confirmedBy
+                      ? `✅ ĐÃ CHỐT LƯƠNG BỞI ${record.confirmedBy.toUpperCase()}`
+                      : '✅ ĐÃ CHỐT LƯƠNG'}
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300">

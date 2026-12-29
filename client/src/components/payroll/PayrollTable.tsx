@@ -21,14 +21,29 @@ export const PayrollTable: React.FC<PayrollTableProps> = ({
     <table className="min-w-[850px] w-full text-left text-xs">
       <thead className="bg-slate-50 text-[10px] uppercase tracking-wide text-slate-500 dark:bg-slate-800/80 dark:text-slate-400">
         <tr>
-          <th className="px-4 py-3">Nhân sự / vai trò</th>
-          <th className="px-3 py-3 text-right">Giờ quy đổi</th>
-          <th className="px-3 py-3 text-center">% hoàn thành</th>
-          <th className="px-3 py-3 text-center">Hạng KPI</th>
-          <th className="px-3 py-3 text-right">Thưởng / phạt KPI</th>
-          <th className="px-3 py-3 text-right">Tổng lương</th>
+          <th className="px-4 py-3">Nhân sự / Phòng ban</th>
+          <th
+            className="px-3 py-3 text-right"
+            title="Tổng giờ quy đổi = Vận hành (1:1) + Dự án (1:3) + R&D (tối đa 500h)"
+          >
+            Giờ quy đổi
+          </th>
+          <th
+            className="px-3 py-3 text-center"
+            title="Tỷ lệ đạt định mức giờ = Tổng giờ quy đổi / 1.760 giờ định mức kỳ cấu hình (độc lập với Hạng KPI)"
+          >
+            Tỷ lệ đạt định mức giờ
+          </th>
+          <th
+            className="px-3 py-3 text-center"
+            title="Xếp hạng KPI từ điểm công việc (40% hoàn thành + 40% đúng hạn + 20% thưởng), quyết định hệ số thưởng/phạt lương dự án"
+          >
+            Hạng KPI
+          </th>
+          <th className="px-3 py-3 text-right">Điều chỉnh KPI</th>
+          <th className="px-3 py-3 text-right">Tổng lương (3P)</th>
           <th className="px-3 py-3 text-center">Trạng thái</th>
-          <th className="px-4 py-3 text-right">Chi tiết</th>
+          <th className="px-4 py-3 text-right">Thao tác</th>
         </tr>
       </thead>
       <tbody className="divide-y divide-slate-100 dark:divide-slate-800">

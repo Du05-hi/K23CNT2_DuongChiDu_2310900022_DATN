@@ -6,10 +6,11 @@ import {
   confirmAllEnterprisePayroll,
   lockPayrollPeriod,
   unlockPayrollPeriod,
+  recalculateLockedPayroll,
 } from '../controllers/kpiController';
 import { authenticateToken, authorizeRoles } from '../middlewares/authMiddleware';
 import { validate } from '../middlewares/validate';
-import { payrollPeriodSchema } from '../validators/schemas';
+import { payrollPeriodSchema, recalculateLockedPayrollSchema } from '../validators/schemas';
 
 const router = express.Router();
 
@@ -24,6 +25,9 @@ router.post('/finalize', authorizeRoles('ADMIN'), validate({ body: payrollPeriod
 
 // POST /api/payroll/unlock-period: Mở khóa kỳ lương
 router.post('/unlock-period', authorizeRoles('ADMIN'), validate({ body: payrollPeriodSchema }), unlockPayrollPeriod);
+
+// POST /api/payroll/recalculate-locked: Tính lại sau khi chốt lương (chỉ ADMIN)
+router.post('/recalculate-locked', authorizeRoles('ADMIN'), validate({ body: recalculateLockedPayrollSchema }), recalculateLockedPayroll);
 
 // POST /api/payroll/confirm: Chốt lương từng nhân sự
 router.post('/confirm', authorizeRoles('ADMIN', 'MANAGER'), confirmEnterprisePayroll);

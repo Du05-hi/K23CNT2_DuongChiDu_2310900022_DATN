@@ -10,6 +10,31 @@ import { canAccessProject, canManageProject } from '../utils/projectAccess';
 import { excludePersonalProjectWhere, isPersonalProject, personalProjectWhere } from '../utils/personalProject';
 import { TASK_STATUSES } from '../validators/schemas';
 
+async function requireTaskViewAccess(
+  res: Response,
+  user: AuthenticatedRequest['user'],
+  taskId: string,
+  forbiddenMessage = 'Bạn không có quyền xem công việc này.',
+): Promise<boolean> {
+  const task = await prisma.task.findUnique({
+    where: { id: taskId },
+    select: {
+      projectId: true,
+      createdById: true,
+      project: { select: { name: true } },
+    },
+  });
+  if (!task || (isPersonalProject(task.project) && task.createdById !== user?.id)) {
+    res.status(404).json({ success: false, message: 'Công việc không tồn tại.' });
+    return false;
+  }
+  if (!user || (!isPersonalProject(task.project) && !(await canAccessProject(user, task.projectId)))) {
+    res.status(403).json({ success: false, message: forbiddenMessage });
+    return false;
+  }
+  return true;
+}
+
 /**
  * Hàm hỗ trợ tính toán cập nhật KPI tạm thời khi một task chuyển sang DONE
  */
@@ -174,8 +199,14 @@ export const createTask = async (req: AuthenticatedRequest, res: Response): Prom
         startDate: parsedStartDate,
         dueDate: parsedDueDate,
         completedAt: status === 'DONE' ? new Date() : null,
-        estimatedHours: estimatedHours ? parseFloat(estimatedHours) : null,
-        actualHours: actualHours ? parseFloat(actualHours) : null,
+        estimatedHours:
+          estimatedHours !== undefined && estimatedHours !== null && estimatedHours !== ''
+            ? parseFloat(estimatedHours)
+            : null,
+        actualHours:
+          actualHours !== undefined && actualHours !== null && actualHours !== ''
+            ? parseFloat(actualHours)
+            : null,
         kpiBonusScore: kpiBonusScore !== undefined ? parseFloat(kpiBonusScore) : 0,
         kpiPenaltyScore: kpiPenaltyScore !== undefined ? parseFloat(kpiPenaltyScore) : 0,
         projectId,
@@ -550,11 +581,12 @@ export const getTaskById = async (req: AuthenticatedRequest, res: Response): Pro
       res.status(404).json({ success: false, message: 'Công việc không tồn tại.' });
       return;
     }
-    if (isPersonalProject(task.project) && task.createdById !== req.user?.id) {
+    const isPersonalTask = isPersonalProject(task.project);
+    if (isPersonalTask && task.createdById !== req.user?.id) {
       res.status(404).json({ success: false, message: 'Công việc không tồn tại.' });
       return;
     }
-    if (!req.user || !(await canAccessProject(req.user, task.projectId))) {
+    if (!req.user || (!isPersonalTask && !(await canAccessProject(req.user, task.projectId)))) {
       res.status(403).json({ success: false, message: 'Bạn không có quyền xem công việc này.' });
       return;
     }
@@ -811,8 +843,7 @@ export const getTaskAttachmentContent = async (
       res.status(404).json({ success: false, message: 'File đính kèm không tồn tại.' });
       return;
     }
-    if (!req.user || !(await canAccessProject(req.user, attachment.task.projectId))) {
-      res.status(403).json({ success: false, message: 'Bạn không có quyền xem file đính kèm này.' });
+    if (!(await requireTaskViewAccess(res, req.user, taskId, 'Bạn không có quyền xem file đính kèm này.'))) {
       return;
     }
 
@@ -1019,10 +1050,10 @@ export const updateTask = async (req: AuthenticatedRequest, res: Response): Prom
         milestoneId: milestoneId !== undefined ? (milestoneId || null) : undefined,
         rejectReason: rejectReason !== undefined ? (rejectReason || null) : undefined,
         estimatedHours: estimatedHours !== undefined
-          ? (estimatedHours === null ? null : parseFloat(estimatedHours))
+          ? (estimatedHours === null || estimatedHours === '' ? null : parseFloat(estimatedHours))
           : undefined,
         actualHours: actualHours !== undefined
-          ? (actualHours === null ? null : parseFloat(actualHours))
+          ? (actualHours === null || actualHours === '' ? null : parseFloat(actualHours))
           : undefined,
         kpiBonusScore: kpiBonusScore !== undefined ? (kpiBonusScore ? parseFloat(kpiBonusScore) : 0) : undefined,
         kpiPenaltyScore: kpiPenaltyScore !== undefined ? (kpiPenaltyScore ? parseFloat(kpiPenaltyScore) : 0) : undefined,
@@ -1551,6 +1582,9 @@ export const rejectTaskReview = async (req: AuthenticatedRequest, res: Response)
 export const getTaskChecklists = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
+    if (!(await requireTaskViewAccess(res, req.user, id, 'Bạn không có quyền xem tiêu chí nghiệm thu của công việc này.'))) {
+      return;
+    }
     const checklists = await prisma.taskChecklist.findMany({
       where: { taskId: id },
       include: {
@@ -1645,6 +1679,9 @@ export const deleteTaskChecklist = async (req: AuthenticatedRequest, res: Respon
 export const getTaskDependencies = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
+    if (!(await requireTaskViewAccess(res, req.user, id, 'Bạn không có quyền xem quan hệ phụ thuộc của công việc này.'))) {
+      return;
+    }
 
     const [dependencies, dependedBy] = await Promise.all([
       prisma.taskDependency.findMany({
@@ -1751,7 +1788,11 @@ export const deleteTaskDependency = async (req: AuthenticatedRequest, res: Respo
  */
 export const getProjectMilestones = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
-    const { projectId } = req.params;
+    const projectId = req.params.projectId || req.params.id;
+    if (!projectId || !req.user || !(await canAccessProject(req.user, projectId))) {
+      res.status(403).json({ success: false, message: 'Bạn không có quyền xem mốc bàn giao của dự án này.' });
+      return;
+    }
     const milestones = await prisma.milestone.findMany({
       where: { projectId },
       include: {
@@ -1782,9 +1823,13 @@ export const getProjectMilestones = async (req: AuthenticatedRequest, res: Respo
 
 export const createProjectMilestone = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
-    const { projectId } = req.params;
+    const projectId = req.params.projectId || req.params.id;
     const { title, description, startDate, dueDate, status } = req.body;
 
+    if (!projectId || !req.user || !(await canManageProject(req.user, projectId))) {
+      res.status(403).json({ success: false, message: 'Bạn không có quyền tạo mốc bàn giao cho dự án này.' });
+      return;
+    }
     if (!title || !title.trim()) {
       res.status(400).json({ success: false, message: 'Tiêu đề mốc bàn giao không được để trống.' });
       return;
@@ -2080,16 +2125,7 @@ export const addComment = async (req: AuthenticatedRequest, res: Response): Prom
 export const getComments = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
     const { id: taskId } = req.params;
-    const task = await prisma.task.findUnique({
-      where: { id: taskId },
-      select: { projectId: true },
-    });
-    if (!task) {
-      res.status(404).json({ success: false, message: 'Công việc không tồn tại.' });
-      return;
-    }
-    if (!req.user || !(await canAccessProject(req.user, task.projectId))) {
-      res.status(403).json({ success: false, message: 'Bạn không có quyền xem bình luận của công việc này.' });
+    if (!(await requireTaskViewAccess(res, req.user, taskId, 'Bạn không có quyền xem bình luận của công việc này.'))) {
       return;
     }
 
@@ -2523,18 +2559,7 @@ export const logWorkTask = async (req: AuthenticatedRequest, res: Response): Pro
 export const getTaskWorkLogs = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
     const { id: taskId } = req.params;
-    const task = await prisma.task.findUnique({
-      where: { id: taskId },
-      select: { projectId: true },
-    });
-
-    if (!task) {
-      res.status(404).json({ success: false, message: 'Công việc không tồn tại.' });
-      return;
-    }
-
-    if (!req.user || !(await canAccessProject(req.user, task.projectId))) {
-      res.status(403).json({ success: false, message: 'Không có quyền truy cập.' });
+    if (!(await requireTaskViewAccess(res, req.user, taskId, 'Không có quyền truy cập.'))) {
       return;
     }
 
@@ -2563,18 +2588,7 @@ export const getTaskWorkLogs = async (req: AuthenticatedRequest, res: Response):
 export const getTaskActivities = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
     const { id: taskId } = req.params;
-    const task = await prisma.task.findUnique({
-      where: { id: taskId },
-      select: { projectId: true },
-    });
-
-    if (!task) {
-      res.status(404).json({ success: false, message: 'Công việc không tồn tại.' });
-      return;
-    }
-
-    if (!req.user || !(await canAccessProject(req.user, task.projectId))) {
-      res.status(403).json({ success: false, message: 'Không có quyền truy cập.' });
+    if (!(await requireTaskViewAccess(res, req.user, taskId, 'Không có quyền truy cập.'))) {
       return;
     }
 

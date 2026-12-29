@@ -1,0 +1,2348 @@
+# Kiểm kê chức năng TaskFlow AI
+
+Tự động tạo từ mã nguồn; mỗi dòng có đường dẫn tương đối và số dòng.
+
+## A. Server exports (utils/services)
+- server/src/utils/clientRedirect.ts:1: export const getClientRedirectUrl = (
+- server/src/utils/jwtUtils.ts:5: export interface AccessTokenPayload {
+- server/src/utils/jwtUtils.ts:11: export interface RefreshTokenPayload {
+- server/src/utils/jwtUtils.ts:20: export const generateAccessToken = (payload: AccessTokenPayload): string => {
+- server/src/utils/jwtUtils.ts:30: export const generateRefreshToken = (payload: RefreshTokenPayload): string => {
+- server/src/utils/jwtUtils.ts:40: export const verifyAccessToken = (token: string): AccessTokenPayload => {
+- server/src/utils/jwtUtils.ts:49: export const verifyRefreshToken = (token: string): RefreshTokenPayload => {
+- server/src/utils/jwtUtils.ts:53: export default {
+- server/src/utils/maskSensitive.ts:49: export function maskSensitive<T>(obj: T): T {
+- server/src/utils/personalProject.ts:3: export const PERSONAL_PROJECT_NAME = 'Công việc cá nhân & Lịch hẹn';
+- server/src/utils/personalProject.ts:5: export function isPersonalProject(
+- server/src/utils/personalProject.ts:11: export const personalProjectWhere: Prisma.ProjectWhereInput = {
+- server/src/utils/personalProject.ts:15: export const excludePersonalProjectWhere: Prisma.ProjectWhereInput = {
+- server/src/utils/personalProject.ts:19: export const personalProjectTaskWhere: Prisma.TaskWhereInput = {
+- server/src/utils/personalProject.ts:23: export const excludePersonalTaskWhere: Prisma.TaskWhereInput = {
+- server/src/utils/projectStatusSync.ts:4: export interface ProjectStatusSyncResult {
+- server/src/utils/responseHelper.ts:3: export interface PaginationMeta {
+- server/src/utils/responseHelper.ts:12: export interface ApiResponse<T = any> {
+- server/src/utils/responseHelper.ts:27: export const sendSuccess = <T>(
+- server/src/utils/responseHelper.ts:47: export const sendError = (
+- server/src/utils/responseHelper.ts:69: export const sendPaginated = <T>(
+- server/src/utils/responseHelper.ts:98: export default {
+- server/src/utils/vietnameseCurrency.ts:7: export function numberToVietnameseWords(n: number): string {
+- server/src/utils/vietnameseCurrency.ts:73: export function formatCurrencyVND(amount: number): string {
+- server/src/services/activityLogService.ts:4: export interface LogActivityParams {
+- server/src/services/activityLogService.ts:13: export interface ActivityLogFilters {
+- server/src/services/activityLogService.ts:131: export interface AuditLogQueryFilters {
+- server/src/services/activityLogService.ts:157: export function buildAuditLogWhere(filters: AuditLogQueryFilters = {}): Record<string, any> {
+- server/src/services/assigneeSuggestionService.ts:1: export interface SuggestionBreakdownItem {
+- server/src/services/assigneeSuggestionService.ts:8: export interface AssigneeSuggestion {
+- server/src/services/assigneeSuggestionService.ts:17: export interface AssigneeTaskInput {
+- server/src/services/assigneeSuggestionService.ts:25: export interface CandidateKpiLog {
+- server/src/services/assigneeSuggestionService.ts:31: export interface CandidateLeave {
+- server/src/services/assigneeSuggestionService.ts:36: export interface AssigneeCandidateInput {
+- server/src/services/assigneeSuggestionService.ts:49: export interface SuggestAssigneesOptions {
+- server/src/services/assigneeSuggestionService.ts:151: export function suggestAssignees(
+- server/src/services/emailService.ts:27: export const sendOneTimeCodeEmail = async (
+- server/src/services/emailService.ts:51: export const sendDeadlineReminderEmail = async (
+- server/src/services/evmService.ts:10: export const DEFAULT_EVM_HOURLY_RATE = 100000;
+- server/src/services/evmService.ts:12: export interface EvmTaskInput {
+- server/src/services/evmService.ts:26: export interface EvmWorkLogInput {
+- server/src/services/evmService.ts:31: export interface BurndownPoint {
+- server/src/services/evmService.ts:39: export interface BurndownResult {
+- server/src/services/evmService.ts:54: export type AcSource = 'TASK_ACTUAL_HOURS' | 'WORK_LOG' | 'NONE';
+- server/src/services/evmService.ts:56: export interface EvmResult {
+- server/src/services/evmService.ts:158: export function computeBurndown(
+- server/src/services/evmService.ts:306: export function computeEvm(
+- server/src/services/geminiService.ts:10: export interface AiMeta {
+- server/src/services/geminiService.ts:25: export function getCurrentAiMeta(): AiMeta {
+- server/src/services/geminiService.ts:76: export function markAiFallback(): void {
+- server/src/services/geminiService.ts:280: export interface SubTaskSuggestion {
+- server/src/services/geminiService.ts:287: export interface EnterpriseSubtaskSuggestion {
+- server/src/services/geminiService.ts:296: export interface TaskSummaryInput {
+- server/src/services/geminiService.ts:307: export interface ProjectRiskInput {
+- server/src/services/geminiService.ts:320: export interface PersonalWorkInsightInput extends TaskSummaryInput {
+- server/src/services/geminiService.ts:324: export interface RiskWarning {
+- server/src/services/geminiService.ts:333: export interface ParsedNLQuery {
+- server/src/services/geminiService.ts:722: export function calculateFallbackProjectRisks(projects: ProjectRiskInput[]): RiskWarning[] {
+- server/src/services/geminiService.ts:895: export interface LiveDataContext {
+- server/src/services/geminiService.ts:947: export function generateSmartFallbackResponse(query: string, context: LiveDataContext): string {
+- server/src/services/geminiService.ts:1247: export interface KpiPerformanceTaskSample {
+- server/src/services/geminiService.ts:1259: export interface KpiPerformanceInput {
+- server/src/services/geminiService.ts:1281: export interface KpiAiFeedbackResult {
+- server/src/services/geminiService.ts:1294: export function generateKpiStructuredFallback(input: KpiPerformanceInput): KpiAiFeedbackResult {
+- server/src/services/geminiService.ts:1381: export function generateKpiFallbackReview(input: KpiPerformanceInput): string {
+- server/src/services/geminiService.ts:1424: export type VoiceIntentType =
+- server/src/services/geminiService.ts:1432: export interface VoiceCommandTaskData {
+- server/src/services/geminiService.ts:1441: export interface VoiceCommandUserTask {
+- server/src/services/geminiService.ts:1449: export interface MultiIntentVoiceResult {
+- server/src/services/geminiService.ts:1465: export interface ProcessVoiceCommandInput {
+- server/src/services/geminiService.ts:1472: export interface VoiceParsedResult {
+- server/src/services/geminiService.ts:1610: export interface ReferenceDateInfo {
+- server/src/services/geminiService.ts:1636: export function buildReferenceDateInfo(referenceDate?: Date | string): ReferenceDateInfo {
+- server/src/services/geminiService.ts:1686: export function fallbackParseVoiceCommand(
+- server/src/services/geminiService.ts:1971: export function normalizeVoiceParsedResult(
+- server/src/services/geminiService.ts:2102: export function fallbackProcessVoiceCommand(
+- server/src/services/geminiService.ts:2658: export interface RebalanceMemberInput {
+- server/src/services/geminiService.ts:2687: export interface RebalanceRecommendation {
+- server/src/services/geminiService.ts:2698: export interface RebalanceResult {
+- server/src/services/geminiService.ts:2707: export function fallbackRebalanceWorkload(
+- server/src/services/kpiEngine.ts:3: export type KpiRank = 'S' | 'A' | 'B' | 'C' | 'D';
+- server/src/services/kpiEngine.ts:5: export interface KpiTaskInput {
+- server/src/services/kpiEngine.ts:16: export interface KpiCalculationInput {
+- server/src/services/kpiEngine.ts:22: export interface KpiCalculationResult {
+- server/src/services/kpiEngine.ts:42: export function parseKpiDetails(raw: unknown): Record<string, any> {
+- server/src/services/kpiEngine.ts:61: export function determineKpiRank(totalScore: number): KpiRank {
+- server/src/services/kpiEngine.ts:72: export function determineRank(totalScore: number): string {
+- server/src/services/kpiEngine.ts:86: export function calculateKpiForUser(input: KpiCalculationInput): KpiCalculationResult {
+- server/src/services/notificationService.ts:4: export type NotificationTypeEnum =
+- server/src/services/notificationService.ts:15: export interface CreateNotificationParams {
+- server/src/services/notificationService.ts:23: export interface GetNotificationOptions {
+- server/src/services/notificationService.ts:55: export function sendRealtimeNotification(
+- server/src/services/payrollEngine.ts:5: export const DEFAULT_KPI_PERFORMANCE_MULTIPLIERS: Record<KpiRank, number> = {
+- server/src/services/payrollEngine.ts:13: export type KpiPerformanceMultipliers = Record<KpiRank, number>;
+- server/src/services/payrollEngine.ts:15: export const kpiPerformanceMultipliersSchema = z.object({
+- server/src/services/payrollEngine.ts:26: export function validateKpiPerformanceMultipliers(
+- server/src/services/payrollEngine.ts:36: export function resolveKpiPerformanceMultipliers(
+- server/src/services/payrollEngine.ts:49: export function normalizeKpiRank(rank?: string | null): KpiRank | null {
+- server/src/services/payrollEngine.ts:58: export const ENTERPRISE_NORMS = {
+- server/src/services/payrollEngine.ts:82: export interface CategorizableTask {
+- server/src/services/payrollEngine.ts:90: export function sumCategorizedTaskHours(tasks: CategorizableTask[]): {
+- server/src/services/payrollEngine.ts:109: export interface EnterprisePayrollParams {
+- server/src/services/payrollEngine.ts:122: export interface EnterprisePayrollResult {
+- server/src/services/payrollEngine.ts:167: export function categorizeTaskHours(task: CategorizableTask): {
+- server/src/services/payrollEngine.ts:221: export function computeEnterprisePayroll(params: EnterprisePayrollParams): EnterprisePayrollResult {
+- server/src/services/payrollEngine.ts:335: export interface PayrollWhatIfParams extends EnterprisePayrollParams {
+- server/src/services/payrollEngine.ts:341: export interface PayrollWhatIfResult extends EnterprisePayrollResult {
+- server/src/services/payrollEngine.ts:358: export function computePayroll3PWhatIf(params: PayrollWhatIfParams): PayrollWhatIfResult {
+- server/src/services/projectReportService.ts:10: export type ReportPeriod = 'week' | 'month';
+- server/src/services/projectReportService.ts:12: export interface ProjectReportTaskInput {
+- server/src/services/projectReportService.ts:35: export interface ProjectReportWorkLogInput {
+- server/src/services/projectReportService.ts:42: export interface ProjectReportMemberInput {
+- server/src/services/projectReportService.ts:51: export interface ProjectReportApprovalInput {
+- server/src/services/projectReportService.ts:61: export interface BuildProjectReportInput {
+- server/src/services/projectReportService.ts:79: export interface ProjectReportRiskItem {
+- server/src/services/projectReportService.ts:91: export interface ProjectReportMemberWorkload {
+- server/src/services/projectReportService.ts:102: export interface ProjectReportDeadlineItem {
+- server/src/services/projectReportService.ts:112: export interface ProjectReportData {
+- server/src/services/projectReportService.ts:221: export function buildProjectReportData(input: BuildProjectReportInput): ProjectReportData {
+- server/src/services/projectReportService.ts:546: export function buildFallbackNarrative(data: ProjectReportData): string {
+- server/src/services/projectReportService.ts:656: export function computeReportDataHash(data: ProjectReportData): string {
+- server/src/services/projectReportService.ts:668: export function buildProjectReportAiPrompt(data: ProjectReportData): string {
+- server/src/services/riskScoreService.ts:1: export type RiskLevel = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+- server/src/services/riskScoreService.ts:3: export interface RiskFactor {
+- server/src/services/riskScoreService.ts:10: export interface TaskRiskInput {
+- server/src/services/riskScoreService.ts:31: export interface TaskRiskResult {
+- server/src/services/riskScoreService.ts:50: export function getRiskLevel(score: number): RiskLevel {
+- server/src/services/riskScoreService.ts:61: export function computeTaskRisk(input: TaskRiskInput): TaskRiskResult {
+- server/src/services/schedulingService.ts:12: export interface SchedulingTaskInput {
+- server/src/services/schedulingService.ts:31: export interface SchedulingDependencyInput {
+- server/src/services/schedulingService.ts:38: export interface ScheduledTaskResult {
+- server/src/services/schedulingService.ts:65: export interface SchedulingEdge {
+- server/src/services/schedulingService.ts:72: export interface CriticalPathResult {
+- server/src/services/schedulingService.ts:171: export function computeCriticalPath(
+- client/src/utils/activityLabels.ts:64: export const activityActionLabel = (action?: string | null): string =>
+- client/src/utils/activityLabels.ts:67: export const activityEntityLabel = (entityType?: string | null): string =>
+- client/src/utils/date.ts:5: export const extractDateStr = (val: any): string => {
+- client/src/utils/date.ts:29: export const toDateKey = extractDateStr;
+- client/src/utils/date.ts:30: export const getLocalDateString = extractDateStr;
+- client/src/utils/date.ts:32: export const extractTimeStr = (val: any): string => {
+- client/src/utils/date.ts:48: export const getTimeString = extractTimeStr;
+- client/src/utils/deadline.ts:5: export const pad = (n: number) => String(n).padStart(2, '0');
+- client/src/utils/deadline.ts:10: export const formatDateTime = (date?: string | Date | null): string => {
+- client/src/utils/deadline.ts:20: export const formatDateOnly = (date?: string | Date | null): string => {
+- client/src/utils/deadline.ts:30: export const toDatetimeLocalString = (date?: string | Date | null): string => {
+- client/src/utils/deadline.ts:40: export const fromDatetimeLocalToIso = (val?: string | null): string | null => {
+- client/src/utils/deadline.ts:50: export interface CountdownDetails {
+- client/src/utils/deadline.ts:63: export const getCountdownDetails = (
+- client/src/utils/pdfGenerator.ts:8: export function removeVietnameseTones(str: string): string {
+- client/src/utils/pdfGenerator.ts:30: export function generatePayrollPdf(data: MyPayrollPdfResponse): void {
+- client/src/utils/vietnameseCurrency.ts:7: export function numberToVietnameseWords(n: number): string {
+- client/src/utils/vietnameseCurrency.ts:73: export function formatCurrencyVND(amount: number): string {
+- client/src/hooks/useAuth.ts:7: export const useAuth = () => {
+- client/src/hooks/useAuth.ts:139: export default useAuth;
+- client/src/hooks/useRoleTheme.ts:1: export type AppRole = 'ADMIN' | 'MANAGER' | 'EMPLOYEE';
+- client/src/hooks/useRoleTheme.ts:3: export const roleTheme = {
+- client/src/hooks/useRoleTheme.ts:29: export const useRoleTheme = (role?: AppRole) => roleTheme[role ?? 'EMPLOYEE'];
+- client/src/hooks/useRoleTheme.ts:31: export const roleLabels: Record<AppRole, string> = {
+- client/src/hooks/useSocket.ts:19: export const getSocketInstance = (): Socket | null => globalSocket;
+- client/src/hooks/useSocket.ts:21: export interface UseSocketReturn {
+- client/src/hooks/useSocket.ts:28: export const useSocket = (): UseSocketReturn => {
+- client/src/hooks/useSocket.ts:129: export default useSocket;
+- client/src/hooks/useTaskPermissions.ts:5: export interface TaskPermissions {
+- client/src/hooks/useTaskPermissions.ts:14: export function getTaskPermissions(
+- client/src/hooks/useTaskPermissions.ts:52: export function useTaskPermissions(
+## B. Schema Zod và trường validate
+- server/src/validators/schemas.ts:4: const optionalDateString = z
+- server/src/validators/schemas.ts:14: .optional();
+- server/src/validators/schemas.ts:16: const optionalTaskHours = z.preprocess(
+- server/src/validators/schemas.ts:20: .min(0, 'Số giờ không được âm.')
+- server/src/validators/schemas.ts:21: .max(10000, 'Số giờ quá lớn.')
+- server/src/validators/schemas.ts:23: ).optional();
+- server/src/validators/schemas.ts:25: export const TASK_STATUSES = ['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE'] as const;
+- server/src/validators/schemas.ts:27: const optionalTaskPosition = z.preprocess(
+- server/src/validators/schemas.ts:35: .min(0, 'Vị trí công việc phải là số nguyên không âm.')
+- server/src/validators/schemas.ts:37: ).optional();
+- server/src/validators/schemas.ts:39: export const loginSchema = z.object({
+- server/src/validators/schemas.ts:43: .min(1, 'Vui lòng nhập email.')
+- server/src/validators/schemas.ts:44: .email('Email không đúng định dạng.'),
+- server/src/validators/schemas.ts:47: .min(1, 'Vui lòng nhập mật khẩu.'),
+- server/src/validators/schemas.ts:50: export const registerSchema = z.object({
+- server/src/validators/schemas.ts:54: .min(1, 'Vui lòng nhập họ tên.')
+- server/src/validators/schemas.ts:55: .max(100, 'Họ tên không được vượt quá 100 ký tự.'),
+- server/src/validators/schemas.ts:59: .min(1, 'Vui lòng nhập email.')
+- server/src/validators/schemas.ts:60: .email('Email không đúng định dạng.'),
+- server/src/validators/schemas.ts:63: .min(6, 'Mật khẩu phải chứa ít nhất 6 ký tự.')
+- server/src/validators/schemas.ts:64: .max(128, 'Mật khẩu không được vượt quá 128 ký tự.'),
+- server/src/validators/schemas.ts:67: export const changePasswordSchema = z.object({
+- server/src/validators/schemas.ts:68: oldPassword: z.string().optional(),
+- server/src/validators/schemas.ts:71: .min(6, 'Mật khẩu mới phải có tối thiểu 6 ký tự.')
+- server/src/validators/schemas.ts:72: .max(128, 'Mật khẩu mới không được vượt quá 128 ký tự.'),
+- server/src/validators/schemas.ts:75: export const createTaskSchema = z
+- server/src/validators/schemas.ts:80: .min(1, 'Tiêu đề công việc không được để trống.')
+- server/src/validators/schemas.ts:81: .max(255, 'Tiêu đề công việc tối đa 255 ký tự.'),
+- server/src/validators/schemas.ts:82: description: z.string().max(5000, 'Mô tả công việc tối đa 5000 ký tự.').optional().nullable(),
+- server/src/validators/schemas.ts:83: projectId: z.string().min(1, 'Mã dự án không hợp lệ.').optional(),
+- server/src/validators/schemas.ts:84: status: z.enum(['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE']).optional(),
+- server/src/validators/schemas.ts:85: priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']).optional(),
+- server/src/validators/schemas.ts:86: category: z.enum(['CORE_PROJECT', 'RD', 'OPERATIONS']).optional(),
+- server/src/validators/schemas.ts:91: .min(0, 'Giờ ước tính không được âm.')
+- server/src/validators/schemas.ts:92: .max(10000, 'Giờ ước tính quá lớn.')
+- server/src/validators/schemas.ts:93: .optional()
+- server/src/validators/schemas.ts:111: export const updateTaskSchema = z
+- server/src/validators/schemas.ts:116: .min(1, 'Tiêu đề công việc không được để trống.')
+- server/src/validators/schemas.ts:117: .max(255, 'Tiêu đề công việc tối đa 255 ký tự.')
+- server/src/validators/schemas.ts:118: .optional(),
+- server/src/validators/schemas.ts:119: description: z.string().max(5000, 'Mô tả công việc tối đa 5000 ký tự.').optional().nullable(),
+- server/src/validators/schemas.ts:120: status: z.enum(['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE']).optional(),
+- server/src/validators/schemas.ts:121: priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']).optional(),
+- server/src/validators/schemas.ts:122: category: z.enum(['CORE_PROJECT', 'RD', 'OPERATIONS']).optional(),
+- server/src/validators/schemas.ts:143: export const updateTaskStatusSchema = z
+- server/src/validators/schemas.ts:149: rejectReason: z.string().nullable().optional(),
+- server/src/validators/schemas.ts:153: export const logWorkSchema = z
+- server/src/validators/schemas.ts:157: .positive('Số giờ làm việc phải lớn hơn 0.')
+- server/src/validators/schemas.ts:158: .max(24, 'Số giờ ghi nhận mỗi lần không được vượt quá 24 giờ.'),
+- server/src/validators/schemas.ts:159: description: z.string().max(1000, 'Mô tả công việc tối đa 1000 ký tự.').optional().nullable(),
+- server/src/validators/schemas.ts:164: export const createApprovalSchema = z
+- server/src/validators/schemas.ts:169: .min(1, 'Tiêu đề đơn phê duyệt không được để trống.')
+- server/src/validators/schemas.ts:170: .max(200, 'Tiêu đề tối đa 200 ký tự.'),
+- server/src/validators/schemas.ts:177: .min(1, 'Mô tả chi tiết không được để trống.')
+- server/src/validators/schemas.ts:178: .max(3000, 'Mô tả tối đa 3000 ký tự.'),
+- server/src/validators/schemas.ts:179: priority: z.enum(APPROVAL_PRIORITIES).optional().default('MEDIUM'),
+- server/src/validators/schemas.ts:180: taskId: z.string().optional().nullable(),
+- server/src/validators/schemas.ts:186: export const createProjectSchema = z
+- server/src/validators/schemas.ts:191: .min(1, 'Tên dự án không được để trống.')
+- server/src/validators/schemas.ts:192: .max(200, 'Tên dự án tối đa 200 ký tự.'),
+- server/src/validators/schemas.ts:193: description: z.string().max(3000, 'Mô tả dự án tối đa 3000 ký tự.').optional().nullable(),
+- server/src/validators/schemas.ts:194: status: z.enum(['PLANNING', 'IN_PROGRESS', 'COMPLETED', 'ARCHIVED']).optional(),
+- server/src/validators/schemas.ts:197: departmentId: z.string().optional().nullable(),
+- server/src/validators/schemas.ts:198: memberIds: z.array(z.string()).optional(),
+- server/src/validators/schemas.ts:202: export const payrollPeriodSchema = z
+- server/src/validators/schemas.ts:207: .regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Kỳ lương phải có định dạng YYYY-MM (vd: 2026-11).')
+- server/src/validators/schemas.ts:208: .optional(),
+- server/src/validators/schemas.ts:209: confirmedBy: z.string().max(150).optional(),
+- server/src/validators/schemas.ts:213: export const aiChatSchema = z
+- server/src/validators/schemas.ts:215: message: z.string().trim().max(2000, 'Tin nhắn AI tối đa 2000 ký tự.').optional(),
+- server/src/validators/schemas.ts:216: query: z.string().trim().max(2000, 'Câu hỏi AI tối đa 2000 ký tự.').optional(),
+- server/src/validators/schemas.ts:217: history: z.array(z.any()).optional(),
+- server/src/validators/schemas.ts:225: export const aiVoiceSchema = z
+- server/src/validators/schemas.ts:227: transcript: z.string().trim().max(2000, 'Nội dung giọng nói tối đa 2000 ký tự.').optional(),
+- server/src/validators/schemas.ts:228: text: z.string().trim().max(2000, 'Nội dung lệnh tối đa 2000 ký tự.').optional(),
+- server/src/validators/schemas.ts:229: currentDate: z.string().optional(),
+- server/src/validators/schemas.ts:230: tasks: z.array(z.any()).optional(),
+- server/src/validators/schemas.ts:238: export const payrollWhatIfSchema = z
+- server/src/validators/schemas.ts:240: userId: z.string().trim().min(1).optional(),
+- server/src/validators/schemas.ts:241: kpiScore: z.coerce.number().min(0, 'Điểm KPI tối thiểu 0.').max(100, 'Điểm KPI tối đa 100.').optional(),
+- server/src/validators/schemas.ts:242: kpiRank: z.enum(['S', 'A', 'B', 'C', 'D']).optional(),
+- server/src/validators/schemas.ts:243: managementHours: z.coerce.number().min(0).max(10000).optional(),
+- server/src/validators/schemas.ts:244: projectHours: z.coerce.number().min(0).max(10000).optional(),
+- server/src/validators/schemas.ts:245: rdHours: z.coerce.number().min(0).max(10000).optional(),
+- server/src/validators/schemas.ts:246: standardHourRate: z.coerce.number().min(0).optional(),
+- server/src/validators/schemas.ts:247: projectHourRate: z.coerce.number().min(0).optional(),
+- server/src/validators/schemas.ts:248: projectScaleFactor: z.coerce.number().min(0.1).max(5).optional(),
+- server/src/validators/schemas.ts:249: seniorityLevel: z.string().trim().optional(),
+- server/src/validators/schemas.ts:253: export const aiProjectReportSchema = z.object({
+- server/src/validators/schemas.ts:257: .min(1, 'Vui lòng cung cấp mã dự án hợp lệ.'),
+- server/src/validators/schemas.ts:265: export const projectReportQuerySchema = z.object({
+- server/src/validators/schemas.ts:270: .optional()
+- server/src/validators/schemas.ts:274: export const assigneeSuggestionsQuerySchema = z.object({
+- server/src/validators/schemas.ts:278: .min(1, 'Vui lòng cung cấp mã dự án.'),
+- server/src/validators/schemas.ts:279: category: z.enum(['CORE_PROJECT', 'RD', 'OPERATIONS']).optional(),
+- server/src/validators/schemas.ts:280: priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']).optional(),
+- server/src/validators/schemas.ts:286: .min(0, 'Giờ ước lượng không được âm.')
+- server/src/validators/schemas.ts:287: .max(10000, 'Giờ ước lượng quá lớn.')
+- server/src/validators/schemas.ts:288: .optional()
+- server/src/validators/schemas.ts:292: z.coerce.number().int().min(1).max(20).optional()
+- server/src/validators/schemas.ts:296: const optionalQueryString = (maxLen = 120) =>
+- server/src/validators/schemas.ts:299: z.string().trim().max(maxLen, `Tham số tìm kiếm tối đa ${maxLen} ký tự.`).optional()
+- server/src/validators/schemas.ts:302: const optionalIsoOrDateParam = z.preprocess(
+- server/src/validators/schemas.ts:311: .optional()
+- server/src/validators/schemas.ts:314: const auditFilterBaseSchema = z.object({
+- server/src/validators/schemas.ts:323: export const auditLogQuerySchema = auditFilterBaseSchema
+- server/src/validators/schemas.ts:329: .int('Số trang phải là số nguyên.')
+- server/src/validators/schemas.ts:330: .min(1, 'Số trang phải từ 1 trở lên.')
+- server/src/validators/schemas.ts:336: .int('Kích thước trang phải là số nguyên.')
+- server/src/validators/schemas.ts:337: .min(1, 'Kích thước trang tối thiểu là 1.')
+- server/src/validators/schemas.ts:338: .max(100, 'Kích thước trang tối đa là 100.')
+- server/src/validators/schemas.ts:349: export const auditLogExportQuerySchema = auditFilterBaseSchema.refine(
+## C. Endpoint server
+- server/src/routes/activityRoutes.ts:10: router.get('/', getRecentActivities);
+- server/src/routes/activityRoutes.ts:11: router.get('/audit', authorizeRoles('ADMIN'), validate({ query: auditLogQuerySchema }), getAdminAuditLogs);
+- server/src/routes/adminJobRoutes.ts:13: router.post('/deadline-reminder/run', authorizeRoles('ADMIN'), async (req: AuthenticatedRequest, res: Response) => {
+- server/src/routes/adminJobRoutes.ts:15: const io = req.app.get('io');
+- server/src/routes/aiRoutes.ts:28: router.post('/chat', validate({ body: aiChatSchema }), chatWithLiveData);
+- server/src/routes/aiRoutes.ts:29: router.post('/query-data', validate({ body: aiChatSchema }), chatWithLiveData);
+- server/src/routes/aiRoutes.ts:32: router.post('/breakdown', breakdownTask);
+- server/src/routes/aiRoutes.ts:33: router.post('/task-breakdown', enterpriseTaskBreakdown);
+- server/src/routes/aiRoutes.ts:36: router.post('/summary', rejectPersonalProject, generateSummary);
+- server/src/routes/aiRoutes.ts:39: router.post('/my-work', generateMyWorkInsights);
+- server/src/routes/aiRoutes.ts:42: router.post('/risks', detectRisks);
+- server/src/routes/aiRoutes.ts:43: router.post('/department-risk', detectRisks);
+- server/src/routes/aiRoutes.ts:44: router.get('/department-risk', detectRisks);
+- server/src/routes/aiRoutes.ts:47: router.post('/search', rejectPersonalProject, searchTasksNL);
+- server/src/routes/aiRoutes.ts:50: router.post('/voice-command', validate({ body: aiVoiceSchema }), handleVoiceCommand);
+- server/src/routes/aiRoutes.ts:53: router.post('/project-report', rejectPersonalProject, validate({ body: aiProjectReportSchema }), generateAiProjectReport);
+- server/src/routes/approvalRoutes.ts:22: router.get('/', getApprovals);
+- server/src/routes/approvalRoutes.ts:25: router.get('/my-tasks', getMyTasksForApproval);
+- server/src/routes/approvalRoutes.ts:28: router.post('/', validate({ body: createApprovalSchema }), createApproval);
+- server/src/routes/approvalRoutes.ts:31: router.post('/batch-review', authorizeRoles('ADMIN', 'MANAGER'), batchReviewApprovals);
+- server/src/routes/approvalRoutes.ts:34: router.post('/:id/ai-analyze', analyzeApprovalWithAI);
+- server/src/routes/approvalRoutes.ts:37: router.patch('/:id/review', authorizeRoles('ADMIN', 'MANAGER'), reviewApproval);
+- server/src/routes/approvalRoutes.ts:40: router.patch('/:id/cancel', cancelApproval);
+- server/src/routes/approvalRoutes.ts:43: router.delete('/:id', deleteApproval);
+- server/src/routes/authRoutes.ts:27: router.post('/register', authRateLimiter, validate({ body: registerSchema }), register);
+- server/src/routes/authRoutes.ts:28: router.post('/verify-email', authRateLimiter, verifyEmail);
+- server/src/routes/authRoutes.ts:29: router.post('/resend-verification', authRateLimiter, resendEmailVerification);
+- server/src/routes/authRoutes.ts:30: router.post('/login', authRateLimiter, validate({ body: loginSchema }), login);
+- server/src/routes/authRoutes.ts:31: router.post('/forgot-password', authRateLimiter, forgotPassword);
+- server/src/routes/authRoutes.ts:32: router.post('/reset-password', authRateLimiter, resetPassword);
+- server/src/routes/authRoutes.ts:35: router.get('/google', (_req, res, next) => {
+- server/src/routes/authRoutes.ts:46: router.get(
+- server/src/routes/authRoutes.ts:72: router.post('/refresh-token', refreshToken);
+- server/src/routes/authRoutes.ts:73: router.post('/logout', logout);
+- server/src/routes/authRoutes.ts:76: router.get('/me', authenticateToken, getMe);
+- server/src/routes/authRoutes.ts:77: router.put('/profile', authenticateToken, updateProfile);
+- server/src/routes/authRoutes.ts:78: router.put('/change-password', authenticateToken, validate({ body: changePasswordSchema }), changePassword);
+- server/src/routes/calendarRoutes.ts:17: router.get('/', getCalendarEvents);
+- server/src/routes/calendarRoutes.ts:18: router.get('/events', getCalendarEvents);
+- server/src/routes/calendarRoutes.ts:21: router.post('/quick-task', createQuickCalendarTask);
+- server/src/routes/calendarRoutes.ts:24: router.get('/reminders', getCalendarReminders);
+- server/src/routes/calendarRoutes.ts:27: router.post('/voice-parse', parseCalendarVoiceIntent);
+- server/src/routes/calendarRoutes.ts:30: router.delete('/tasks/:id', deleteTask);
+- server/src/routes/calendarRoutes.ts:31: router.delete('/:id', deleteTask);
+- server/src/routes/kpiRoutes.ts:35: router.get('/', authorizeRoles('ADMIN', 'MANAGER', 'EMPLOYEE'), getKpiList);
+- server/src/routes/kpiRoutes.ts:36: router.get('/report', authorizeRoles('ADMIN', 'MANAGER', 'EMPLOYEE'), getKpiList);
+- server/src/routes/kpiRoutes.ts:39: router.get('/my-kpi', getMyKpi);
+- server/src/routes/kpiRoutes.ts:42: router.get('/leaderboard', authorizeRoles('ADMIN', 'MANAGER', 'EMPLOYEE'), getLeaderboard);
+- server/src/routes/kpiRoutes.ts:45: router.get('/dashboard', getKpiDashboard);
+- server/src/routes/kpiRoutes.ts:48: router.get('/user/:userId', getUserKpiHistory);
+- server/src/routes/kpiRoutes.ts:52: router.post('/ai-review', authorizeRoles('ADMIN', 'MANAGER'), generateAiKpiReview);
+- server/src/routes/kpiRoutes.ts:53: router.put('/ai-feedback', authorizeRoles('ADMIN', 'MANAGER'), saveAiKpiFeedback);
+- server/src/routes/kpiRoutes.ts:54: router.patch('/ai-feedback', authorizeRoles('ADMIN', 'MANAGER'), saveAiKpiFeedback);
+- server/src/routes/kpiRoutes.ts:55: router.put('/:userId/ai-feedback', authorizeRoles('ADMIN', 'MANAGER'), saveAiKpiFeedback);
+- server/src/routes/kpiRoutes.ts:56: router.patch('/:userId/ai-feedback', authorizeRoles('ADMIN', 'MANAGER'), saveAiKpiFeedback);
+- server/src/routes/kpiRoutes.ts:59: router.post('/calculate', authorizeRoles('ADMIN', 'MANAGER'), calculateKPI);
+- server/src/routes/kpiRoutes.ts:62: router.patch('/bonus', authorizeRoles('ADMIN', 'MANAGER'), updateKpiBonus);
+- server/src/routes/kpiRoutes.ts:63: router.patch('/:userId/bonus', authorizeRoles('ADMIN', 'MANAGER'), updateKpiBonus);
+- server/src/routes/kpiRoutes.ts:64: router.put('/bonus', authorizeRoles('ADMIN', 'MANAGER'), updateKpiBonus);
+- server/src/routes/kpiRoutes.ts:65: router.put('/:userId/bonus', authorizeRoles('ADMIN', 'MANAGER'), updateKpiBonus);
+- server/src/routes/kpiRoutes.ts:68: router.get('/export', authorizeRoles('ADMIN', 'MANAGER'), exportKpiExcel);
+- server/src/routes/kpiRoutes.ts:74: router.get('/enterprise-payroll', getEnterprisePayroll);
+- server/src/routes/kpiRoutes.ts:77: router.post('/enterprise-payroll/calculate', calculateEnterprisePayrollSimulation);
+- server/src/routes/kpiRoutes.ts:80: router.post('/payroll-what-if', validate({ body: payrollWhatIfSchema }), simulatePayrollWhatIf);
+- server/src/routes/kpiRoutes.ts:83: router.post('/enterprise-payroll/confirm', authorizeRoles('ADMIN', 'MANAGER'), confirmEnterprisePayroll);
+- server/src/routes/kpiRoutes.ts:86: router.post('/enterprise-payroll/confirm-all', authorizeRoles('ADMIN'), confirmAllEnterprisePayroll);
+- server/src/routes/kpiRoutes.ts:87: router.post('/enterprise-payroll/lock-period', authorizeRoles('ADMIN'), validate({ body: payrollPeriodSchema }), lockPayrollPeriod);
+- server/src/routes/kpiRoutes.ts:88: router.post('/payroll/lock-period', authorizeRoles('ADMIN'), validate({ body: payrollPeriodSchema }), lockPayrollPeriod);
+- server/src/routes/kpiRoutes.ts:89: router.post('/enterprise-payroll/unlock-period', authorizeRoles('ADMIN'), validate({ body: payrollPeriodSchema }), unlockPayrollPeriod);
+- server/src/routes/kpiRoutes.ts:90: router.post('/payroll/unlock-period', authorizeRoles('ADMIN'), validate({ body: payrollPeriodSchema }), unlockPayrollPeriod);
+- server/src/routes/kpiRoutes.ts:93: router.get('/enterprise-workflow', getEnterpriseWorkflow);
+- server/src/routes/kpiRoutes.ts:96: router.post('/enterprise-workflow/step', authorizeRoles('ADMIN', 'MANAGER'), updateEnterpriseWorkflowStep);
+- server/src/routes/notificationRoutes.ts:16: router.get('/', getNotifications);
+- server/src/routes/notificationRoutes.ts:17: router.get('/unread-count', getUnreadCount);
+- server/src/routes/notificationRoutes.ts:20: router.put('/read-all', markAllAsRead);
+- server/src/routes/notificationRoutes.ts:23: router.put('/:id/read', markAsRead);
+- server/src/routes/notificationRoutes.ts:24: router.delete('/:id', deleteNotification);
+- server/src/routes/payrollRoutes.ts:19: router.get('/', getEnterprisePayroll);
+- server/src/routes/payrollRoutes.ts:22: router.post('/lock-period', authorizeRoles('ADMIN'), validate({ body: payrollPeriodSchema }), lockPayrollPeriod);
+- server/src/routes/payrollRoutes.ts:23: router.post('/finalize', authorizeRoles('ADMIN'), validate({ body: payrollPeriodSchema }), lockPayrollPeriod);
+- server/src/routes/payrollRoutes.ts:26: router.post('/unlock-period', authorizeRoles('ADMIN'), validate({ body: payrollPeriodSchema }), unlockPayrollPeriod);
+- server/src/routes/payrollRoutes.ts:29: router.post('/confirm', authorizeRoles('ADMIN', 'MANAGER'), confirmEnterprisePayroll);
+- server/src/routes/payrollRoutes.ts:32: router.post('/confirm-all', authorizeRoles('ADMIN'), confirmAllEnterprisePayroll);
+- server/src/routes/payrollRoutes.ts:35: router.post('/calculate', calculateEnterprisePayrollSimulation);
+- server/src/routes/projectRoutes.ts:31: router.post('/', authorizeRoles('ADMIN', 'MANAGER'), validate({ body: createProjectSchema }), createProject);
+- server/src/routes/projectRoutes.ts:32: router.get('/', getAllProjects);
+- server/src/routes/projectRoutes.ts:37: router.get('/:id/stats', getProjectStats);
+- server/src/routes/projectRoutes.ts:38: router.get('/:projectId/gantt', getProjectGantt);
+- server/src/routes/projectRoutes.ts:39: router.get('/:projectId/risks', getProjectRisks);
+- server/src/routes/projectRoutes.ts:42: router.get('/:id', getProjectById);
+- server/src/routes/projectRoutes.ts:43: router.put('/:id', authorizeRoles('ADMIN', 'MANAGER'), updateProject);
+- server/src/routes/projectRoutes.ts:44: router.delete('/:id', authorizeRoles('ADMIN', 'MANAGER'), deleteProject);
+- server/src/routes/projectRoutes.ts:47: router.get('/:id/milestones', getProjectMilestones);
+- server/src/routes/projectRoutes.ts:48: router.post('/:id/milestones', authorizeRoles('ADMIN', 'MANAGER'), createProjectMilestone);
+- server/src/routes/projectRoutes.ts:51: router.post('/:id/members', authorizeRoles('ADMIN', 'MANAGER'), addMember);
+- server/src/routes/projectRoutes.ts:52: router.delete('/:id/members/:userId', authorizeRoles('ADMIN', 'MANAGER'), removeMember);
+- server/src/routes/projectRoutes.ts:55: router.get('/:id/workload', getProjectWorkload);
+- server/src/routes/projectRoutes.ts:56: router.post('/:id/workload/ai-rebalance', getAiRebalanceRecommendations);
+- server/src/routes/projectRoutes.ts:57: router.post('/:id/workload/apply-rebalance', authorizeRoles('ADMIN', 'MANAGER'), applyWorkloadRebalance);
+- server/src/routes/reportRoutes.ts:33: router.get('/my-payroll', getMyPayroll);
+- server/src/routes/reportRoutes.ts:36: router.get('/my-payroll-pdf', getMyPayrollPdfData);
+- server/src/routes/reportRoutes.ts:39: router.get('/my-performance', getMyPerformance);
+- server/src/routes/reportRoutes.ts:42: router.get('/projects/:projectId/burndown', getProjectBurndown);
+- server/src/routes/reportRoutes.ts:45: router.get('/projects/:projectId/evm', authorizeRoles('ADMIN', 'MANAGER'), getProjectEvm);
+- server/src/routes/reportRoutes.ts:51: router.get('/company-analytics', authorizeRoles('ADMIN', 'MANAGER'), getCompanyAnalytics);
+- server/src/routes/reportRoutes.ts:54: router.get('/projects/:projectId/wbs-velocity', rejectPersonalProject, authorizeRoles('ADMIN', 'MANAGER'), getProjectWbsVelocity);
+- server/src/routes/reportRoutes.ts:55: router.get('/projects/:id/wbs', rejectPersonalProject, authorizeRoles('ADMIN', 'MANAGER'), getProjectWbsVelocity);
+- server/src/routes/reportRoutes.ts:56: router.get('/manager-summary', rejectPersonalProject, authorizeRoles('ADMIN', 'MANAGER'), getProjectWbsVelocity);
+- server/src/routes/reportRoutes.ts:57: router.get('/project-wbs-velocity', rejectPersonalProject, authorizeRoles('ADMIN', 'MANAGER'), getProjectWbsVelocity);
+- server/src/routes/reportRoutes.ts:60: router.get('/projects', authorizeRoles('ADMIN', 'MANAGER', 'EMPLOYEE'), getReportProjects);
+- server/src/routes/reportRoutes.ts:63: router.get('/projects/:projectId/export-excel', authorizeRoles('ADMIN', 'MANAGER'), exportProjectWbsExcel);
+- server/src/routes/reportRoutes.ts:64: router.get('/projects/:id/export-excel', authorizeRoles('ADMIN', 'MANAGER'), exportProjectWbsExcel);
+- server/src/routes/reportRoutes.ts:67: router.get(
+- server/src/routes/reportRoutes.ts:74: router.get('/team-productivity-excel', rejectPersonalProject, authorizeRoles('ADMIN', 'MANAGER'), exportTeamProductivityExcel);
+- server/src/routes/reportRoutes.ts:80: router.get('/enterprise-summary', authorizeRoles('ADMIN', 'MANAGER'), getEnterpriseSummary);
+- server/src/routes/reportRoutes.ts:83: router.get('/company-payroll-excel', authorizeRoles('ADMIN', 'MANAGER'), exportCompanyPayrollExcel);
+- server/src/routes/reportRoutes.ts:86: router.get('/audit-logs-export', authorizeRoles('ADMIN'), validate({ query: auditLogExportQuerySchema }), exportAuditLogs);
+- server/src/routes/settingRoutes.ts:15: router.get('/', getSettings);
+- server/src/routes/settingRoutes.ts:18: router.get('/:key', getSettingByKey);
+- server/src/routes/settingRoutes.ts:21: router.put('/:key', authorizeRoles('ADMIN'), updateSetting);
+- server/src/routes/settingRoutes.ts:24: router.put('/', authorizeRoles('ADMIN'), batchUpdateSettings);
+- server/src/routes/settingRoutes.ts:25: router.post('/batch', authorizeRoles('ADMIN'), batchUpdateSettings);
+- server/src/routes/taskRoutes.ts:59: router.post('/', validate({ body: createTaskSchema }), createTask);
+- server/src/routes/taskRoutes.ts:60: router.get('/my-tasks', getMyTasks);
+- server/src/routes/taskRoutes.ts:61: router.get(
+- server/src/routes/taskRoutes.ts:67: router.get('/project/:projectId', rejectPersonalProject, getTasksByProject);
+- server/src/routes/taskRoutes.ts:68: router.post('/search-nl', searchTasksNL);
+- server/src/routes/taskRoutes.ts:71: router.get('/:id', getTaskById);
+- server/src/routes/taskRoutes.ts:72: router.put('/:id', validate({ body: updateTaskSchema }), updateTask);
+- server/src/routes/taskRoutes.ts:73: router.patch('/:id/deadline', updateTaskDeadline);
+- server/src/routes/taskRoutes.ts:74: router.put('/:id/deadline', updateTaskDeadline);
+- server/src/routes/taskRoutes.ts:75: router.put('/:id/status', validate({ body: updateTaskStatusSchema }), updateTaskStatus);
+- server/src/routes/taskRoutes.ts:76: router.patch('/:id/status', validate({ body: updateTaskStatusSchema }), updateTaskStatus);
+- server/src/routes/taskRoutes.ts:77: router.delete('/:id', deleteTask);
+- server/src/routes/taskRoutes.ts:80: router.post('/:id/review-approve', authorizeRoles('ADMIN', 'MANAGER'), approveTaskReview);
+- server/src/routes/taskRoutes.ts:81: router.post('/:id/review-reject', authorizeRoles('ADMIN', 'MANAGER'), rejectTaskReview);
+- server/src/routes/taskRoutes.ts:84: router.post('/:id/ai-breakdown', enterpriseTaskBreakdown);
+- server/src/routes/taskRoutes.ts:87: router.get('/:id/checklists', getTaskChecklists);
+- server/src/routes/taskRoutes.ts:88: router.post('/:id/checklists', createTaskChecklist);
+- server/src/routes/taskRoutes.ts:89: router.put('/checklists/:checklistId/toggle', toggleTaskChecklist);
+- server/src/routes/taskRoutes.ts:90: router.delete('/checklists/:checklistId', deleteTaskChecklist);
+- server/src/routes/taskRoutes.ts:93: router.get('/:id/dependencies', getTaskDependencies);
+- server/src/routes/taskRoutes.ts:94: router.post('/:id/dependencies', createTaskDependency);
+- server/src/routes/taskRoutes.ts:95: router.delete('/dependencies/:dependencyId', deleteTaskDependency);
+- server/src/routes/taskRoutes.ts:98: router.get('/milestones/project/:projectId', rejectPersonalProject, getProjectMilestones);
+- server/src/routes/taskRoutes.ts:99: router.post('/milestones/project/:projectId', authorizeRoles('ADMIN', 'MANAGER'), rejectPersonalProject, createProjectMilestone);
+- server/src/routes/taskRoutes.ts:100: router.put('/milestones/:id', authorizeRoles('ADMIN', 'MANAGER'), updateProjectMilestone);
+- server/src/routes/taskRoutes.ts:101: router.delete('/milestones/:id', authorizeRoles('ADMIN', 'MANAGER'), deleteProjectMilestone);
+- server/src/routes/taskRoutes.ts:104: router.post(
+- server/src/routes/taskRoutes.ts:110: router.get('/:id/attachments/:attachmentId/content', getTaskAttachmentContent);
+- server/src/routes/taskRoutes.ts:111: router.delete('/:id/attachments/:attachmentId', deleteTaskAttachment);
+- server/src/routes/taskRoutes.ts:114: router.post('/:id/comments', addComment);
+- server/src/routes/taskRoutes.ts:115: router.get('/:id/comments', getComments);
+- server/src/routes/taskRoutes.ts:118: router.post('/:id/subtasks', createSubTask);
+- server/src/routes/taskRoutes.ts:119: router.put('/subtasks/:subTaskId', updateSubTask);
+- server/src/routes/taskRoutes.ts:120: router.delete('/subtasks/:subTaskId', deleteSubTask);
+- server/src/routes/taskRoutes.ts:123: router.post('/:id/worklogs', validate({ body: logWorkSchema }), logWorkTask);
+- server/src/routes/taskRoutes.ts:124: router.get('/:id/worklogs', getTaskWorkLogs);
+- server/src/routes/taskRoutes.ts:125: router.get('/:id/activities', getTaskActivities);
+- server/src/routes/userRoutes.ts:26: router.get('/role-dashboard', getRoleDashboard);
+- server/src/routes/userRoutes.ts:29: router.get('/departments', getDepartments);
+- server/src/routes/userRoutes.ts:30: router.post('/departments', authorizeRoles('ADMIN'), createDepartment);
+- server/src/routes/userRoutes.ts:31: router.put('/departments/:id', authorizeRoles('ADMIN'), updateDepartment);
+- server/src/routes/userRoutes.ts:32: router.delete('/departments/:id', authorizeRoles('ADMIN'), deleteDepartment);
+- server/src/routes/userRoutes.ts:35: router.get('/dashboard-stats', authorizeRoles('ADMIN'), getDashboardStats);
+- server/src/routes/userRoutes.ts:36: router.get('/audit-logs', authorizeRoles('ADMIN'), getAuditLogs);
+- server/src/routes/userRoutes.ts:37: router.get('/system-health', authorizeRoles('ADMIN'), getSystemHealth);
+- server/src/routes/userRoutes.ts:40: router.get('/', authorizeRoles('ADMIN', 'MANAGER'), getAllUsers);
+- server/src/routes/userRoutes.ts:41: router.post('/', authorizeRoles('ADMIN'), createUser);
+- server/src/routes/userRoutes.ts:44: router.put('/:id/role', authorizeRoles('ADMIN'), updateUserRole);
+- server/src/routes/userRoutes.ts:45: router.put('/:id/department', authorizeRoles('ADMIN'), updateUserDepartment);
+- server/src/routes/userRoutes.ts:46: router.put('/:id/reset-password', authorizeRoles('ADMIN'), resetUserPassword);
+- server/src/routes/userRoutes.ts:47: router.put('/:id/status', authorizeRoles('ADMIN'), toggleUserStatus);
+- server/src/routes/userRoutes.ts:50: router.get('/:id', getUserById);
+## D. Ràng buộc Prisma
+- server/prisma/schema.prisma:10: enum Role {
+- server/prisma/schema.prisma:16: enum ProjectStatus {
+- server/prisma/schema.prisma:23: enum ProjectMemberRole {
+- server/prisma/schema.prisma:29: enum MilestoneStatus {
+- server/prisma/schema.prisma:35: enum DependencyType {
+- server/prisma/schema.prisma:41: enum TaskStatus {
+- server/prisma/schema.prisma:48: enum TaskCategory {
+- server/prisma/schema.prisma:54: enum TaskPriority {
+- server/prisma/schema.prisma:61: enum NotificationType {
+- server/prisma/schema.prisma:73: model Department {
+- server/prisma/schema.prisma:75: name        String    @unique
+- server/prisma/schema.prisma:83: model User {
+- server/prisma/schema.prisma:85: email           String          @unique
+- server/prisma/schema.prisma:90: googleId        String?         @unique
+- server/prisma/schema.prisma:92: phone           String?         @db.VarChar(20)
+- server/prisma/schema.prisma:93: jobTitle        String?         @db.VarChar(100)
+- server/prisma/schema.prisma:117: model Project {
+- server/prisma/schema.prisma:135: model ProjectMember {
+- server/prisma/schema.prisma:138: project   Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+- server/prisma/schema.prisma:140: user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+- server/prisma/schema.prisma:144: @@unique([projectId, userId])
+- server/prisma/schema.prisma:147: model Task {
+- server/prisma/schema.prisma:163: project         Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+- server/prisma/schema.prisma:165: assignee        User?           @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+- server/prisma/schema.prisma:173: reviewer        User?           @relation("TaskReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+- server/prisma/schema.prisma:175: milestone       Milestone?      @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+- server/prisma/schema.prisma:176: rejectReason    String?         @db.Text
+- server/prisma/schema.prisma:185: parentTask      Task?           @relation("TaskSubtasks", fields: [parentId], references: [id], onDelete: Cascade)
+- server/prisma/schema.prisma:192: @@index([parentId])
+- server/prisma/schema.prisma:193: @@index([reviewerId])
+- server/prisma/schema.prisma:194: @@index([milestoneId])
+- server/prisma/schema.prisma:195: @@index([projectId, status])
+- server/prisma/schema.prisma:196: @@index([assigneeId, dueDate])
+- server/prisma/schema.prisma:199: model Milestone {
+- server/prisma/schema.prisma:202: project     Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+- server/prisma/schema.prisma:204: description String?         @db.Text
+- server/prisma/schema.prisma:212: @@index([projectId])
+- server/prisma/schema.prisma:215: model TaskDependency {
+- server/prisma/schema.prisma:218: task            Task           @relation("TaskDependencies", fields: [taskId], references: [id], onDelete: Cascade)
+- server/prisma/schema.prisma:220: dependsOnTask   Task           @relation("TaskDependedBy", fields: [dependsOnTaskId], references: [id], onDelete: Cascade)
+- server/prisma/schema.prisma:224: @@unique([taskId, dependsOnTaskId])
+- server/prisma/schema.prisma:225: @@index([taskId])
+- server/prisma/schema.prisma:226: @@index([dependsOnTaskId])
+- server/prisma/schema.prisma:229: model TaskChecklist {
+- server/prisma/schema.prisma:232: task          Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
+- server/prisma/schema.prisma:233: content       String    @db.Text
+- server/prisma/schema.prisma:237: completedBy   User?     @relation("ChecklistCompletedBy", fields: [completedById], references: [id], onDelete: SetNull)
+- server/prisma/schema.prisma:242: @@index([taskId])
+- server/prisma/schema.prisma:243: @@index([completedById])
+- server/prisma/schema.prisma:246: model TaskAttachment {
+- server/prisma/schema.prisma:249: task        Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+- server/prisma/schema.prisma:255: uploader    User?    @relation("AttachmentUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
+- server/prisma/schema.prisma:259: @@index([taskId])
+- server/prisma/schema.prisma:260: @@index([uploadedById])
+- server/prisma/schema.prisma:263: model SubTask {
+- server/prisma/schema.prisma:268: task        Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+- server/prisma/schema.prisma:273: model Comment {
+- server/prisma/schema.prisma:277: task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+- server/prisma/schema.prisma:279: author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+- server/prisma/schema.prisma:284: model KpiLog {
+- server/prisma/schema.prisma:287: user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+- server/prisma/schema.prisma:297: @@unique([userId, period])
+- server/prisma/schema.prisma:298: @@index([period])
+- server/prisma/schema.prisma:301: model OneTimeCode {
+- server/prisma/schema.prisma:309: @@unique([email, purpose])
+- server/prisma/schema.prisma:310: @@index([expiresAt])
+- server/prisma/schema.prisma:314: model Notification {
+- server/prisma/schema.prisma:317: user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+- server/prisma/schema.prisma:326: model ActivityLog {
+- server/prisma/schema.prisma:329: user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+- server/prisma/schema.prisma:338: model WorkLog {
+- server/prisma/schema.prisma:341: task        Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+- server/prisma/schema.prisma:343: user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+- server/prisma/schema.prisma:345: description String?  @db.Text
+- server/prisma/schema.prisma:350: @@index([taskId])
+- server/prisma/schema.prisma:351: @@index([userId])
+- server/prisma/schema.prisma:352: @@index([loggedDate])
+- server/prisma/schema.prisma:355: model PayrollPeriod {
+- server/prisma/schema.prisma:357: period                     String          @unique // e.g. "2026-11"
+- server/prisma/schema.prisma:374: model PayrollRecord {
+- server/prisma/schema.prisma:377: periodRef             PayrollPeriod? @relation(fields: [periodId], references: [id], onDelete: Cascade)
+- server/prisma/schema.prisma:380: user                  User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+- server/prisma/schema.prisma:403: formulaDescription    String?        @db.Text
+- server/prisma/schema.prisma:409: @@unique([userId, period])
+- server/prisma/schema.prisma:410: @@index([period])
+- server/prisma/schema.prisma:413: model ApprovalRequest {
+- server/prisma/schema.prisma:417: description   String       @db.Text
+- server/prisma/schema.prisma:420: responseNote  String?      @db.Text // Lý do phê duyệt hoặc từ chối
+- server/prisma/schema.prisma:424: requester     User         @relation("RequestedApprovals", fields: [requesterId], references: [id], onDelete: Cascade)
+- server/prisma/schema.prisma:427: reviewer      User?        @relation("ReviewedApprovals", fields: [reviewerId], references: [id], onDelete: SetNull)
+- server/prisma/schema.prisma:430: task          Task?        @relation(fields: [taskId], references: [id], onDelete: SetNull)
+- server/prisma/schema.prisma:437: @@index([requesterId])
+- server/prisma/schema.prisma:438: @@index([reviewerId])
+- server/prisma/schema.prisma:439: @@index([taskId])
+- server/prisma/schema.prisma:440: @@index([status])
+- server/prisma/schema.prisma:441: @@index([type])
+- server/prisma/schema.prisma:444: model SystemSetting {
+- server/prisma/schema.prisma:446: value       String   @db.Text
+- server/prisma/schema.prisma:451: model RefreshToken {
+- server/prisma/schema.prisma:453: tokenHash String    @unique
+- server/prisma/schema.prisma:455: user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+- server/prisma/schema.prisma:460: @@index([userId])
+- server/prisma/schema.prisma:461: @@index([expiresAt])
+- server/prisma/schema.prisma:465: model ReminderLog {
+- server/prisma/schema.prisma:468: task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+- server/prisma/schema.prisma:470: user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+- server/prisma/schema.prisma:474: @@unique([taskId, userId, type])
+- server/prisma/schema.prisma:475: @@index([taskId])
+- server/prisma/schema.prisma:476: @@index([userId])
+## E. Route và trang client
+- client/src/App.tsx:40: <Routes>
+- client/src/App.tsx:41: <Route
+- client/src/App.tsx:42: path="/"
+- client/src/App.tsx:47: <Route path="/login" element={<LoginPage />} />
+- client/src/App.tsx:48: <Route path="/oauth-callback" element={<OAuthCallbackPage />} />
+- client/src/App.tsx:51: <Route element={<ProtectedRoute />}>
+- client/src/App.tsx:52: <Route element={<AppLayout />}>
+- client/src/App.tsx:53: <Route path="/dashboard" element={<Navigate to={homePath} replace />} />
+- client/src/App.tsx:54: <Route path="/projects" element={<ProjectsPage />} />
+- client/src/App.tsx:55: <Route path="/projects/:id/kanban" element={<KanbanPage />} />
+- client/src/App.tsx:56: <Route path="/calendar" element={<CalendarPage />} />
+- client/src/App.tsx:57: <Route path="/kpi" element={<KpiPage />} />
+- client/src/App.tsx:58: <Route path="/approvals" element={<ApprovalsPage />} />
+- client/src/App.tsx:59: <Route path="/ai-assistant" element={<AIAssistantPage />} />
+- client/src/App.tsx:60: <Route path="/profile" element={<ProfilePage />} />
+- client/src/App.tsx:62: <Route element={<RoleRoute role="ADMIN" />}>
+- client/src/App.tsx:63: <Route path="/admin" element={<AdminPage />} />
+- client/src/App.tsx:65: <Route element={<RoleRoute role="MANAGER" />}>
+- client/src/App.tsx:66: <Route path="/manager" element={<ManagerDashboardPage />} />
+- client/src/App.tsx:68: <Route element={<RoleRoute role="EMPLOYEE" />}>
+- client/src/App.tsx:69: <Route path="/my-work" element={<MyWorkPage />} />
+- client/src/App.tsx:74: <Route
+- client/src/App.tsx:75: path="*"
+- client/src/pages/AdminPage.tsx:127: export const AdminPage: React.FC = () => {
+- client/src/pages/AdminPage.tsx:2261: export default AdminPage;
+- client/src/pages/AIAssistantPage.tsx:146: export const AIAssistantPage: React.FC = () => {
+- client/src/pages/AIAssistantPage.tsx:1161: export default AIAssistantPage;
+- client/src/pages/ApprovalsPage.tsx:52: export const ApprovalsPage: React.FC = () => {
+- client/src/pages/ApprovalsPage.tsx:113: const QUICK_REJECT_PRESETS = [
+- client/src/pages/ApprovalsPage.tsx:926: const StatusIcon = statusBadge.icon;
+- client/src/pages/ApprovalsPage.tsx:2247: export default ApprovalsPage;
+- client/src/pages/CalendarPage.tsx:74: const DAYS_OF_WEEK = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ Nhật'];
+- client/src/pages/CalendarPage.tsx:76: export const CalendarPage: React.FC = () => {
+- client/src/pages/CalendarPage.tsx:1680: export default CalendarPage;
+- client/src/pages/DashboardPage.tsx:5: const DashboardPage: React.FC = () => {
+- client/src/pages/DashboardPage.tsx:16: export default DashboardPage;
+- client/src/pages/KanbanPage.tsx:105: const COLUMNS: Array<{ id: KanbanTask['status']; label: string; color: string; badgeColor: string }> = [
+- client/src/pages/KanbanPage.tsx:161: export const KanbanPage: React.FC = () => {
+- client/src/pages/KanbanPage.tsx:1637: export default KanbanPage;
+- client/src/pages/KpiPage.tsx:72: export const KpiPage: React.FC = () => {
+- client/src/pages/KpiPage.tsx:2426: export default KpiPage;
+- client/src/pages/LoginPage.tsx:25: export const LoginPage: React.FC = () => {
+- client/src/pages/LoginPage.tsx:881: export default LoginPage;
+- client/src/pages/ManagerDashboardPage.tsx:163: const ManagerDashboardPage: React.FC = () => {
+- client/src/pages/ManagerDashboardPage.tsx:1065: export default ManagerDashboardPage;
+- client/src/pages/MyWorkPage.tsx:137: const MyWorkPage: React.FC = () => {
+- client/src/pages/MyWorkPage.tsx:711: export default MyWorkPage;
+- client/src/pages/OAuthCallbackPage.tsx:8: export const OAuthCallbackPage = () => {
+- client/src/pages/OAuthCallbackPage.tsx:70: export default OAuthCallbackPage;
+- client/src/pages/ProfilePage.tsx:36: export const ProfilePage: React.FC = () => {
+- client/src/pages/ProfilePage.tsx:684: export default ProfilePage;
+- client/src/pages/ProjectsPage.tsx:95: export const ProjectsPage: React.FC = () => {
+- client/src/pages/ProjectsPage.tsx:1475: export default ProjectsPage;
+## F. Component và điều khiển UI
+- client/src/components/AdminAuditLogsTab.tsx:244: <button
+- client/src/components/AdminAuditLogsTab.tsx:247: onClick={() => {
+- client/src/components/AdminAuditLogsTab.tsx:278: <button
+- client/src/components/AdminAuditLogsTab.tsx:281: onClick={() => {
+- client/src/components/AdminAuditLogsTab.tsx:310: <input
+- client/src/components/AdminAuditLogsTab.tsx:313: onChange={(e) => setSearchInput(e.target.value)}
+- client/src/components/AdminAuditLogsTab.tsx:319: <select
+- client/src/components/AdminAuditLogsTab.tsx:321: onChange={(e) => {
+- client/src/components/AdminAuditLogsTab.tsx:336: <select
+- client/src/components/AdminAuditLogsTab.tsx:338: onChange={(e) => {
+- client/src/components/AdminAuditLogsTab.tsx:352: <select
+- client/src/components/AdminAuditLogsTab.tsx:354: onChange={(e) => {
+- client/src/components/AdminAuditLogsTab.tsx:369: <button
+- client/src/components/AdminAuditLogsTab.tsx:371: onClick={handleResetFilters}
+- client/src/components/AdminAuditLogsTab.tsx:377: <button
+- client/src/components/AdminAuditLogsTab.tsx:379: onClick={handleExportExcel}
+- client/src/components/AdminAuditLogsTab.tsx:398: <input
+- client/src/components/AdminAuditLogsTab.tsx:402: onChange={(e) => {
+- client/src/components/AdminAuditLogsTab.tsx:413: <input
+- client/src/components/AdminAuditLogsTab.tsx:417: onChange={(e) => {
+- client/src/components/AdminAuditLogsTab.tsx:445: <button
+- client/src/components/AdminAuditLogsTab.tsx:447: onClick={fetchLogs}
+- client/src/components/AdminAuditLogsTab.tsx:460: <button
+- client/src/components/AdminAuditLogsTab.tsx:462: onClick={handleResetFilters}
+- client/src/components/AdminAuditLogsTab.tsx:538: <button
+- client/src/components/AdminAuditLogsTab.tsx:540: onClick={() => toggleMetadata(log.id)}
+- client/src/components/AdminAuditLogsTab.tsx:584: <select
+- client/src/components/AdminAuditLogsTab.tsx:586: onChange={(e) => {
+- client/src/components/AdminAuditLogsTab.tsx:599: <button
+- client/src/components/AdminAuditLogsTab.tsx:602: onClick={() => setPage((p) => Math.max(1, p - 1))}
+- client/src/components/AdminAuditLogsTab.tsx:608: <button
+- client/src/components/AdminAuditLogsTab.tsx:611: onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+- client/src/components/AIAssistantModal.tsx:176: onClick={() => setInternalIsOpen(true)}
+- client/src/components/AIAssistantModal.tsx:193: role="dialog"
+- client/src/components/AIAssistantModal.tsx:201: onClick={handleClose}
+- client/src/components/AIAssistantModal.tsx:234: <button
+- client/src/components/AIAssistantModal.tsx:235: onClick={handleClose}
+- client/src/components/AIAssistantModal.tsx:244: <button
+- client/src/components/AIAssistantModal.tsx:245: onClick={() => setActiveTab('breakdown')}
+- client/src/components/AIAssistantModal.tsx:256: <button
+- client/src/components/AIAssistantModal.tsx:257: onClick={() => {
+- client/src/components/AIAssistantModal.tsx:271: <button
+- client/src/components/AIAssistantModal.tsx:272: onClick={() => {
+- client/src/components/AIAssistantModal.tsx:298: <form onSubmit={handleBreakdownTask} className="space-y-4">
+- client/src/components/AIAssistantModal.tsx:303: <input
+- client/src/components/AIAssistantModal.tsx:306: onChange={(e) => setTaskTitle(e.target.value)}
+- client/src/components/AIAssistantModal.tsx:316: <textarea
+- client/src/components/AIAssistantModal.tsx:319: onChange={(e) => setTaskDescription(e.target.value)}
+- client/src/components/AIAssistantModal.tsx:326: <button
+- client/src/components/AIAssistantModal.tsx:366: <button
+- client/src/components/AIAssistantModal.tsx:367: onClick={() => onApplySubTasks(subTaskResults)}
+- client/src/components/AIAssistantModal.tsx:421: <button
+- client/src/components/AIAssistantModal.tsx:422: onClick={() => handleCopyText(summaryResult)}
+- client/src/components/AIAssistantModal.tsx:429: <button
+- client/src/components/AIAssistantModal.tsx:430: onClick={handleGenerateSummary}
+- client/src/components/AIAssistantModal.tsx:439: <select
+- client/src/components/AIAssistantModal.tsx:441: onChange={(event) => setProjectId(event.target.value)}
+- client/src/components/AIAssistantModal.tsx:472: <button
+- client/src/components/AIAssistantModal.tsx:473: onClick={handleDetectRisks}
+- client/src/components/AIAssistantModal.tsx:562: <button
+- client/src/components/AIAssistantModal.tsx:563: onClick={handleClose}
+- client/src/components/AssigneeSuggestionBox.tsx:99: <button
+- client/src/components/AssigneeSuggestionBox.tsx:102: onClick={() => onSelectAssignee(s.userId)}
+- client/src/components/BurndownEvmPanel.tsx:138: <button
+- client/src/components/BurndownEvmPanel.tsx:140: onClick={() => setRetryTick((t) => t + 1)}
+- client/src/components/DashboardAiResponse.tsx:87: <button
+- client/src/components/DashboardAiResponse.tsx:89: onClick={onAnalyze}
+- client/src/components/GanttChart.tsx:222: <button
+- client/src/components/GanttChart.tsx:224: onClick={() => setRetryTick((t) => t + 1)}
+- client/src/components/NotificationBell.tsx:275: <button
+- client/src/components/NotificationBell.tsx:276: onClick={() => {
+- client/src/components/NotificationBell.tsx:329: <button
+- client/src/components/NotificationBell.tsx:331: onClick={handleMarkAllAsRead}
+- client/src/components/NotificationBell.tsx:343: <button
+- client/src/components/NotificationBell.tsx:345: onClick={() => setFilterTab('all')}
+- client/src/components/NotificationBell.tsx:354: <button
+- client/src/components/NotificationBell.tsx:356: onClick={() => setFilterTab('unread')}
+- client/src/components/NotificationBell.tsx:385: onClick={() => handleItemClick(item)}
+- client/src/components/ProjectAiReportModal.tsx:188: role="dialog"
+- client/src/components/ProjectAiReportModal.tsx:215: <button
+- client/src/components/ProjectAiReportModal.tsx:217: onClick={handleExportExcel}
+- client/src/components/ProjectAiReportModal.tsx:228: <button
+- client/src/components/ProjectAiReportModal.tsx:230: onClick={handlePrintPdf}
+- client/src/components/ProjectAiReportModal.tsx:238: <button
+- client/src/components/ProjectAiReportModal.tsx:240: onClick={onClose}
+- client/src/components/ProjectAiReportModal.tsx:256: <button
+- client/src/components/ProjectAiReportModal.tsx:258: onClick={() => setPeriod('week')}
+- client/src/components/ProjectAiReportModal.tsx:267: <button
+- client/src/components/ProjectAiReportModal.tsx:269: onClick={() => setPeriod('month')}
+- client/src/components/ProjectAiReportModal.tsx:281: <button
+- client/src/components/ProjectAiReportModal.tsx:283: onClick={() => handleGenerate(period)}
+- client/src/components/ProjectAiReportModal.tsx:335: <button
+- client/src/components/ProjectAiReportModal.tsx:337: onClick={() => handleGenerate(period)}
+- client/src/components/RealtimeActivityFeed.tsx:153: <button
+- client/src/components/RealtimeActivityFeed.tsx:154: onClick={() => setInternalIsOpen(true)}
+- client/src/components/RealtimeActivityFeed.tsx:176: onClick={handleClose}
+- client/src/components/RealtimeActivityFeed.tsx:205: <button
+- client/src/components/RealtimeActivityFeed.tsx:206: onClick={handleClose}
+- client/src/components/TaskDetailsModal.tsx:818: role="dialog"
+- client/src/components/TaskDetailsModal.tsx:846: <select
+- client/src/components/TaskDetailsModal.tsx:849: onChange={(event) => void handleTaskStatusChange(event.target.value as TaskStatus)}
+- client/src/components/TaskDetailsModal.tsx:886: <input
+- client/src/components/TaskDetailsModal.tsx:890: onChange={(event) => setTitleDraft(event.target.value)}
+- client/src/components/TaskDetailsModal.tsx:914: <button
+- client/src/components/TaskDetailsModal.tsx:916: onClick={() => setCurrentTaskId(task.parentTask!.id)}
+- client/src/components/TaskDetailsModal.tsx:950: <button
+- client/src/components/TaskDetailsModal.tsx:953: onClick={handlePersonalStatusToggle}
+- client/src/components/TaskDetailsModal.tsx:964: <button
+- client/src/components/TaskDetailsModal.tsx:966: onClick={handleAiBreakdown}
+- client/src/components/TaskDetailsModal.tsx:974: <button
+- client/src/components/TaskDetailsModal.tsx:975: onClick={onClose}
+- client/src/components/TaskDetailsModal.tsx:999: <button
+- client/src/components/TaskDetailsModal.tsx:1001: onClick={() => void handleSaveMetadata()}
+- client/src/components/TaskDetailsModal.tsx:1011: <input
+- client/src/components/TaskDetailsModal.tsx:1015: onChange={(event) => setDueDateTime(event.target.value)}
+- client/src/components/TaskDetailsModal.tsx:1022: <input
+- client/src/components/TaskDetailsModal.tsx:1026: onChange={(event) => setStartDate(event.target.value)}
+- client/src/components/TaskDetailsModal.tsx:1033: <select
+- client/src/components/TaskDetailsModal.tsx:1036: onChange={(event) => setPriority(event.target.value as TaskPriority)}
+- client/src/components/TaskDetailsModal.tsx:1053: <button
+- client/src/components/TaskDetailsModal.tsx:1055: onClick={() => void savePersonalDescription()}
+- client/src/components/TaskDetailsModal.tsx:1063: <textarea
+- client/src/components/TaskDetailsModal.tsx:1066: onChange={(event) => setDescriptionDraft(event.target.value)}
+- client/src/components/TaskDetailsModal.tsx:1094: <input
+- client/src/components/TaskDetailsModal.tsx:1098: onChange={(event) => void togglePersonalSubTask(item.id, event.target.checked)}
+- client/src/components/TaskDetailsModal.tsx:1106: <button
+- client/src/components/TaskDetailsModal.tsx:1109: onClick={() => void deletePersonalSubTask(item.id)}
+- client/src/components/TaskDetailsModal.tsx:1122: <form onSubmit={addPersonalSubTask} className="mt-3 flex gap-2">
+- client/src/components/TaskDetailsModal.tsx:1123: <input
+- client/src/components/TaskDetailsModal.tsx:1126: onChange={(event) => setNewSubTaskTitle(event.target.value)}
+- client/src/components/TaskDetailsModal.tsx:1130: <button
+- client/src/components/TaskDetailsModal.tsx:1147: <input
+- client/src/components/TaskDetailsModal.tsx:1153: onChange={(event) => setEstimatedHours(event.target.value === '' ? '' : Number(event.target.value))}
+- client/src/components/TaskDetailsModal.tsx:1160: <input
+- client/src/components/TaskDetailsModal.tsx:1166: onChange={(event) => setActualHours(event.target.value === '' ? '' : Number(event.target.value))}
+- client/src/components/TaskDetailsModal.tsx:1191: <button
+- client/src/components/TaskDetailsModal.tsx:1193: onClick={() => attachmentInputRef.current?.click()}
+- client/src/components/TaskDetailsModal.tsx:1201: <input
+- client/src/components/TaskDetailsModal.tsx:1207: onChange={(event) => void handleAttachmentInput(event)}
+- client/src/components/TaskDetailsModal.tsx:1215: <button
+- client/src/components/TaskDetailsModal.tsx:1218: onClick={() => void downloadAttachment(attachment)}
+- client/src/components/TaskDetailsModal.tsx:1224: <button
+- client/src/components/TaskDetailsModal.tsx:1227: onClick={() => void deleteAttachment(attachment.id)}
+- client/src/components/TaskDetailsModal.tsx:1260: <form onSubmit={addComment} className="mt-3 flex gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+- client/src/components/TaskDetailsModal.tsx:1261: <input
+- client/src/components/TaskDetailsModal.tsx:1264: onChange={(event) => setCommentText(event.target.value)}
+- client/src/components/TaskDetailsModal.tsx:1268: <button
+- client/src/components/TaskDetailsModal.tsx:1284: <button
+- client/src/components/TaskDetailsModal.tsx:1286: onClick={() => void deletePersonalTask()}
+- client/src/components/TaskDetailsModal.tsx:1308: <button
+- client/src/components/TaskDetailsModal.tsx:1311: onClick={() => setActiveMainTab(tab.id)}
+- client/src/components/TaskDetailsModal.tsx:1357: <button
+- client/src/components/TaskDetailsModal.tsx:1359: onClick={handleApproveReview}
+- client/src/components/TaskDetailsModal.tsx:1367: <button
+- client/src/components/TaskDetailsModal.tsx:1369: onClick={() => setShowRejectForm(!showRejectForm)}
+- client/src/components/TaskDetailsModal.tsx:1383: <textarea
+- client/src/components/TaskDetailsModal.tsx:1385: onChange={(e) => setRejectReasonText(e.target.value)}
+- client/src/components/TaskDetailsModal.tsx:1391: <button
+- client/src/components/TaskDetailsModal.tsx:1393: onClick={() => setShowRejectForm(false)}
+- client/src/components/TaskDetailsModal.tsx:1398: <button
+- client/src/components/TaskDetailsModal.tsx:1400: onClick={handleRejectReview}
+- client/src/components/TaskDetailsModal.tsx:1458: <button
+- client/src/components/TaskDetailsModal.tsx:1460: onClick={() => handleToggleChecklist(item.id)}
+- client/src/components/TaskDetailsModal.tsx:1495: <button
+- client/src/components/TaskDetailsModal.tsx:1497: onClick={() => handleDeleteChecklist(item.id)}
+- client/src/components/TaskDetailsModal.tsx:1516: {task.status !== 'DONE' && <form onSubmit={handleAddChecklist} className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+- client/src/components/TaskDetailsModal.tsx:1517: <input
+- client/src/components/TaskDetailsModal.tsx:1520: onChange={(e) => setNewChecklistText(e.target.value)}
+- client/src/components/TaskDetailsModal.tsx:1525: <input
+- client/src/components/TaskDetailsModal.tsx:1528: onChange={(e) => setNewChecklistRequired(e.target.checked)}
+- client/src/components/TaskDetailsModal.tsx:1533: <button
+- client/src/components/TaskDetailsModal.tsx:1558: <button
+- client/src/components/TaskDetailsModal.tsx:1560: onClick={() => setShowWbsForm(!showWbsForm)}
+- client/src/components/TaskDetailsModal.tsx:1578: <form onSubmit={handleCreateWbsSubtask} className="space-y-3 p-3.5 rounded-2xl border border-indigo-200 bg-indigo-50/40 dark:border-indigo-900/40 dark:bg-indigo-950/20">
+- client/src/components/TaskDetailsModal.tsx:1579: <input
+- client/src/components/TaskDetailsModal.tsx:1582: onChange={(e) => setWbsTitle(e.target.value)}
+- client/src/components/TaskDetailsModal.tsx:1588: <select
+- client/src/components/TaskDetailsModal.tsx:1590: onChange={(e) => setWbsAssigneeId(e.target.value)}
+- client/src/components/TaskDetailsModal.tsx:1601: <input
+- client/src/components/TaskDetailsModal.tsx:1604: onChange={(e) => setWbsDueDate(e.target.value)}
+- client/src/components/TaskDetailsModal.tsx:1608: <input
+- client/src/components/TaskDetailsModal.tsx:1614: onChange={(e) => setWbsEstimatedHours(e.target.value ? Number(e.target.value) : '')}
+- client/src/components/TaskDetailsModal.tsx:1620: <button
+- client/src/components/TaskDetailsModal.tsx:1622: onClick={() => setShowWbsForm(false)}
+- client/src/components/TaskDetailsModal.tsx:1627: <button
+- client/src/components/TaskDetailsModal.tsx:1673: <button
+- client/src/components/TaskDetailsModal.tsx:1675: onClick={() => setCurrentTaskId(st.id)}
+- client/src/components/TaskDetailsModal.tsx:1683: <button
+- client/src/components/TaskDetailsModal.tsx:1685: onClick={() => handleDeleteWbsSubtask(st.id)}
+- client/src/components/TaskDetailsModal.tsx:1720: <button
+- client/src/components/TaskDetailsModal.tsx:1722: onClick={() => attachmentInputRef.current?.click()}
+- client/src/components/TaskDetailsModal.tsx:1728: <input
+- client/src/components/TaskDetailsModal.tsx:1733: onChange={handleAttachmentInput}
+- client/src/components/TaskDetailsModal.tsx:1750: <button
+- client/src/components/TaskDetailsModal.tsx:1752: onClick={() => downloadAttachment(attachment)}
+- client/src/components/TaskDetailsModal.tsx:1758: <button
+- client/src/components/TaskDetailsModal.tsx:1760: onClick={() => deleteAttachment(attachment.id)}
+- client/src/components/TaskDetailsModal.tsx:1781: <button
+- client/src/components/TaskDetailsModal.tsx:1783: onClick={handleSaveMetadata}
+- client/src/components/TaskDetailsModal.tsx:1856: <button
+- client/src/components/TaskDetailsModal.tsx:1858: onClick={() => handleDeleteDependency(dep.id)}
+- client/src/components/TaskDetailsModal.tsx:1890: <button
+- client/src/components/TaskDetailsModal.tsx:1892: onClick={() => handleDeleteDependency(dep.id)}
+- client/src/components/TaskDetailsModal.tsx:1907: <select
+- client/src/components/TaskDetailsModal.tsx:1909: onChange={(e) => setSelectedDepTaskId(e.target.value)}
+- client/src/components/TaskDetailsModal.tsx:1920: <select
+- client/src/components/TaskDetailsModal.tsx:1922: onChange={(e) => setSelectedDepType(e.target.value as DependencyType)}
+- client/src/components/TaskDetailsModal.tsx:1931: <button
+- client/src/components/TaskDetailsModal.tsx:1933: onClick={handleAddDependency}
+- client/src/components/TaskDetailsModal.tsx:1951: <button
+- client/src/components/TaskDetailsModal.tsx:1953: onClick={handleSaveMetadata}
+- client/src/components/TaskDetailsModal.tsx:1970: <select
+- client/src/components/TaskDetailsModal.tsx:1972: onChange={(e) => setMilestoneId(e.target.value)}
+- client/src/components/TaskDetailsModal.tsx:1990: <select
+- client/src/components/TaskDetailsModal.tsx:1992: onChange={(e) => setReviewerId(e.target.value)}
+- client/src/components/TaskDetailsModal.tsx:2010: <select
+- client/src/components/TaskDetailsModal.tsx:2012: onChange={(e) => setAssigneeId(e.target.value)}
+- client/src/components/TaskDetailsModal.tsx:2044: <select
+- client/src/components/TaskDetailsModal.tsx:2046: onChange={(e) => setPriority(e.target.value as TaskPriority)}
+- client/src/components/TaskDetailsModal.tsx:2064: <select
+- client/src/components/TaskDetailsModal.tsx:2066: onChange={(e) => setCategory(e.target.value as TaskCategory)}
+- client/src/components/TaskDetailsModal.tsx:2081: <input
+- client/src/components/TaskDetailsModal.tsx:2086: onChange={(e) => setEstimatedHours(e.target.value ? Number(e.target.value) : '')}
+- client/src/components/TaskDetailsModal.tsx:2099: <input
+- client/src/components/TaskDetailsModal.tsx:2102: onChange={(e) => setStartDate(e.target.value)}
+- client/src/components/TaskDetailsModal.tsx:2118: <button
+- client/src/components/TaskDetailsModal.tsx:2120: onClick={() => setIsLogWorkOpen(true)}
+- client/src/components/TaskDetailsModal.tsx:2133: <button
+- client/src/components/TaskDetailsModal.tsx:2135: onClick={() => setActiveRightTab('comments')}
+- client/src/components/TaskDetailsModal.tsx:2146: <button
+- client/src/components/TaskDetailsModal.tsx:2148: onClick={() => setActiveRightTab('worklogs')}
+- client/src/components/TaskDetailsModal.tsx:2159: <button
+- client/src/components/TaskDetailsModal.tsx:2161: onClick={() => setActiveRightTab('audit')}
+- client/src/components/TaskDetailsModal.tsx:2193: <form onSubmit={addComment} className="flex gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+- client/src/components/TaskDetailsModal.tsx:2194: <input
+- client/src/components/TaskDetailsModal.tsx:2197: onChange={(e) => setCommentText(e.target.value)}
+- client/src/components/TaskDetailsModal.tsx:2201: <button
+- client/src/components/TaskDetailsModal.tsx:2268: <form onSubmit={handleLogWorkSubmit} className="space-y-3">
+- client/src/components/TaskDetailsModal.tsx:2271: <input
+- client/src/components/TaskDetailsModal.tsx:2277: onChange={(e) => setLogHours(e.target.value ? Number(e.target.value) : '')}
+- client/src/components/TaskDetailsModal.tsx:2284: <input
+- client/src/components/TaskDetailsModal.tsx:2287: onChange={(e) => setLogDate(e.target.value)}
+- client/src/components/TaskDetailsModal.tsx:2294: <textarea
+- client/src/components/TaskDetailsModal.tsx:2296: onChange={(e) => setLogNote(e.target.value)}
+- client/src/components/TaskDetailsModal.tsx:2303: <button
+- client/src/components/TaskDetailsModal.tsx:2305: onClick={() => setIsLogWorkOpen(false)}
+- client/src/components/TaskDetailsModal.tsx:2310: <button
+- client/src/components/WorkloadBalancingModal.tsx:209: onClick={onClose}
+- client/src/components/WorkloadBalancingModal.tsx:246: <button
+- client/src/components/WorkloadBalancingModal.tsx:248: onClick={() => handleCapacityChange(40)}
+- client/src/components/WorkloadBalancingModal.tsx:257: <button
+- client/src/components/WorkloadBalancingModal.tsx:259: onClick={() => handleCapacityChange(160)}
+- client/src/components/WorkloadBalancingModal.tsx:271: <button
+- client/src/components/WorkloadBalancingModal.tsx:273: onClick={() => fetchWorkloadData(standardCapacity)}
+- client/src/components/WorkloadBalancingModal.tsx:282: <button
+- client/src/components/WorkloadBalancingModal.tsx:284: onClick={onClose}
+- client/src/components/WorkloadBalancingModal.tsx:455: <button
+- client/src/components/WorkloadBalancingModal.tsx:457: onClick={() => setExpandedMemberId(isExpanded ? null : member.userId)}
+- client/src/components/WorkloadBalancingModal.tsx:520: <button
+- client/src/components/WorkloadBalancingModal.tsx:522: onClick={handleRunAiRebalance}
+- client/src/components/WorkloadBalancingModal.tsx:589: <button
+- client/src/components/WorkloadBalancingModal.tsx:591: onClick={toggleSelectAll}
+- client/src/components/WorkloadBalancingModal.tsx:613: onClick={() => toggleSelectTask(rec.taskId)}
+- client/src/components/WorkloadBalancingModal.tsx:673: <button
+- client/src/components/WorkloadBalancingModal.tsx:675: onClick={() => setAiRecommendations(null)}
+- client/src/components/WorkloadBalancingModal.tsx:681: <button
+- client/src/components/WorkloadBalancingModal.tsx:683: onClick={handleApplyRebalance}
+- client/src/components/WorkloadBalancingModal.tsx:713: <button
+- client/src/components/WorkloadBalancingModal.tsx:715: onClick={onClose}
+- client/src/components/calendar/ScheduleSummaryModal.tsx:237: <button
+- client/src/components/calendar/ScheduleSummaryModal.tsx:238: onClick={() => {
+- client/src/components/calendar/ScheduleSummaryModal.tsx:331: onClick={() => onSelectTask && onSelectTask(task.id)}
+- client/src/components/calendar/ScheduleSummaryModal.tsx:438: <button
+- client/src/components/calendar/ScheduleSummaryModal.tsx:440: onClick={stopSpeaking}
+- client/src/components/calendar/ScheduleSummaryModal.tsx:447: <button
+- client/src/components/calendar/ScheduleSummaryModal.tsx:449: onClick={() => speakText(fullSpeechText)}
+- client/src/components/calendar/ScheduleSummaryModal.tsx:458: <button
+- client/src/components/calendar/ScheduleSummaryModal.tsx:460: onClick={() => {
+- client/src/components/calendar/TaskQuickViewModal.tsx:83: onClick={(e) => e.stopPropagation()}
+- client/src/components/calendar/TaskQuickViewModal.tsx:105: <button
+- client/src/components/calendar/TaskQuickViewModal.tsx:107: onClick={onClose}
+- client/src/components/calendar/TaskQuickViewModal.tsx:120: <button
+- client/src/components/calendar/TaskQuickViewModal.tsx:122: onClick={() => onToggleStatus(task.id, task.status, task.title)}
+- client/src/components/calendar/TaskQuickViewModal.tsx:157: onClick={() => onToggleStatus(task.id, task.status, task.title)}
+- client/src/components/calendar/TaskQuickViewModal.tsx:241: <button
+- client/src/components/calendar/TaskQuickViewModal.tsx:243: onClick={(e) => {
+- client/src/components/calendar/TaskQuickViewModal.tsx:257: <button
+- client/src/components/calendar/TaskQuickViewModal.tsx:259: onClick={onClose}
+- client/src/components/calendar/TaskQuickViewModal.tsx:264: <button
+- client/src/components/calendar/TaskQuickViewModal.tsx:266: onClick={() => {
+- client/src/components/calendar/VoiceCommandModal.tsx:319: <button
+- client/src/components/calendar/VoiceCommandModal.tsx:320: onClick={onClose}
+- client/src/components/calendar/VoiceCommandModal.tsx:348: <button
+- client/src/components/calendar/VoiceCommandModal.tsx:350: onClick={toggleListening}
+- client/src/components/calendar/VoiceCommandModal.tsx:470: <button
+- client/src/components/calendar/VoiceCommandModal.tsx:472: onClick={handleCancelCountdown}
+- client/src/components/calendar/VoiceCommandModal.tsx:510: <button
+- client/src/components/calendar/VoiceCommandModal.tsx:512: onClick={handleCancelCountdown}
+- client/src/components/calendar/VoiceCommandModal.tsx:557: <button
+- client/src/components/calendar/VoiceCommandModal.tsx:560: onClick={() => {
+- client/src/components/calendar/VoiceCommandModal.tsx:581: <button
+- client/src/components/calendar/VoiceCommandModal.tsx:583: onClick={onClose}
+- client/src/components/calendar/VoiceCommandModal.tsx:591: <button
+- client/src/components/calendar/VoiceCommandModal.tsx:593: onClick={handleCancelCountdown}
+- client/src/components/calendar/VoiceCommandModal.tsx:600: <button
+- client/src/components/calendar/VoiceCommandModal.tsx:602: onClick={handleManualExecute}
+- client/src/components/kpi/EnterprisePayslipModal.tsx:135: <button
+- client/src/components/kpi/EnterprisePayslipModal.tsx:137: onClick={handlePrint}
+- client/src/components/kpi/EnterprisePayslipModal.tsx:143: <button
+- client/src/components/kpi/EnterprisePayslipModal.tsx:145: onClick={onClose}
+- client/src/components/kpi/EnterprisePayslipModal.tsx:514: <button
+- client/src/components/kpi/EnterprisePayslipModal.tsx:516: onClick={handlePrint}
+- client/src/components/kpi/EnterprisePayslipModal.tsx:521: <button
+- client/src/components/kpi/EnterprisePayslipModal.tsx:523: onClick={onClose}
+- client/src/components/kpi/KpiAiFeedbackModal.tsx:214: onClick={() => {
+- client/src/components/kpi/KpiAiFeedbackModal.tsx:223: onClick={(e) => e.stopPropagation()}
+- client/src/components/kpi/KpiAiFeedbackModal.tsx:260: <button
+- client/src/components/kpi/KpiAiFeedbackModal.tsx:262: onClick={onClose}
+- client/src/components/kpi/KpiAiFeedbackModal.tsx:315: <form id="kpi-ai-feedback-form" onSubmit={handleSaveFeedback} className="space-y-4">
+- client/src/components/kpi/KpiAiFeedbackModal.tsx:345: <button
+- client/src/components/kpi/KpiAiFeedbackModal.tsx:347: onClick={handleGenerateAi}
+- client/src/components/kpi/KpiAiFeedbackModal.tsx:378: <textarea
+- client/src/components/kpi/KpiAiFeedbackModal.tsx:381: onChange={(e) => setStrengths(e.target.value)}
+- client/src/components/kpi/KpiAiFeedbackModal.tsx:397: <textarea
+- client/src/components/kpi/KpiAiFeedbackModal.tsx:400: onChange={(e) => setWeaknesses(e.target.value)}
+- client/src/components/kpi/KpiAiFeedbackModal.tsx:416: <textarea
+- client/src/components/kpi/KpiAiFeedbackModal.tsx:419: onChange={(e) => setActionPlan(e.target.value)}
+- client/src/components/kpi/KpiAiFeedbackModal.tsx:517: <button
+- client/src/components/kpi/KpiAiFeedbackModal.tsx:519: onClick={handleCopyAll}
+- client/src/components/kpi/KpiAiFeedbackModal.tsx:538: <button
+- client/src/components/kpi/KpiAiFeedbackModal.tsx:540: onClick={onClose}
+- client/src/components/kpi/KpiAiFeedbackModal.tsx:548: <button
+- client/src/components/kpi/KpiCertificateModal.tsx:89: <button
+- client/src/components/kpi/KpiCertificateModal.tsx:91: onClick={handleCopyCode}
+- client/src/components/kpi/KpiCertificateModal.tsx:98: <button
+- client/src/components/kpi/KpiCertificateModal.tsx:100: onClick={handlePrint}
+- client/src/components/kpi/KpiCertificateModal.tsx:106: <button
+- client/src/components/kpi/KpiCertificateModal.tsx:107: onClick={onClose}
+- client/src/components/kpi/PayrollWhatIfPanel.tsx:210: <select
+- client/src/components/kpi/PayrollWhatIfPanel.tsx:212: onChange={(e) => setSelectedUserId(e.target.value)}
+- client/src/components/kpi/PayrollWhatIfPanel.tsx:245: <input
+- client/src/components/kpi/PayrollWhatIfPanel.tsx:251: onChange={(e) => setManagementHours(Number(e.target.value))}
+- client/src/components/kpi/PayrollWhatIfPanel.tsx:262: <input
+- client/src/components/kpi/PayrollWhatIfPanel.tsx:268: onChange={(e) => setProjectHours(Number(e.target.value))}
+- client/src/components/kpi/PayrollWhatIfPanel.tsx:279: <input
+- client/src/components/kpi/PayrollWhatIfPanel.tsx:285: onChange={(e) => setRdHours(Number(e.target.value))}
+- client/src/components/kpi/PayrollWhatIfPanel.tsx:299: <button
+- client/src/components/kpi/PayrollWhatIfPanel.tsx:302: onClick={() => setSeniorityLevel(opt.value)}
+- client/src/components/kpi/PayrollWhatIfPanel.tsx:317: <input
+- client/src/components/kpi/PayrollWhatIfPanel.tsx:322: onChange={(event) => setStandardHourRate(Number(event.target.value))}
+- client/src/components/kpi/PayrollWhatIfPanel.tsx:328: <input
+- client/src/components/kpi/PayrollWhatIfPanel.tsx:333: onChange={(event) => setProjectHourRate(Number(event.target.value))}
+- client/src/components/kpi/PayrollWhatIfPanel.tsx:340: <input
+- client/src/components/kpi/PayrollWhatIfPanel.tsx:346: onChange={(event) => setProjectScaleFactor(Number(event.target.value))}
+- client/src/components/kpi/PayrollWhatIfPanel.tsx:364: <button
+- client/src/components/kpi/PayrollWhatIfPanel.tsx:367: onClick={() => setKpiRank(opt.value)}
+- client/src/components/kpi/PayrollWhatIfPanel.tsx:430: <button
+- client/src/components/kpi/PayrollWhatIfPanel.tsx:432: onClick={() => setRetryCount((count) => count + 1)}
+- client/src/components/layout/ActivityAndFocusDrawer.tsx:340: onClick={onClose}
+- client/src/components/layout/ActivityAndFocusDrawer.tsx:367: <button
+- client/src/components/layout/ActivityAndFocusDrawer.tsx:368: onClick={onClose}
+- client/src/components/layout/ActivityAndFocusDrawer.tsx:377: <button
+- client/src/components/layout/ActivityAndFocusDrawer.tsx:379: onClick={() => setActiveTab('activity')}
+- client/src/components/layout/ActivityAndFocusDrawer.tsx:390: <button
+- client/src/components/layout/ActivityAndFocusDrawer.tsx:392: onClick={() => setActiveTab('pomodoro')}
+- client/src/components/layout/ActivityAndFocusDrawer.tsx:416: <button
+- client/src/components/layout/ActivityAndFocusDrawer.tsx:418: onClick={() => refetchActivities()}
+- client/src/components/layout/ActivityAndFocusDrawer.tsx:499: <button
+- client/src/components/layout/ActivityAndFocusDrawer.tsx:501: onClick={() => handleSwitchMode('focus')}
+- client/src/components/layout/ActivityAndFocusDrawer.tsx:511: <button
+- client/src/components/layout/ActivityAndFocusDrawer.tsx:513: onClick={() => handleSwitchMode('break')}
+- client/src/components/layout/ActivityAndFocusDrawer.tsx:567: <button
+- client/src/components/layout/ActivityAndFocusDrawer.tsx:569: onClick={handleResetTimer}
+- client/src/components/layout/ActivityAndFocusDrawer.tsx:576: <button
+- client/src/components/layout/ActivityAndFocusDrawer.tsx:578: onClick={handleToggleTimer}
+- client/src/components/layout/ActivityAndFocusDrawer.tsx:591: <button
+- client/src/components/layout/ActivityAndFocusDrawer.tsx:593: onClick={() => {
+- client/src/components/layout/ActivityAndFocusDrawer.tsx:623: <select
+- client/src/components/layout/ActivityAndFocusDrawer.tsx:625: onChange={(e) => setFocusTaskTitle(e.target.value)}
+- client/src/components/layout/ActivityAndFocusDrawer.tsx:636: <input
+- client/src/components/layout/ActivityAndFocusDrawer.tsx:639: onChange={(e) => setFocusTaskTitle(e.target.value)}
+- client/src/components/layout/AdminShell.tsx:72: <button
+- client/src/components/layout/AdminShell.tsx:74: onClick={() => navigate('/admin')}
+- client/src/components/layout/AdminShell.tsx:110: <button type="button" onClick={onLogout} title="Đăng xuất" className="flex h-11 w-full items-center gap-3 overflow-hidden rounded-xl px-3 text-rose-300 transition hover:bg-rose-500/10">
+- client/src/components/layout/AppLayout.tsx:237: onClick={() => navigate(homePath)}
+- client/src/components/layout/AppLayout.tsx:260: <button
+- client/src/components/layout/AppLayout.tsx:261: onClick={() => dispatch(toggleSidebar())}
+- client/src/components/layout/AppLayout.tsx:269: <button
+- client/src/components/layout/AppLayout.tsx:270: onClick={() => dispatch(toggleSidebar())}
+- client/src/components/layout/AppLayout.tsx:329: onClick={() => navigate('/profile')}
+- client/src/components/layout/AppLayout.tsx:358: <button
+- client/src/components/layout/AppLayout.tsx:359: onClick={(e) => {
+- client/src/components/layout/AppLayout.tsx:378: <button
+- client/src/components/layout/AppLayout.tsx:379: onClick={() => dispatch(toggleSidebar())}
+- client/src/components/layout/AppLayout.tsx:394: <button
+- client/src/components/layout/AppLayout.tsx:395: onClick={handleToggleTheme}
+- client/src/components/layout/AppLayout.tsx:409: <button
+- client/src/components/layout/AppLayout.tsx:410: onClick={() => dispatch(toggleActivityFeed())}
+- client/src/components/layout/EmployeeShell.tsx:49: onClick={() => mobile && setMenuOpen(false)}
+- client/src/components/layout/EmployeeShell.tsx:71: <button
+- client/src/components/layout/EmployeeShell.tsx:73: onClick={() => navigate('/my-work')}
+- client/src/components/layout/EmployeeShell.tsx:98: <button
+- client/src/components/layout/EmployeeShell.tsx:100: onClick={() => setMenuOpen((open) => !open)}
+- client/src/components/layout/EmployeeShell.tsx:131: <button
+- client/src/components/layout/EmployeeShell.tsx:133: onClick={() => navigate('/calendar?createTask=1')}
+- client/src/components/layout/ManagerShell.tsx:63: onClick={() => mobile && setMenuOpen(false)}
+- client/src/components/layout/ManagerShell.tsx:112: <button
+- client/src/components/layout/ManagerShell.tsx:114: onClick={() => setMenuOpen((open) => !open)}
+- client/src/components/layout/RoleShellShared.tsx:55: <button
+- client/src/components/layout/RoleShellShared.tsx:57: onClick={onToggleTheme}
+- client/src/components/layout/RoleShellShared.tsx:65: <button
+- client/src/components/layout/RoleShellShared.tsx:67: onClick={onToggleActivity}
+- client/src/components/layout/RoleShellShared.tsx:90: <button
+- client/src/components/layout/RoleShellShared.tsx:92: onClick={() => setIsOpen((open) => !open)}
+- client/src/components/layout/RoleShellShared.tsx:113: <button type="button" className="fixed inset-0 z-30 cursor-default" aria-label="Đóng menu tài khoản" onClick={() => setIsOpen(false)} />
+- client/src/components/layout/RoleShellShared.tsx:119: <Link to="/ai-assistant" onClick={() => setIsOpen(false)} className="mt-1 flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800">
+- client/src/components/layout/RoleShellShared.tsx:123: <Link to="/profile" onClick={() => setIsOpen(false)} className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800">
+- client/src/components/layout/RoleShellShared.tsx:127: <button type="button" onClick={onLogout} className="mt-1 flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-950/30">
+- client/src/components/layout/Sidebar.tsx:193: onClick={() => handleItemClick('/dashboard')}
+- client/src/components/layout/Sidebar.tsx:219: <button
+- client/src/components/layout/Sidebar.tsx:220: onClick={handleToggle}
+- client/src/components/layout/Sidebar.tsx:239: onClick={() => handleItemClick(item.path)}
+- client/src/components/layout/Sidebar.tsx:383: <button
+- client/src/components/layout/Sidebar.tsx:384: onClick={onLogout}
+- client/src/components/payroll/EmployeePayslipCard.tsx:56: <button
+- client/src/components/payroll/EmployeePayslipCard.tsx:58: onClick={() => onOpenPayslip(record)}
+- client/src/components/payroll/PayrollDetailDrawer.tsx:54: role="dialog"
+- client/src/components/payroll/PayrollDetailDrawer.tsx:69: <button
+- client/src/components/payroll/PayrollDetailDrawer.tsx:71: onClick={onClose}
+- client/src/components/payroll/PayrollDetailDrawer.tsx:137: <button
+- client/src/components/payroll/PayrollDetailDrawer.tsx:139: onClick={() => onOpenPayslip(record)}
+- client/src/components/payroll/PayrollDetailDrawer.tsx:145: <button
+- client/src/components/payroll/PayrollDetailDrawer.tsx:147: onClick={() => onConfirm(record)}
+- client/src/components/payroll/PayrollTab.tsx:114: <input
+- client/src/components/payroll/PayrollTab.tsx:117: onChange={(event) => onMonthChange(event.target.value)}
+- client/src/components/payroll/PayrollTab.tsx:133: <button
+- client/src/components/payroll/PayrollTab.tsx:135: onClick={onRecalculate}
+- client/src/components/payroll/PayrollTab.tsx:144: <button
+- client/src/components/payroll/PayrollTab.tsx:146: onClick={onConfirmAll}
+- client/src/components/payroll/PayrollTab.tsx:155: <button
+- client/src/components/payroll/PayrollTab.tsx:157: onClick={onUnlock}
+- client/src/components/payroll/PayrollTab.tsx:167: <button
+- client/src/components/payroll/PayrollTab.tsx:169: onClick={onExportExcel}
+- client/src/components/payroll/PayrollTab.tsx:176: <button
+- client/src/components/payroll/PayrollTab.tsx:178: onClick={onPrint}
+- client/src/components/payroll/PayrollTab.tsx:217: <button
+- client/src/components/payroll/PayrollTab.tsx:219: onClick={onRetry}
+- client/src/components/payroll/PayrollTable.tsx:84: <button
+- client/src/components/payroll/PayrollTable.tsx:86: onClick={() => onDetails(record)}
+- client/src/components/tasks/TaskCard.tsx:64: onClick={() => onClick && onClick(task)}
+- client/src/components/ui/Avatar.tsx:102: onClick={onClick}
+- client/src/components/ui/ConfirmDialog.tsx:88: role="dialog"
+- client/src/components/ui/ConfirmDialog.tsx:98: onClick={() => {
+- client/src/components/ui/ConfirmDialog.tsx:112: <button
+- client/src/components/ui/ConfirmDialog.tsx:113: onClick={onCancel}
+- client/src/components/ui/ConfirmDialog.tsx:142: <button
+- client/src/components/ui/ConfirmDialog.tsx:144: onClick={onCancel}
+- client/src/components/ui/ConfirmDialog.tsx:151: <button
+- client/src/components/ui/ConfirmDialog.tsx:153: onClick={onConfirm}
+- client/src/components/ui/ProjectCard.tsx:19: <button
+- client/src/components/ui/ProjectCard.tsx:21: onClick={onOpen}
+- client/src/components/ui/StatTile.tsx:38: <button type="button" onClick={onClick} className={classNames}>
+- client/src/components/workload/WorkloadHeatmapModal.tsx:280: <button
+- client/src/components/workload/WorkloadHeatmapModal.tsx:281: onClick={onClose}
+- client/src/components/workload/WorkloadHeatmapModal.tsx:339: <button
+- client/src/components/workload/WorkloadHeatmapModal.tsx:341: onClick={() => setPreviewPlan(null)}
+- client/src/components/workload/WorkloadHeatmapModal.tsx:377: <button
+- client/src/components/workload/WorkloadHeatmapModal.tsx:379: onClick={() => setPreviewPlan(null)}
+- client/src/components/workload/WorkloadHeatmapModal.tsx:384: <button
+- client/src/components/workload/WorkloadHeatmapModal.tsx:386: onClick={handleApplyRebalance}
+- client/src/components/workload/WorkloadHeatmapModal.tsx:499: <button
+- client/src/components/workload/WorkloadHeatmapModal.tsx:501: onClick={onClose}
+- client/src/components/workload/WorkloadHeatmapModal.tsx:507: <button
+- client/src/components/workload/WorkloadHeatmapModal.tsx:509: onClick={handleGenerateAiPlan}
+- client/src/pages/AdminPage.tsx:569: <button
+- client/src/pages/AdminPage.tsx:571: onClick={() => void loadData(true)}
+- client/src/pages/AdminPage.tsx:579: <button
+- client/src/pages/AdminPage.tsx:581: onClick={() => setIsCreateUserModalOpen(true)}
+- client/src/pages/AdminPage.tsx:598: onClick={() => setDrillDownModal('users')}
+- client/src/pages/AdminPage.tsx:607: onClick={() => setDrillDownModal('departments')}
+- client/src/pages/AdminPage.tsx:616: onClick={() => setDrillDownModal('projects')}
+- client/src/pages/AdminPage.tsx:625: onClick={() => setDrillDownModal('system')}
+- client/src/pages/AdminPage.tsx:637: <button type="button" onClick={() => setActiveTab('users')} className="role-accent-text text-xs font-semibold hover:underline">
+- client/src/pages/AdminPage.tsx:644: <button
+- client/src/pages/AdminPage.tsx:647: onClick={() => setActiveTab('users')}
+- client/src/pages/AdminPage.tsx:669: action={!isLoading && <button type="button" onClick={() => setIsCreateUserModalOpen(true)} className="role-accent-text text-sm font-semibold hover:underline">Thêm người dùng</button>}
+- client/src/pages/AdminPage.tsx:681: <button type="button" onClick={() => setActiveTab('audit')} className="role-accent-text text-xs font-semibold hover:underline">
+- client/src/pages/AdminPage.tsx:720: <button
+- client/src/pages/AdminPage.tsx:722: onClick={() => setActiveTab('users')}
+- client/src/pages/AdminPage.tsx:733: <button
+- client/src/pages/AdminPage.tsx:735: onClick={() => setActiveTab('departments')}
+- client/src/pages/AdminPage.tsx:746: <button
+- client/src/pages/AdminPage.tsx:748: onClick={() => setActiveTab('stats')}
+- client/src/pages/AdminPage.tsx:760: <button
+- client/src/pages/AdminPage.tsx:762: onClick={() => setActiveTab('audit')}
+- client/src/pages/AdminPage.tsx:795: <input
+- client/src/pages/AdminPage.tsx:799: onChange={(e) => {
+- client/src/pages/AdminPage.tsx:808: <select
+- client/src/pages/AdminPage.tsx:810: onChange={(e) => {
+- client/src/pages/AdminPage.tsx:823: <select
+- client/src/pages/AdminPage.tsx:825: onChange={(e) => {
+- client/src/pages/AdminPage.tsx:837: <select
+- client/src/pages/AdminPage.tsx:839: onChange={(e) => {
+- client/src/pages/AdminPage.tsx:859: <select
+- client/src/pages/AdminPage.tsx:861: onChange={(e) => {
+- client/src/pages/AdminPage.tsx:927: <select
+- client/src/pages/AdminPage.tsx:929: onChange={(e) => handleDepartmentChange(u.id, e.target.value)}
+- client/src/pages/AdminPage.tsx:943: <select
+- client/src/pages/AdminPage.tsx:945: onChange={(e) => handleRoleChange(u.id, e.target.value as Role)}
+- client/src/pages/AdminPage.tsx:973: <button
+- client/src/pages/AdminPage.tsx:975: onClick={() => {
+- client/src/pages/AdminPage.tsx:988: <button
+- client/src/pages/AdminPage.tsx:990: onClick={() => setUserToToggle(u)}
+- client/src/pages/AdminPage.tsx:1015: <button
+- client/src/pages/AdminPage.tsx:1017: onClick={() => setUserPage((p) => Math.max(p - 1, 1))}
+- client/src/pages/AdminPage.tsx:1025: <button
+- client/src/pages/AdminPage.tsx:1027: onClick={() => setUserPage((p) => Math.min(p + 1, totalUserPages))}
+- client/src/pages/AdminPage.tsx:1063: <button
+- client/src/pages/AdminPage.tsx:1065: onClick={() => setDeptViewMode('grid')}
+- client/src/pages/AdminPage.tsx:1075: <button
+- client/src/pages/AdminPage.tsx:1077: onClick={() => setDeptViewMode('organogram')}
+- client/src/pages/AdminPage.tsx:1089: <button
+- client/src/pages/AdminPage.tsx:1091: onClick={openCreateDepartment}
+- client/src/pages/AdminPage.tsx:1204: <button
+- client/src/pages/AdminPage.tsx:1206: onClick={() => openEditDepartment(dept)}
+- client/src/pages/AdminPage.tsx:1213: <button
+- client/src/pages/AdminPage.tsx:1215: onClick={() => setDeptToDelete(dept)}
+- client/src/pages/AdminPage.tsx:1473: <input
+- client/src/pages/AdminPage.tsx:1477: onChange={(e) => {
+- client/src/pages/AdminPage.tsx:1485: <select
+- client/src/pages/AdminPage.tsx:1487: onChange={(e) => {
+- client/src/pages/AdminPage.tsx:1569: <button
+- client/src/pages/AdminPage.tsx:1571: onClick={() => setAuditPage((p) => Math.max(p - 1, 1))}
+- client/src/pages/AdminPage.tsx:1576: <button
+- client/src/pages/AdminPage.tsx:1578: onClick={() => setAuditPage((p) => Math.min(p + 1, totalAuditPages))}
+- client/src/pages/AdminPage.tsx:1637: <button
+- client/src/pages/AdminPage.tsx:1639: onClick={() => setDrillDownModal(null)}
+- client/src/pages/AdminPage.tsx:1830: <button
+- client/src/pages/AdminPage.tsx:1832: onClick={() => setDrillDownModal(null)}
+- client/src/pages/AdminPage.tsx:1858: <button
+- client/src/pages/AdminPage.tsx:1860: onClick={() => setIsCreateUserModalOpen(false)}
+- client/src/pages/AdminPage.tsx:1868: <form onSubmit={handleCreateUser} className="space-y-4">
+- client/src/pages/AdminPage.tsx:1873: <input
+- client/src/pages/AdminPage.tsx:1877: onChange={(e) => setCreateUserForm({ ...createUserForm, name: e.target.value })}
+- client/src/pages/AdminPage.tsx:1887: <input
+- client/src/pages/AdminPage.tsx:1891: onChange={(e) => setCreateUserForm({ ...createUserForm, email: e.target.value })}
+- client/src/pages/AdminPage.tsx:1901: <input
+- client/src/pages/AdminPage.tsx:1905: onChange={(e) => setCreateUserForm({ ...createUserForm, password: e.target.value })}
+- client/src/pages/AdminPage.tsx:1916: <select
+- client/src/pages/AdminPage.tsx:1918: onChange={(e) => setCreateUserForm({ ...createUserForm, role: e.target.value as Role })}
+- client/src/pages/AdminPage.tsx:1931: <select
+- client/src/pages/AdminPage.tsx:1933: onChange={(e) => setCreateUserForm({ ...createUserForm, departmentId: e.target.value })}
+- client/src/pages/AdminPage.tsx:1947: <button
+- client/src/pages/AdminPage.tsx:1949: onClick={() => setIsCreateUserModalOpen(false)}
+- client/src/pages/AdminPage.tsx:1955: <button
+- client/src/pages/AdminPage.tsx:1990: <form onSubmit={handleResetPassword} className="space-y-4">
+- client/src/pages/AdminPage.tsx:1996: <button
+- client/src/pages/AdminPage.tsx:1998: onClick={handleGeneratePassword}
+- client/src/pages/AdminPage.tsx:2005: <input
+- client/src/pages/AdminPage.tsx:2009: onChange={(e) => setNewPasswordInput(e.target.value)}
+- client/src/pages/AdminPage.tsx:2017: <button
+- client/src/pages/AdminPage.tsx:2019: onClick={() => {
+- client/src/pages/AdminPage.tsx:2028: <button
+- client/src/pages/AdminPage.tsx:2067: <button
+- client/src/pages/AdminPage.tsx:2069: onClick={() => setUserToToggle(null)}
+- client/src/pages/AdminPage.tsx:2074: <button
+- client/src/pages/AdminPage.tsx:2076: onClick={handleConfirmToggleActive}
+- client/src/pages/AdminPage.tsx:2106: <button
+- client/src/pages/AdminPage.tsx:2108: onClick={() => setIsDeptModalOpen(false)}
+- client/src/pages/AdminPage.tsx:2116: <form onSubmit={handleSaveDepartment} className="space-y-4">
+- client/src/pages/AdminPage.tsx:2121: <input
+- client/src/pages/AdminPage.tsx:2125: onChange={(e) => setNewDeptName(e.target.value)}
+- client/src/pages/AdminPage.tsx:2135: <textarea
+- client/src/pages/AdminPage.tsx:2138: onChange={(e) => setNewDeptDesc(e.target.value)}
+- client/src/pages/AdminPage.tsx:2157: <input
+- client/src/pages/AdminPage.tsx:2160: onChange={(event) => {
+- client/src/pages/AdminPage.tsx:2192: <button
+- client/src/pages/AdminPage.tsx:2194: onClick={() => setIsDeptModalOpen(false)}
+- client/src/pages/AdminPage.tsx:2200: <button
+- client/src/pages/AdminPage.tsx:2236: <button
+- client/src/pages/AdminPage.tsx:2238: onClick={() => setDeptToDelete(null)}
+- client/src/pages/AdminPage.tsx:2244: <button
+- client/src/pages/AdminPage.tsx:2246: onClick={handleDeleteDepartment}
+- client/src/pages/AIAssistantPage.tsx:124: <button
+- client/src/pages/AIAssistantPage.tsx:127: onClick={() => onTaskClick(taskId)}
+- client/src/pages/AIAssistantPage.tsx:500: <button
+- client/src/pages/AIAssistantPage.tsx:502: onClick={() => setIsVoiceModalOpen(true)}
+- client/src/pages/AIAssistantPage.tsx:513: <button
+- client/src/pages/AIAssistantPage.tsx:515: onClick={() => setActiveTab('chat')}
+- client/src/pages/AIAssistantPage.tsx:526: <button
+- client/src/pages/AIAssistantPage.tsx:528: onClick={() => setActiveTab('breakdown')}
+- client/src/pages/AIAssistantPage.tsx:539: <button
+- client/src/pages/AIAssistantPage.tsx:541: onClick={() => setActiveTab('summary')}
+- client/src/pages/AIAssistantPage.tsx:588: <button
+- client/src/pages/AIAssistantPage.tsx:590: onClick={handleRefreshChat}
+- client/src/pages/AIAssistantPage.tsx:682: <button
+- client/src/pages/AIAssistantPage.tsx:684: onClick={() => handleCopyChatMsg(msg.text)}
+- client/src/pages/AIAssistantPage.tsx:727: <button
+- client/src/pages/AIAssistantPage.tsx:729: onClick={() => handleSendChat(undefined, 'Tìm các công việc đang quá hạn cần xử lý gấp')}
+- client/src/pages/AIAssistantPage.tsx:736: <button
+- client/src/pages/AIAssistantPage.tsx:738: onClick={() => handleSendChat(undefined, 'Những công việc đang ở trạng thái Cần làm (TODO)?')}
+- client/src/pages/AIAssistantPage.tsx:745: <button
+- client/src/pages/AIAssistantPage.tsx:747: onClick={() => handleSendChat(undefined, 'Các task có độ ưu tiên cao nhất (URGENT)?')}
+- client/src/pages/AIAssistantPage.tsx:754: <button
+- client/src/pages/AIAssistantPage.tsx:756: onClick={() => handleSendChat(undefined, 'Báo cáo tổng quan tiến độ các dự án')}
+- client/src/pages/AIAssistantPage.tsx:763: <button
+- client/src/pages/AIAssistantPage.tsx:765: onClick={() => handleSendChat(undefined, 'Tổng hợp công việc được giao cho tôi')}
+- client/src/pages/AIAssistantPage.tsx:775: <form
+- client/src/pages/AIAssistantPage.tsx:776: onSubmit={(e) => handleSendChat(e)}
+- client/src/pages/AIAssistantPage.tsx:779: <input
+- client/src/pages/AIAssistantPage.tsx:782: onChange={(e) => setChatInput(e.target.value)}
+- client/src/pages/AIAssistantPage.tsx:786: <button
+- client/src/pages/AIAssistantPage.tsx:788: onClick={() => setIsVoiceModalOpen(true)}
+- client/src/pages/AIAssistantPage.tsx:794: <button
+- client/src/pages/AIAssistantPage.tsx:838: <select
+- client/src/pages/AIAssistantPage.tsx:840: onChange={(e) => setBreakdownProjectId(e.target.value)}
+- client/src/pages/AIAssistantPage.tsx:855: <textarea
+- client/src/pages/AIAssistantPage.tsx:858: onChange={(e) => setLargeTaskDescription(e.target.value)}
+- client/src/pages/AIAssistantPage.tsx:865: <button
+- client/src/pages/AIAssistantPage.tsx:867: onClick={handleBreakdownTask}
+- client/src/pages/AIAssistantPage.tsx:902: <button
+- client/src/pages/AIAssistantPage.tsx:904: onClick={handleCopyBreakdown}
+- client/src/pages/AIAssistantPage.tsx:928: <input
+- client/src/pages/AIAssistantPage.tsx:931: onChange={(e) => {
+- client/src/pages/AIAssistantPage.tsx:965: <button
+- client/src/pages/AIAssistantPage.tsx:967: onClick={handlePushToKanban}
+- client/src/pages/AIAssistantPage.tsx:1022: <select
+- client/src/pages/AIAssistantPage.tsx:1024: onChange={(e) => setSummaryProjectId(e.target.value)}
+- client/src/pages/AIAssistantPage.tsx:1049: <button
+- client/src/pages/AIAssistantPage.tsx:1051: onClick={handleGenerateSummary}
+- client/src/pages/AIAssistantPage.tsx:1080: <button
+- client/src/pages/AIAssistantPage.tsx:1082: onClick={handleCopySummary}
+- client/src/pages/ApprovalsPage.tsx:648: <button
+- client/src/pages/ApprovalsPage.tsx:649: onClick={() => fetchApprovals(true)}
+- client/src/pages/ApprovalsPage.tsx:657: <button
+- client/src/pages/ApprovalsPage.tsx:658: onClick={() => {
+- client/src/pages/ApprovalsPage.tsx:674: onClick={() => setSelectedStatus(selectedStatus === 'PENDING' ? 'ALL' : 'PENDING')}
+- client/src/pages/ApprovalsPage.tsx:700: onClick={() => setSelectedStatus(selectedStatus === 'APPROVED' ? 'ALL' : 'APPROVED')}
+- client/src/pages/ApprovalsPage.tsx:726: onClick={() => setSelectedStatus(selectedStatus === 'REJECTED' ? 'ALL' : 'REJECTED')}
+- client/src/pages/ApprovalsPage.tsx:752: onClick={() => setSelectedStatus('ALL')}
+- client/src/pages/ApprovalsPage.tsx:784: <input
+- client/src/pages/ApprovalsPage.tsx:787: onChange={(e) => setSearchQuery(e.target.value)}
+- client/src/pages/ApprovalsPage.tsx:792: <button
+- client/src/pages/ApprovalsPage.tsx:793: onClick={() => setSearchQuery('')}
+- client/src/pages/ApprovalsPage.tsx:804: <select
+- client/src/pages/ApprovalsPage.tsx:806: onChange={(e) => setSelectedType(e.target.value)}
+- client/src/pages/ApprovalsPage.tsx:818: <select
+- client/src/pages/ApprovalsPage.tsx:820: onChange={(e) => setSelectedStatus(e.target.value)}
+- client/src/pages/ApprovalsPage.tsx:832: <select
+- client/src/pages/ApprovalsPage.tsx:834: onChange={(e) => setSelectedPriority(e.target.value)}
+- client/src/pages/ApprovalsPage.tsx:849: <button
+- client/src/pages/ApprovalsPage.tsx:850: onClick={() => {
+- client/src/pages/ApprovalsPage.tsx:884: <button
+- client/src/pages/ApprovalsPage.tsx:885: onClick={() => {
+- client/src/pages/ApprovalsPage.tsx:903: <input
+- client/src/pages/ApprovalsPage.tsx:906: onChange={handleToggleSelectAll}
+- client/src/pages/ApprovalsPage.tsx:942: <input
+- client/src/pages/ApprovalsPage.tsx:945: onChange={() => handleToggleSelectItem(req.id)}
+- client/src/pages/ApprovalsPage.tsx:1065: <button
+- client/src/pages/ApprovalsPage.tsx:1066: onClick={() => handleQuickApprove(req)}
+- client/src/pages/ApprovalsPage.tsx:1075: <button
+- client/src/pages/ApprovalsPage.tsx:1076: onClick={() => handleOpenRejectModal(req)}
+- client/src/pages/ApprovalsPage.tsx:1085: <button
+- client/src/pages/ApprovalsPage.tsx:1086: onClick={() => handleAnalyzeAI(req)}
+- client/src/pages/ApprovalsPage.tsx:1097: <button
+- client/src/pages/ApprovalsPage.tsx:1098: onClick={() => handleOpenCancelModal(req)}
+- client/src/pages/ApprovalsPage.tsx:1107: <button
+- client/src/pages/ApprovalsPage.tsx:1108: onClick={() => handleOpenDetail(req)}
+- client/src/pages/ApprovalsPage.tsx:1120: <button
+- client/src/pages/ApprovalsPage.tsx:1121: onClick={() => handleOpenReevaluate(req)}
+- client/src/pages/ApprovalsPage.tsx:1130: <button
+- client/src/pages/ApprovalsPage.tsx:1131: onClick={() => handleOpenDetail(req)}
+- client/src/pages/ApprovalsPage.tsx:1163: <button
+- client/src/pages/ApprovalsPage.tsx:1164: onClick={handleBatchApprove}
+- client/src/pages/ApprovalsPage.tsx:1172: <button
+- client/src/pages/ApprovalsPage.tsx:1173: onClick={() => {
+- client/src/pages/ApprovalsPage.tsx:1184: <button
+- client/src/pages/ApprovalsPage.tsx:1185: onClick={() => setSelectedIds([])}
+- client/src/pages/ApprovalsPage.tsx:1198: <button
+- client/src/pages/ApprovalsPage.tsx:1199: onClick={() => setIsReevaluateModalOpen(false)}
+- client/src/pages/ApprovalsPage.tsx:1250: <form onSubmit={handleConfirmReevaluate} className="space-y-4">
+- client/src/pages/ApprovalsPage.tsx:1259: <button
+- client/src/pages/ApprovalsPage.tsx:1261: onClick={() => setReevaluateAction('REJECT')}
+- client/src/pages/ApprovalsPage.tsx:1275: <button
+- client/src/pages/ApprovalsPage.tsx:1277: onClick={() => setReevaluateAction('APPROVE')}
+- client/src/pages/ApprovalsPage.tsx:1293: <button
+- client/src/pages/ApprovalsPage.tsx:1295: onClick={() => setReevaluateAction('RESET_PENDING')}
+- client/src/pages/ApprovalsPage.tsx:1317: <textarea
+- client/src/pages/ApprovalsPage.tsx:1321: onChange={(e) => setReevaluateNote(e.target.value)}
+- client/src/pages/ApprovalsPage.tsx:1328: <button
+- client/src/pages/ApprovalsPage.tsx:1331: onClick={() => setReevaluateNote(preset)}
+- client/src/pages/ApprovalsPage.tsx:1346: <textarea
+- client/src/pages/ApprovalsPage.tsx:1349: onChange={(e) => setReevaluateNote(e.target.value)}
+- client/src/pages/ApprovalsPage.tsx:1363: <button
+- client/src/pages/ApprovalsPage.tsx:1365: onClick={() => setIsReevaluateModalOpen(false)}
+- client/src/pages/ApprovalsPage.tsx:1370: <button
+- client/src/pages/ApprovalsPage.tsx:1388: <button
+- client/src/pages/ApprovalsPage.tsx:1389: onClick={() => setIsRejectModalOpen(false)}
+- client/src/pages/ApprovalsPage.tsx:1425: <form onSubmit={handleConfirmReject} className="space-y-4">
+- client/src/pages/ApprovalsPage.tsx:1430: <textarea
+- client/src/pages/ApprovalsPage.tsx:1434: onChange={(e) => setRejectReason(e.target.value)}
+- client/src/pages/ApprovalsPage.tsx:1447: <button
+- client/src/pages/ApprovalsPage.tsx:1450: onClick={() => setRejectReason(preset)}
+- client/src/pages/ApprovalsPage.tsx:1460: <button
+- client/src/pages/ApprovalsPage.tsx:1462: onClick={() => setIsRejectModalOpen(false)}
+- client/src/pages/ApprovalsPage.tsx:1467: <button
+- client/src/pages/ApprovalsPage.tsx:1485: <button
+- client/src/pages/ApprovalsPage.tsx:1486: onClick={() => setIsBatchRejectModalOpen(false)}
+- client/src/pages/ApprovalsPage.tsx:1506: <form onSubmit={handleConfirmBatchReject} className="space-y-4">
+- client/src/pages/ApprovalsPage.tsx:1511: <textarea
+- client/src/pages/ApprovalsPage.tsx:1515: onChange={(e) => setBatchRejectReason(e.target.value)}
+- client/src/pages/ApprovalsPage.tsx:1528: <button
+- client/src/pages/ApprovalsPage.tsx:1531: onClick={() => setBatchRejectReason(preset)}
+- client/src/pages/ApprovalsPage.tsx:1541: <button
+- client/src/pages/ApprovalsPage.tsx:1543: onClick={() => setIsBatchRejectModalOpen(false)}
+- client/src/pages/ApprovalsPage.tsx:1548: <button
+- client/src/pages/ApprovalsPage.tsx:1568: <button
+- client/src/pages/ApprovalsPage.tsx:1569: onClick={() => setIsCancelModalOpen(false)}
+- client/src/pages/ApprovalsPage.tsx:1598: <button
+- client/src/pages/ApprovalsPage.tsx:1600: onClick={() => setIsCancelModalOpen(false)}
+- client/src/pages/ApprovalsPage.tsx:1605: <button
+- client/src/pages/ApprovalsPage.tsx:1607: onClick={handleConfirmCancel}
+- client/src/pages/ApprovalsPage.tsx:1623: <button
+- client/src/pages/ApprovalsPage.tsx:1624: onClick={() => setIsAiModalOpen(false)}
+- client/src/pages/ApprovalsPage.tsx:1727: <button
+- client/src/pages/ApprovalsPage.tsx:1729: onClick={() => handleOpenRejectModal(activeApproval)}
+- client/src/pages/ApprovalsPage.tsx:1736: <button
+- client/src/pages/ApprovalsPage.tsx:1738: onClick={() => setIsAiModalOpen(false)}
+- client/src/pages/ApprovalsPage.tsx:1744: <button
+- client/src/pages/ApprovalsPage.tsx:1746: onClick={() => handleQuickApprove(activeApproval)}
+- client/src/pages/ApprovalsPage.tsx:1769: <button
+- client/src/pages/ApprovalsPage.tsx:1770: onClick={() => setIsDetailModalOpen(false)}
+- client/src/pages/ApprovalsPage.tsx:1904: <button
+- client/src/pages/ApprovalsPage.tsx:1905: onClick={() => {
+- client/src/pages/ApprovalsPage.tsx:1917: <button
+- client/src/pages/ApprovalsPage.tsx:1918: onClick={() => {
+- client/src/pages/ApprovalsPage.tsx:1931: <button
+- client/src/pages/ApprovalsPage.tsx:1932: onClick={() => setIsDetailModalOpen(false)}
+- client/src/pages/ApprovalsPage.tsx:1946: <button
+- client/src/pages/ApprovalsPage.tsx:1947: onClick={() => setIsCreateModalOpen(false)}
+- client/src/pages/ApprovalsPage.tsx:1967: <form onSubmit={handleSubmitCreate} className="space-y-4">
+- client/src/pages/ApprovalsPage.tsx:1980: <button
+- client/src/pages/ApprovalsPage.tsx:1983: onClick={() => {
+- client/src/pages/ApprovalsPage.tsx:2013: <input
+- client/src/pages/ApprovalsPage.tsx:2017: onChange={(e) => setFormTitle(e.target.value)}
+- client/src/pages/ApprovalsPage.tsx:2027: <select
+- client/src/pages/ApprovalsPage.tsx:2029: onChange={(e) => setFormPriority(e.target.value as ApprovalPriority)}
+- client/src/pages/ApprovalsPage.tsx:2051: <input
+- client/src/pages/ApprovalsPage.tsx:2055: onChange={(e) => setFormStartDate(e.target.value)}
+- client/src/pages/ApprovalsPage.tsx:2063: <input
+- client/src/pages/ApprovalsPage.tsx:2067: onChange={(e) => setFormEndDate(e.target.value)}
+- client/src/pages/ApprovalsPage.tsx:2086: <input
+- client/src/pages/ApprovalsPage.tsx:2090: onChange={(e) => {
+- client/src/pages/ApprovalsPage.tsx:2101: <select
+- client/src/pages/ApprovalsPage.tsx:2103: onChange={(e) => setFormOtHours(e.target.value)}
+- client/src/pages/ApprovalsPage.tsx:2127: <select
+- client/src/pages/ApprovalsPage.tsx:2129: onChange={(e) => {
+- client/src/pages/ApprovalsPage.tsx:2152: <input
+- client/src/pages/ApprovalsPage.tsx:2156: onChange={(e) => setFormEndDate(e.target.value)}
+- client/src/pages/ApprovalsPage.tsx:2174: <select
+- client/src/pages/ApprovalsPage.tsx:2176: onChange={(e) => {
+- client/src/pages/ApprovalsPage.tsx:2207: <textarea
+- client/src/pages/ApprovalsPage.tsx:2211: onChange={(e) => setFormDescription(e.target.value)}
+- client/src/pages/ApprovalsPage.tsx:2219: <button
+- client/src/pages/ApprovalsPage.tsx:2221: onClick={() => setIsCreateModalOpen(false)}
+- client/src/pages/ApprovalsPage.tsx:2226: <button
+- client/src/pages/CalendarPage.tsx:836: <button
+- client/src/pages/CalendarPage.tsx:838: onClick={() => setIsVoiceModalOpen(true)}
+- client/src/pages/CalendarPage.tsx:847: <button
+- client/src/pages/CalendarPage.tsx:849: onClick={() => handleOpenVoiceSummary()}
+- client/src/pages/CalendarPage.tsx:858: <button
+- client/src/pages/CalendarPage.tsx:860: onClick={() => handleOpenCreateModal()}
+- client/src/pages/CalendarPage.tsx:867: <button
+- client/src/pages/CalendarPage.tsx:869: onClick={handleToday}
+- client/src/pages/CalendarPage.tsx:876: <button
+- client/src/pages/CalendarPage.tsx:878: onClick={handlePrevMonth}
+- client/src/pages/CalendarPage.tsx:887: <button
+- client/src/pages/CalendarPage.tsx:889: onClick={handleNextMonth}
+- client/src/pages/CalendarPage.tsx:906: <button
+- client/src/pages/CalendarPage.tsx:908: onClick={() => setFilterType('ALL')}
+- client/src/pages/CalendarPage.tsx:917: <button
+- client/src/pages/CalendarPage.tsx:919: onClick={() => setFilterType('PROJECTS')}
+- client/src/pages/CalendarPage.tsx:928: <button
+- client/src/pages/CalendarPage.tsx:930: onClick={() => setFilterType('TASKS')}
+- client/src/pages/CalendarPage.tsx:939: <button
+- client/src/pages/CalendarPage.tsx:941: onClick={() => setFilterType('PENDING')}
+- client/src/pages/CalendarPage.tsx:954: <input
+- client/src/pages/CalendarPage.tsx:958: onChange={(e) => setSearchQuery(e.target.value)}
+- client/src/pages/CalendarPage.tsx:962: <button
+- client/src/pages/CalendarPage.tsx:963: onClick={() => setSearchQuery('')}
+- client/src/pages/CalendarPage.tsx:1022: onClick={() => {
+- client/src/pages/CalendarPage.tsx:1080: <button
+- client/src/pages/CalendarPage.tsx:1082: onClick={(e) => {
+- client/src/pages/CalendarPage.tsx:1094: <button
+- client/src/pages/CalendarPage.tsx:1096: onClick={(e) => {
+- client/src/pages/CalendarPage.tsx:1120: onClick={(e) => {
+- client/src/pages/CalendarPage.tsx:1157: onClick={(e) => {
+- client/src/pages/CalendarPage.tsx:1201: <button
+- client/src/pages/CalendarPage.tsx:1203: onClick={(e) => {
+- client/src/pages/CalendarPage.tsx:1212: <button
+- client/src/pages/CalendarPage.tsx:1214: onClick={(e) => handleDeleteTask(t.id, t.title, e)}
+- client/src/pages/CalendarPage.tsx:1227: <button
+- client/src/pages/CalendarPage.tsx:1229: onClick={(e) => {
+- client/src/pages/CalendarPage.tsx:1274: <button
+- client/src/pages/CalendarPage.tsx:1276: onClick={() => setIsQuickTaskModalOpen(false)}
+- client/src/pages/CalendarPage.tsx:1283: <form onSubmit={handleCreateQuickTask} className="space-y-4">
+- client/src/pages/CalendarPage.tsx:1289: <input
+- client/src/pages/CalendarPage.tsx:1294: onChange={(e) => setTaskTitle(e.target.value)}
+- client/src/pages/CalendarPage.tsx:1305: <input
+- client/src/pages/CalendarPage.tsx:1309: onChange={(e) => setTaskDate(e.target.value)}
+- client/src/pages/CalendarPage.tsx:1318: <input
+- client/src/pages/CalendarPage.tsx:1322: onChange={(e) => setTaskTime(e.target.value)}
+- client/src/pages/CalendarPage.tsx:1334: <select
+- client/src/pages/CalendarPage.tsx:1336: onChange={(e) => setTaskProjectId(e.target.value)}
+- client/src/pages/CalendarPage.tsx:1361: <button
+- client/src/pages/CalendarPage.tsx:1364: onClick={() => setTaskPriority(p.key as any)}
+- client/src/pages/CalendarPage.tsx:1382: <textarea
+- client/src/pages/CalendarPage.tsx:1386: onChange={(e) => setTaskDescription(e.target.value)}
+- client/src/pages/CalendarPage.tsx:1393: <button
+- client/src/pages/CalendarPage.tsx:1395: onClick={() => setIsQuickTaskModalOpen(false)}
+- client/src/pages/CalendarPage.tsx:1400: <button
+- client/src/pages/CalendarPage.tsx:1451: <button
+- client/src/pages/CalendarPage.tsx:1453: onClick={() => {
+- client/src/pages/CalendarPage.tsx:1464: <button
+- client/src/pages/CalendarPage.tsx:1466: onClick={() => setSelectedDayEventsDate(null)}
+- client/src/pages/CalendarPage.tsx:1502: <button
+- client/src/pages/CalendarPage.tsx:1504: onClick={() => {
+- client/src/pages/CalendarPage.tsx:1583: <button
+- client/src/pages/CalendarPage.tsx:1585: onClick={() => setSelectedTaskId(t.id)}
+- client/src/pages/CalendarPage.tsx:1591: <button
+- client/src/pages/CalendarPage.tsx:1593: onClick={(e) => handleDeleteTask(t.id, t.title, e)}
+- client/src/pages/CalendarPage.tsx:1617: <button
+- client/src/pages/CalendarPage.tsx:1619: onClick={() => {
+- client/src/pages/CalendarPage.tsx:1634: <button
+- client/src/pages/CalendarPage.tsx:1636: onClick={() => setSelectedDayEventsDate(null)}
+- client/src/pages/KanbanPage.tsx:673: <button
+- client/src/pages/KanbanPage.tsx:674: onClick={() => navigate('/projects')}
+- client/src/pages/KanbanPage.tsx:697: <button
+- client/src/pages/KanbanPage.tsx:699: onClick={() => setIsWorkloadModalOpen(true)}
+- client/src/pages/KanbanPage.tsx:708: <button
+- client/src/pages/KanbanPage.tsx:710: onClick={() => setIsVoiceModalOpen(true)}
+- client/src/pages/KanbanPage.tsx:719: <button
+- client/src/pages/KanbanPage.tsx:721: onClick={() => setIsReportModalOpen(true)}
+- client/src/pages/KanbanPage.tsx:731: <button
+- client/src/pages/KanbanPage.tsx:733: onClick={() => setIsAiReportModalOpen(true)}
+- client/src/pages/KanbanPage.tsx:751: <button
+- client/src/pages/KanbanPage.tsx:753: onClick={() => setActiveView('kanban')}
+- client/src/pages/KanbanPage.tsx:763: <button
+- client/src/pages/KanbanPage.tsx:765: onClick={() => setActiveView('gantt')}
+- client/src/pages/KanbanPage.tsx:775: <button
+- client/src/pages/KanbanPage.tsx:777: onClick={() => setActiveView('evm')}
+- client/src/pages/KanbanPage.tsx:808: <input
+- client/src/pages/KanbanPage.tsx:810: onChange={(event) => setSearchText(event.target.value)}
+- client/src/pages/KanbanPage.tsx:815: <button
+- client/src/pages/KanbanPage.tsx:816: onClick={() => setSearchText('')}
+- client/src/pages/KanbanPage.tsx:828: <button
+- client/src/pages/KanbanPage.tsx:830: onClick={() => setWbsFilter('ALL')}
+- client/src/pages/KanbanPage.tsx:839: <button
+- client/src/pages/KanbanPage.tsx:841: onClick={() => setWbsFilter('PARENT_ONLY')}
+- client/src/pages/KanbanPage.tsx:862: <button
+- client/src/pages/KanbanPage.tsx:864: onClick={() => setWbsFilter('CHILD_ONLY')}
+- client/src/pages/KanbanPage.tsx:888: <button
+- client/src/pages/KanbanPage.tsx:890: onClick={() => setOnlyMyTasks(!onlyMyTasks)}
+- client/src/pages/KanbanPage.tsx:907: <button
+- client/src/pages/KanbanPage.tsx:909: onClick={() => setUrgentOrOverdue(!urgentOrOverdue)}
+- client/src/pages/KanbanPage.tsx:928: <button
+- client/src/pages/KanbanPage.tsx:930: onClick={() => setHighRiskOnly(!highRiskOnly)}
+- client/src/pages/KanbanPage.tsx:944: <select
+- client/src/pages/KanbanPage.tsx:946: onChange={(event) => setMilestoneFilter(event.target.value)}
+- client/src/pages/KanbanPage.tsx:961: <select
+- client/src/pages/KanbanPage.tsx:963: onChange={(event) => setDependencyFilter(event.target.value as any)}
+- client/src/pages/KanbanPage.tsx:975: <select
+- client/src/pages/KanbanPage.tsx:977: onChange={(event) => setPriorityFilter(event.target.value)}
+- client/src/pages/KanbanPage.tsx:990: <button
+- client/src/pages/KanbanPage.tsx:992: onClick={handleResetFilters}
+- client/src/pages/KanbanPage.tsx:1117: <select
+- client/src/pages/KanbanPage.tsx:1120: onChange={(e) =>
+- client/src/pages/KanbanPage.tsx:1193: onClick={(e) => {
+- client/src/pages/KanbanPage.tsx:1213: <button
+- client/src/pages/KanbanPage.tsx:1215: onClick={() => setSelectedTaskId(task.id)}
+- client/src/pages/KanbanPage.tsx:1291: <input
+- client/src/pages/KanbanPage.tsx:1294: onChange={(e) => setNewTaskTitle(e.target.value)}
+- client/src/pages/KanbanPage.tsx:1303: <textarea
+- client/src/pages/KanbanPage.tsx:1305: onChange={(e) => setNewTaskDescription(e.target.value)}
+- client/src/pages/KanbanPage.tsx:1312: <select
+- client/src/pages/KanbanPage.tsx:1314: onChange={(e) => setNewTaskPriority(e.target.value as Task['priority'])}
+- client/src/pages/KanbanPage.tsx:1323: <select
+- client/src/pages/KanbanPage.tsx:1325: onChange={(e) => setNewTaskCategory(e.target.value as any)}
+- client/src/pages/KanbanPage.tsx:1336: <input
+- client/src/pages/KanbanPage.tsx:1339: onChange={(e) => setNewTaskStartDate(e.target.value)}
+- client/src/pages/KanbanPage.tsx:1344: <input
+- client/src/pages/KanbanPage.tsx:1347: onChange={(e) => setNewTaskDueDate(e.target.value)}
+- client/src/pages/KanbanPage.tsx:1352: <select
+- client/src/pages/KanbanPage.tsx:1354: onChange={(e) => setNewTaskAssigneeId(e.target.value)}
+- client/src/pages/KanbanPage.tsx:1375: <button
+- client/src/pages/KanbanPage.tsx:1377: onClick={() => setActiveColumn(null)}
+- client/src/pages/KanbanPage.tsx:1382: <button
+- client/src/pages/KanbanPage.tsx:1384: onClick={() => handleCreateTask(col.id)}
+- client/src/pages/KanbanPage.tsx:1392: <button
+- client/src/pages/KanbanPage.tsx:1394: onClick={() => {
+- client/src/pages/KanbanPage.tsx:1455: <button
+- client/src/pages/KanbanPage.tsx:1457: onClick={() => setIsReportModalOpen(false)}
+- client/src/pages/KanbanPage.tsx:1584: <button
+- client/src/pages/KanbanPage.tsx:1586: onClick={handlePrintReport}
+- client/src/pages/KanbanPage.tsx:1592: <button
+- client/src/pages/KanbanPage.tsx:1594: onClick={handleExportCSV}
+- client/src/pages/KpiPage.tsx:789: <button
+- client/src/pages/KpiPage.tsx:791: onClick={handleSpeakReport}
+- client/src/pages/KpiPage.tsx:821: <button
+- client/src/pages/KpiPage.tsx:823: onClick={handleUnlockPayrollPeriod}
+- client/src/pages/KpiPage.tsx:834: <button
+- client/src/pages/KpiPage.tsx:836: onClick={() => { void handleRecalculateKpi(); }}
+- client/src/pages/KpiPage.tsx:856: <button
+- client/src/pages/KpiPage.tsx:858: onClick={handlePrintReport}
+- client/src/pages/KpiPage.tsx:866: <button
+- client/src/pages/KpiPage.tsx:868: onClick={handleExportCSV}
+- client/src/pages/KpiPage.tsx:889: <button
+- client/src/pages/KpiPage.tsx:891: onClick={() => setPeriodType('month')}
+- client/src/pages/KpiPage.tsx:900: <button
+- client/src/pages/KpiPage.tsx:902: onClick={() => setPeriodType('quarter')}
+- client/src/pages/KpiPage.tsx:911: <button
+- client/src/pages/KpiPage.tsx:913: onClick={() => setPeriodType('year')}
+- client/src/pages/KpiPage.tsx:926: <input
+- client/src/pages/KpiPage.tsx:929: onChange={(e) => setSelectedMonth(e.target.value)}
+- client/src/pages/KpiPage.tsx:936: <select
+- client/src/pages/KpiPage.tsx:938: onChange={(e) => setSelectedQuarter(e.target.value)}
+- client/src/pages/KpiPage.tsx:946: <select
+- client/src/pages/KpiPage.tsx:948: onChange={(e) => setSelectedYear(e.target.value)}
+- client/src/pages/KpiPage.tsx:958: <select
+- client/src/pages/KpiPage.tsx:960: onChange={(e) => setSelectedYear(e.target.value)}
+- client/src/pages/KpiPage.tsx:970: <select
+- client/src/pages/KpiPage.tsx:972: onChange={(e) => setSelectedDept(e.target.value)}
+- client/src/pages/KpiPage.tsx:1005: <input
+- client/src/pages/KpiPage.tsx:1009: onChange={(e) => setSearchQuery(e.target.value)}
+- client/src/pages/KpiPage.tsx:1017: <button
+- client/src/pages/KpiPage.tsx:1019: onClick={() => setActiveTab('scores')}
+- client/src/pages/KpiPage.tsx:1030: <button
+- client/src/pages/KpiPage.tsx:1032: onClick={() => setActiveTab('workflow')}
+- client/src/pages/KpiPage.tsx:1043: <button
+- client/src/pages/KpiPage.tsx:1045: onClick={() => setActiveTab('payroll')}
+- client/src/pages/KpiPage.tsx:1056: <button
+- client/src/pages/KpiPage.tsx:1058: onClick={() => setActiveTab('analytics')}
+- client/src/pages/KpiPage.tsx:1166: <button
+- client/src/pages/KpiPage.tsx:1168: onClick={() =>
+- client/src/pages/KpiPage.tsx:1338: <input
+- client/src/pages/KpiPage.tsx:1344: onChange={(e) => setBonusInputVal(Number(e.target.value))}
+- client/src/pages/KpiPage.tsx:1352: <button
+- client/src/pages/KpiPage.tsx:1354: onClick={() => handleSaveBonus(emp.userId)}
+- client/src/pages/KpiPage.tsx:1361: <button
+- client/src/pages/KpiPage.tsx:1363: onClick={() => setEditingBonusUserId(null)}
+- client/src/pages/KpiPage.tsx:1387: <button
+- client/src/pages/KpiPage.tsx:1389: onClick={() => {
+- client/src/pages/KpiPage.tsx:1422: <button
+- client/src/pages/KpiPage.tsx:1424: onClick={() => setAiFeedbackTarget(emp)}
+- client/src/pages/KpiPage.tsx:1446: <button
+- client/src/pages/KpiPage.tsx:1448: onClick={() => setAiFeedbackTarget(emp)}
+- client/src/pages/KpiPage.tsx:1457: <button
+- client/src/pages/KpiPage.tsx:1459: onClick={() => handleViewDetail(emp)}
+- client/src/pages/KpiPage.tsx:1497: <button
+- client/src/pages/KpiPage.tsx:1499: onClick={() => setAiFeedbackTarget(myKpiRecord)}
+- client/src/pages/KpiPage.tsx:1573: <button
+- client/src/pages/KpiPage.tsx:1575: onClick={() => handleWorkflowAction(1, 'RESET')}
+- client/src/pages/KpiPage.tsx:1582: <button
+- client/src/pages/KpiPage.tsx:1584: onClick={() => {
+- client/src/pages/KpiPage.tsx:1612: onClick={() => {
+- client/src/pages/KpiPage.tsx:1693: <button
+- client/src/pages/KpiPage.tsx:1695: onClick={(e) => {
+- client/src/pages/KpiPage.tsx:1705: <button
+- client/src/pages/KpiPage.tsx:1707: onClick={(e) => {
+- client/src/pages/KpiPage.tsx:1718: <button
+- client/src/pages/KpiPage.tsx:1720: onClick={(e) => {
+- client/src/pages/KpiPage.tsx:1976: <button
+- client/src/pages/KpiPage.tsx:1978: onClick={handleExportCSV}
+- client/src/pages/KpiPage.tsx:2084: <button
+- client/src/pages/KpiPage.tsx:2086: onClick={() => setSelectedPayslipRecord(item)}
+- client/src/pages/KpiPage.tsx:2134: <button
+- client/src/pages/KpiPage.tsx:2136: onClick={() => setSelectedUserDetail(null)}
+- client/src/pages/KpiPage.tsx:2206: <button
+- client/src/pages/KpiPage.tsx:2208: onClick={() => setAiFeedbackTarget(selectedUserDetail)}
+- client/src/pages/KpiPage.tsx:2214: <button
+- client/src/pages/KpiPage.tsx:2216: onClick={handleGenerateAiReview}
+- client/src/pages/KpiPage.tsx:2292: <button
+- client/src/pages/KpiPage.tsx:2294: onClick={handleCopyAiReview}
+- client/src/pages/KpiPage.tsx:2368: <button
+- client/src/pages/KpiPage.tsx:2370: onClick={() => setSelectedUserDetail(null)}
+- client/src/pages/LoginPage.tsx:284: onClick={handleToggleLamp}
+- client/src/pages/LoginPage.tsx:324: onClick={handleToggleLamp}
+- client/src/pages/LoginPage.tsx:387: <button
+- client/src/pages/LoginPage.tsx:389: onClick={handleToggleLamp}
+- client/src/pages/LoginPage.tsx:489: <button
+- client/src/pages/LoginPage.tsx:491: onClick={() => setAuthMode('login')}
+- client/src/pages/LoginPage.tsx:500: <button
+- client/src/pages/LoginPage.tsx:502: onClick={() => setAuthMode('register')}
+- client/src/pages/LoginPage.tsx:543: <form onSubmit={handleSubmit} className="space-y-4">
+- client/src/pages/LoginPage.tsx:555: <input
+- client/src/pages/LoginPage.tsx:559: onChange={(e) => setName(e.target.value)}
+- client/src/pages/LoginPage.tsx:583: <input
+- client/src/pages/LoginPage.tsx:586: onChange={(e) => setEmail(e.target.value)}
+- client/src/pages/LoginPage.tsx:600: <button
+- client/src/pages/LoginPage.tsx:603: onClick={async () => {
+- client/src/pages/LoginPage.tsx:635: <input
+- client/src/pages/LoginPage.tsx:643: onChange={(event) =>
+- client/src/pages/LoginPage.tsx:658: <button
+- client/src/pages/LoginPage.tsx:661: onClick={async () => {
+- client/src/pages/LoginPage.tsx:694: <button
+- client/src/pages/LoginPage.tsx:696: onClick={() => setAuthMode('forgot-password')}
+- client/src/pages/LoginPage.tsx:705: <input
+- client/src/pages/LoginPage.tsx:709: onChange={(e) => setPassword(e.target.value)}
+- client/src/pages/LoginPage.tsx:719: <button
+- client/src/pages/LoginPage.tsx:721: onClick={() => setShowPassword((prev) => !prev)}
+- client/src/pages/LoginPage.tsx:743: <input
+- client/src/pages/LoginPage.tsx:748: onChange={(event) => setConfirmPassword(event.target.value)}
+- client/src/pages/LoginPage.tsx:758: <button
+- client/src/pages/LoginPage.tsx:760: onClick={() => setShowConfirmPassword((prev) => !prev)}
+- client/src/pages/LoginPage.tsx:771: <button
+- client/src/pages/LoginPage.tsx:820: <button
+- client/src/pages/LoginPage.tsx:822: onClick={handleGoogleLogin}
+- client/src/pages/LoginPage.tsx:855: <button
+- client/src/pages/LoginPage.tsx:857: onClick={() => {
+- client/src/pages/ManagerDashboardPage.tsx:419: <button
+- client/src/pages/ManagerDashboardPage.tsx:421: onClick={() => setSelectedTaskId(task.id)}
+- client/src/pages/ManagerDashboardPage.tsx:474: onClick={() => {
+- client/src/pages/ManagerDashboardPage.tsx:502: <button
+- client/src/pages/ManagerDashboardPage.tsx:504: onClick={() => document.getElementById('manager-task-approval-queue')?.scrollIntoView({ behavior: 'smooth' })}
+- client/src/pages/ManagerDashboardPage.tsx:518: <button
+- client/src/pages/ManagerDashboardPage.tsx:521: onClick={() => topRiskTasks[0] && setSelectedTaskId(topRiskTasks[0].taskId)}
+- client/src/pages/ManagerDashboardPage.tsx:535: <button
+- client/src/pages/ManagerDashboardPage.tsx:538: onClick={() => overdueTasks[0] && setSelectedTaskId(overdueTasks[0].id)}
+- client/src/pages/ManagerDashboardPage.tsx:613: <textarea
+- client/src/pages/ManagerDashboardPage.tsx:615: onChange={(event) =>
+- client/src/pages/ManagerDashboardPage.tsx:627: <button
+- client/src/pages/ManagerDashboardPage.tsx:629: onClick={() => void handleApproveTask(task.id)}
+- client/src/pages/ManagerDashboardPage.tsx:635: <button
+- client/src/pages/ManagerDashboardPage.tsx:637: onClick={() => void handleRequestChanges(task.id)}
+- client/src/pages/ManagerDashboardPage.tsx:651: action={<button type="button" onClick={() => navigate('/approvals')} className="role-accent-text text-sm font-semibold hover:underline">Mở trang duyệt đơn</button>}
+- client/src/pages/ManagerDashboardPage.tsx:679: <button
+- client/src/pages/ManagerDashboardPage.tsx:682: onClick={() => setSelectedTaskId(t.taskId)}
+- client/src/pages/ManagerDashboardPage.tsx:798: action={<button type="button" onClick={() => navigate('/projects')} className="role-accent-text text-sm font-semibold hover:underline">Mở danh sách dự án</button>}
+- client/src/pages/ManagerDashboardPage.tsx:810: <button
+- client/src/pages/ManagerDashboardPage.tsx:813: onClick={() => setSelectedTaskId(task.id)}
+- client/src/pages/ManagerDashboardPage.tsx:842: <button type="button" onClick={() => setActiveModal(null)} className="rounded-xl p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white">
+- client/src/pages/ManagerDashboardPage.tsx:851: <input
+- client/src/pages/ManagerDashboardPage.tsx:853: onChange={(event) => {
+- client/src/pages/ManagerDashboardPage.tsx:864: <button
+- client/src/pages/ManagerDashboardPage.tsx:866: onClick={() => setTaskFilter('completed')}
+- client/src/pages/ManagerDashboardPage.tsx:871: <button
+- client/src/pages/ManagerDashboardPage.tsx:873: onClick={() => setTaskFilter('overdue')}
+- client/src/pages/ManagerDashboardPage.tsx:925: <button
+- client/src/pages/ManagerDashboardPage.tsx:927: onClick={() => setSelectedMemberId(selectedMemberId === typedMember.id ? null : typedMember.id)}
+- client/src/pages/ManagerDashboardPage.tsx:939: <button
+- client/src/pages/ManagerDashboardPage.tsx:942: onClick={() => setSelectedTaskId(task.id)}
+- client/src/pages/ManagerDashboardPage.tsx:1000: <button
+- client/src/pages/ManagerDashboardPage.tsx:1002: onClick={() => setSelectedTaskId((data?.recentTasks[0]?.id) ?? null)}
+- client/src/pages/ManagerDashboardPage.tsx:1022: <button
+- client/src/pages/ManagerDashboardPage.tsx:1024: onClick={() => setModalPage((current) => Math.max(1, current - 1))}
+- client/src/pages/ManagerDashboardPage.tsx:1031: <button
+- client/src/pages/ManagerDashboardPage.tsx:1033: onClick={() => setModalPage((current) => Math.min(totalPages, current + 1))}
+- client/src/pages/MyWorkPage.tsx:265: <button
+- client/src/pages/MyWorkPage.tsx:267: onClick={() => setKpiOpen(true)}
+- client/src/pages/MyWorkPage.tsx:333: <button type="button" onClick={() => setSelectedTaskId(task.id)} className="text-left font-semibold text-slate-900 hover:underline dark:text-white">
+- client/src/pages/MyWorkPage.tsx:344: <select
+- client/src/pages/MyWorkPage.tsx:347: onChange={(event) => handleQuickStatus(task.id, event.target.value as TaskStatus)}
+- client/src/pages/MyWorkPage.tsx:372: <button type="button" onClick={() => navigate('/calendar?createTask=1')} className="role-accent-text text-sm font-semibold hover:underline">
+- client/src/pages/MyWorkPage.tsx:397: <button type="button" onClick={() => setKpiOpen(true)} className="role-accent-border role-accent-text mt-4 rounded-xl border px-4 py-2 text-sm font-semibold transition hover:role-accent-bg-soft">
+- client/src/pages/MyWorkPage.tsx:411: onClick={() => setTaskModalType(type === 'overdue' ? 'overdue' : type)}
+- client/src/pages/MyWorkPage.tsx:435: <input
+- client/src/pages/MyWorkPage.tsx:437: onChange={(event) => setSearchQuery(event.target.value)}
+- client/src/pages/MyWorkPage.tsx:442: <select
+- client/src/pages/MyWorkPage.tsx:444: onChange={(event) => setPriorityFilter(event.target.value as 'ALL' | 'HIGH' | 'URGENT')}
+- client/src/pages/MyWorkPage.tsx:451: <select
+- client/src/pages/MyWorkPage.tsx:453: onChange={(event) => setDeadlineFilter(event.target.value as 'ALL' | '24H' | '48H')}
+- client/src/pages/MyWorkPage.tsx:466: <button
+- client/src/pages/MyWorkPage.tsx:469: onClick={() => setSelectedTab(tab)}
+- client/src/pages/MyWorkPage.tsx:502: <select
+- client/src/pages/MyWorkPage.tsx:504: onChange={(event) => handleQuickStatus(task.id, event.target.value as TaskStatus)}
+- client/src/pages/MyWorkPage.tsx:512: <button
+- client/src/pages/MyWorkPage.tsx:514: onClick={() => setSelectedTaskId(task.id)}
+- client/src/pages/MyWorkPage.tsx:547: <input
+- client/src/pages/MyWorkPage.tsx:550: onChange={() => handleSubtaskToggle(task.id, subtask.id, subtask.isCompleted)}
+- client/src/pages/MyWorkPage.tsx:570: <button type="button" onClick={() => navigate('/calendar?createTask=1')} className="role-accent-text text-sm font-semibold hover:underline">
+- client/src/pages/MyWorkPage.tsx:591: <button type="button" onClick={() => setTaskModalType(null)} className="rounded-xl border border-slate-200 p-2 text-slate-500 dark:border-slate-700 dark:text-slate-300">
+- client/src/pages/MyWorkPage.tsx:599: <input
+- client/src/pages/MyWorkPage.tsx:601: onChange={(event) => {
+- client/src/pages/MyWorkPage.tsx:614: <button
+- client/src/pages/MyWorkPage.tsx:617: onClick={() => setSelectedTaskId(task.id)}
+- client/src/pages/MyWorkPage.tsx:641: <button type="button" onClick={() => setModalPage((page) => Math.max(1, page - 1))} className="rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-700 dark:text-slate-200">
+- client/src/pages/MyWorkPage.tsx:645: <button type="button" onClick={() => setModalPage((page) => Math.min(totalPages, page + 1))} className="rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-700 dark:text-slate-200">
+- client/src/pages/MyWorkPage.tsx:673: <button type="button" onClick={() => setKpiOpen(false)} className="rounded-xl border border-slate-200 p-2 text-slate-500 dark:border-slate-700 dark:text-slate-300">
+- client/src/pages/ProfilePage.tsx:213: <button
+- client/src/pages/ProfilePage.tsx:215: onClick={() => setActiveTab('profile')}
+- client/src/pages/ProfilePage.tsx:261: <button
+- client/src/pages/ProfilePage.tsx:263: onClick={() => setActiveTab('profile')}
+- client/src/pages/ProfilePage.tsx:274: <button
+- client/src/pages/ProfilePage.tsx:276: onClick={() => setActiveTab('security')}
+- client/src/pages/ProfilePage.tsx:287: <button
+- client/src/pages/ProfilePage.tsx:289: onClick={() => setActiveTab('badges')}
+- client/src/pages/ProfilePage.tsx:313: <form onSubmit={handleUpdateProfile} className="space-y-5">
+- client/src/pages/ProfilePage.tsx:327: <button
+- client/src/pages/ProfilePage.tsx:330: onClick={() => handleSelectPredefinedAvatar(url)}
+- client/src/pages/ProfilePage.tsx:347: <input
+- client/src/pages/ProfilePage.tsx:350: onChange={handleAvatarFileUpload}
+- client/src/pages/ProfilePage.tsx:356: <input
+- client/src/pages/ProfilePage.tsx:359: onChange={(e) => setAvatarPreview(e.target.value)}
+- client/src/pages/ProfilePage.tsx:371: <input
+- client/src/pages/ProfilePage.tsx:375: onChange={(e) => setName(e.target.value)}
+- client/src/pages/ProfilePage.tsx:388: <input
+- client/src/pages/ProfilePage.tsx:391: onChange={(e) => setTitle(e.target.value)}
+- client/src/pages/ProfilePage.tsx:404: <input
+- client/src/pages/ProfilePage.tsx:407: onChange={(e) => setPhone(e.target.value)}
+- client/src/pages/ProfilePage.tsx:419: <input
+- client/src/pages/ProfilePage.tsx:428: <button
+- client/src/pages/ProfilePage.tsx:453: <form onSubmit={handleChangePassword} className="space-y-4 mt-5">
+- client/src/pages/ProfilePage.tsx:459: <input
+- client/src/pages/ProfilePage.tsx:463: onChange={(e) => setOldPassword(e.target.value)}
+- client/src/pages/ProfilePage.tsx:467: <button
+- client/src/pages/ProfilePage.tsx:469: onClick={() => setShowOldPass(!showOldPass)}
+- client/src/pages/ProfilePage.tsx:482: <input
+- client/src/pages/ProfilePage.tsx:486: onChange={(e) => setNewPassword(e.target.value)}
+- client/src/pages/ProfilePage.tsx:490: <button
+- client/src/pages/ProfilePage.tsx:492: onClick={() => setShowNewPass(!showNewPass)}
+- client/src/pages/ProfilePage.tsx:522: <input
+- client/src/pages/ProfilePage.tsx:526: onChange={(e) => setConfirmPassword(e.target.value)}
+- client/src/pages/ProfilePage.tsx:533: <button
+- client/src/pages/ProfilePage.tsx:557: <button
+- client/src/pages/ProfilePage.tsx:559: onClick={() => {
+- client/src/pages/ProjectsPage.tsx:403: <button
+- client/src/pages/ProjectsPage.tsx:405: onClick={() => setIsWorkloadModalOpen(true)}
+- client/src/pages/ProjectsPage.tsx:414: <button
+- client/src/pages/ProjectsPage.tsx:416: onClick={handleOpenCreateModal}
+- client/src/pages/ProjectsPage.tsx:428: <button
+- client/src/pages/ProjectsPage.tsx:430: onClick={() => setActiveTab('projects')}
+- client/src/pages/ProjectsPage.tsx:446: <button
+- client/src/pages/ProjectsPage.tsx:448: onClick={() => setActiveTab('my-tasks')}
+- client/src/pages/ProjectsPage.tsx:464: <button
+- client/src/pages/ProjectsPage.tsx:466: onClick={() => navigate('/calendar')}
+- client/src/pages/ProjectsPage.tsx:536: <input
+- client/src/pages/ProjectsPage.tsx:540: onChange={(e) => setSearchQuery(e.target.value)}
+- client/src/pages/ProjectsPage.tsx:546: <select
+- client/src/pages/ProjectsPage.tsx:548: onChange={(e) => setStatusFilter(e.target.value)}
+- client/src/pages/ProjectsPage.tsx:559: <select
+- client/src/pages/ProjectsPage.tsx:561: onChange={(e) => setDeptFilter(e.target.value)}
+- client/src/pages/ProjectsPage.tsx:580: <button
+- client/src/pages/ProjectsPage.tsx:582: onClick={() => setViewMode('grid')}
+- client/src/pages/ProjectsPage.tsx:592: <button
+- client/src/pages/ProjectsPage.tsx:594: onClick={() => setViewMode('list')}
+- client/src/pages/ProjectsPage.tsx:665: <button
+- client/src/pages/ProjectsPage.tsx:667: onClick={() => handleOpenEditModal(project)}
+- client/src/pages/ProjectsPage.tsx:673: <button
+- client/src/pages/ProjectsPage.tsx:675: onClick={() => setProjectToDelete(project)}
+- client/src/pages/ProjectsPage.tsx:766: <button
+- client/src/pages/ProjectsPage.tsx:768: onClick={() => navigate(`/projects/${project.id}/kanban`)}
+- client/src/pages/ProjectsPage.tsx:873: <button
+- client/src/pages/ProjectsPage.tsx:875: onClick={() => navigate(`/projects/${project.id}/kanban`)}
+- client/src/pages/ProjectsPage.tsx:882: <button
+- client/src/pages/ProjectsPage.tsx:884: onClick={() => handleOpenEditModal(project)}
+- client/src/pages/ProjectsPage.tsx:889: <button
+- client/src/pages/ProjectsPage.tsx:891: onClick={() => setProjectToDelete(project)}
+- client/src/pages/ProjectsPage.tsx:975: <input
+- client/src/pages/ProjectsPage.tsx:979: onChange={(e) => setMyTasksSearch(e.target.value)}
+- client/src/pages/ProjectsPage.tsx:985: <select
+- client/src/pages/ProjectsPage.tsx:987: onChange={(e) => setMyTasksStatusFilter(e.target.value)}
+- client/src/pages/ProjectsPage.tsx:1000: <button
+- client/src/pages/ProjectsPage.tsx:1002: onClick={() => setMyTasksDateFilter('ALL')}
+- client/src/pages/ProjectsPage.tsx:1011: <button
+- client/src/pages/ProjectsPage.tsx:1013: onClick={() => setMyTasksDateFilter('TODAY')}
+- client/src/pages/ProjectsPage.tsx:1022: <button
+- client/src/pages/ProjectsPage.tsx:1024: onClick={() => setMyTasksDateFilter('THIS_WEEK')}
+- client/src/pages/ProjectsPage.tsx:1033: <button
+- client/src/pages/ProjectsPage.tsx:1035: onClick={() => setMyTasksDateFilter('OVERDUE')}
+- client/src/pages/ProjectsPage.tsx:1093: <button
+- client/src/pages/ProjectsPage.tsx:1095: onClick={() => setSelectedTaskId(task.id)}
+- client/src/pages/ProjectsPage.tsx:1143: <select
+- client/src/pages/ProjectsPage.tsx:1145: onChange={(e) => handleQuickUpdateStatus(task.id, e.target.value as TaskStatus)}
+- client/src/pages/ProjectsPage.tsx:1166: <button
+- client/src/pages/ProjectsPage.tsx:1168: onClick={() => {
+- client/src/pages/ProjectsPage.tsx:1221: <button
+- client/src/pages/ProjectsPage.tsx:1223: onClick={() => setIsModalOpen(false)}
+- client/src/pages/ProjectsPage.tsx:1231: <form onSubmit={handleSaveProject} className="space-y-4">
+- client/src/pages/ProjectsPage.tsx:1236: <input
+- client/src/pages/ProjectsPage.tsx:1240: onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+- client/src/pages/ProjectsPage.tsx:1250: <textarea
+- client/src/pages/ProjectsPage.tsx:1253: onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+- client/src/pages/ProjectsPage.tsx:1264: <select
+- client/src/pages/ProjectsPage.tsx:1266: onChange={(e) => setFormData({ ...formData, departmentId: e.target.value })}
+- client/src/pages/ProjectsPage.tsx:1282: <select
+- client/src/pages/ProjectsPage.tsx:1284: onChange={(e) => setFormData({ ...formData, status: e.target.value as ProjectStatus })}
+- client/src/pages/ProjectsPage.tsx:1300: <input
+- client/src/pages/ProjectsPage.tsx:1303: onChange={(e) => setFormData({ ...formData, startDate: e.target.value })}
+- client/src/pages/ProjectsPage.tsx:1312: <input
+- client/src/pages/ProjectsPage.tsx:1315: onChange={(e) => setFormData({ ...formData, endDate: e.target.value })}
+- client/src/pages/ProjectsPage.tsx:1326: <select
+- client/src/pages/ProjectsPage.tsx:1328: onChange={(e) => setSelectedManagerId(e.target.value)}
+- client/src/pages/ProjectsPage.tsx:1348: <input
+- client/src/pages/ProjectsPage.tsx:1352: onChange={(e) => setMemberSearch(e.target.value)}
+- client/src/pages/ProjectsPage.tsx:1365: <input
+- client/src/pages/ProjectsPage.tsx:1368: onChange={(e) => {
+- client/src/pages/ProjectsPage.tsx:1393: <button
+- client/src/pages/ProjectsPage.tsx:1395: onClick={() => setIsModalOpen(false)}
+- client/src/pages/ProjectsPage.tsx:1401: <button
+- client/src/pages/ProjectsPage.tsx:1437: <button
+- client/src/pages/ProjectsPage.tsx:1439: onClick={() => setProjectToDelete(null)}
+- client/src/pages/ProjectsPage.tsx:1445: <button
+- client/src/pages/ProjectsPage.tsx:1447: onClick={handleDeleteProject}
+## G. Socket.IO
+- server/src/config/socket.ts:127: socket.emit('socket_error', { message: 'Bạn không có quyền tham gia phòng dự án này.' });
+- server/src/config/socket.ts:136: socket.emit('socket_error', { message: 'Không thể tham gia phòng dự án.' });
+- server/src/config/socket.ts:147: socket.on('join_project', joinProject);
+- server/src/config/socket.ts:148: socket.on('leave_project', leaveProject);
+- server/src/config/socket.ts:150: socket.on('project:join', joinProject);
+- server/src/config/socket.ts:151: socket.on('project:leave', leaveProject);
+- server/src/config/socket.ts:153: socket.on('task_moved', async (payload: TaskMovedPayload) => {
+- server/src/config/socket.ts:174: socket.emit('socket_error', { message: 'Trạng thái task không hợp lệ hoặc bạn không có quyền di chuyển task.' });
+- server/src/config/socket.ts:185: socket.emit('socket_error', { message: 'Không thể đồng bộ thay đổi task.' });
+- server/src/config/socket.ts:190: socket.on('disconnect', () => {
+- server/src/controllers/aiController.ts:172: io.to(`project:${currentTask.projectId}`).emit('task:wbs_generated', {
+- server/src/controllers/aiController.ts:807: io.to(`project:${existing.projectId}`).emit('task:status_changed', {
+- server/src/controllers/aiController.ts:814: io.to(`user:${userId}`).emit('task:status_changed', {
+- server/src/controllers/aiController.ts:819: io.to(`user:${userId}`).emit('task:completed', {
+- server/src/controllers/aiController.ts:823: io.emit('calendar:refresh', { taskId: targetId, status: 'DONE' });
+- server/src/controllers/aiController.ts:851: io.to(`project:${existing.projectId}`).emit('task:status_changed', {
+- server/src/controllers/aiController.ts:858: io.to(`user:${userId}`).emit('task:status_changed', {
+- server/src/controllers/aiController.ts:863: io.emit('calendar:refresh', { taskId: targetId, status: 'IN_PROGRESS' });
+- server/src/controllers/calendarController.ts:328: io.to(`user:${user.id}`).emit('task:created', newTask);
+- server/src/controllers/calendarController.ts:330: io.to(`project:${targetProjectId}`).emit('task:created', newTask);
+- server/src/controllers/calendarController.ts:331: io.emit('calendar:refresh');
+- server/src/controllers/taskController.ts:212: io.to(`project:${projectId}`).emit('task:created', task);
+- server/src/controllers/taskController.ts:684: io.to(`project:${task.projectId}`).emit('attachment_updated', {
+- server/src/controllers/taskController.ts:772: io.to(`project:${attachment.task.projectId}`).emit('attachment_updated', {
+- server/src/controllers/taskController.ts:1075: io.to(`project:${updatedTask.projectId}`).emit('task_updated', {
+- server/src/controllers/taskController.ts:1080: io.to(`project:${updatedTask.projectId}`).emit('task:updated', updatedTask);
+- server/src/controllers/taskController.ts:1103: io.to(`user:${updatedTask.assigneeId}`).emit('task:completed', {
+- server/src/controllers/taskController.ts:1270: io.to(`project:${currentTask.projectId}`).emit('task:status_changed', {
+- server/src/controllers/taskController.ts:1282: io.to(`user:${currentTask.assigneeId}`).emit('task:completed', {
+- server/src/controllers/taskController.ts:1408: io.to(`project:${currentTask.projectId}`).emit('task:status_changed', {
+- server/src/controllers/taskController.ts:1417: io.to(`user:${currentTask.assigneeId}`).emit('task:completed', {
+- server/src/controllers/taskController.ts:1506: io.to(`project:${currentTask.projectId}`).emit('task:status_changed', {
+- server/src/controllers/taskController.ts:1940: io.emit('task:deleted', { taskId: id, projectId: task.projectId });
+- server/src/controllers/taskController.ts:1941: io.emit('calendar:refresh');
+- server/src/controllers/taskController.ts:1943: io.to(`project:${task.projectId}`).emit('task:deleted', {
+- server/src/controllers/taskController.ts:2035: io.to(`project:${task.projectId}`).emit('task:comment_added', {
+- server/src/controllers/taskController.ts:2371: io.to(`project:${updatedTask.projectId}`).emit('task_updated', {
+- server/src/controllers/taskController.ts:2376: io.to(`project:${updatedTask.projectId}`).emit('task:updated', updatedTask);
+- server/src/controllers/taskController.ts:2492: io.to(`project:${task.projectId}`).emit('task:worklog_added', {
+- server/src/controllers/taskController.ts:2497: io.to(`project:${task.projectId}`).emit('task:updated', updatedTask);
+- server/src/controllers/workloadController.ts:438: io.to(`project:${projectId}`).emit('workload_rebalanced', eventPayload);
+- server/src/controllers/workloadController.ts:439: io.emit('workload_rebalanced', eventPayload);
+- server/src/controllers/workloadController.ts:443: io.to(`project:${projectId}`).emit('task:updated', t);
+- server/src/controllers/workloadController.ts:444: io.to(`project:${projectId}`).emit('task_updated', {
+- server/src/services/notificationService.ts:66: io.to(`user:${userId}`).emit('notification:new', notification);
+- server/src/utils/projectStatusSync.ts:79: io.to(`project:${projectId}`).emit('project:status_changed', {
+- server/src/utils/projectStatusSync.ts:85: io.emit('project:status_changed', {
+- client/src/components/NotificationBell.tsx:131: socket.on('notification:new', handleNewNotification);
+- client/src/components/RealtimeActivityFeed.tsx:134: socket.on('activity:new', handleNewActivity);
+- client/src/hooks/useSocket.ts:75: socket.emit('join_project', { projectId });
+- client/src/hooks/useSocket.ts:88: socket.on('connect', handleConnect);
+- client/src/hooks/useSocket.ts:89: socket.on('disconnect', handleDisconnect);
+- client/src/hooks/useSocket.ts:90: socket.on('connect_error', handleConnectError);
+- client/src/pages/AdminPage.tsx:280: activityEvents.forEach((event) => socket.on(event, scheduleAuditRefresh));
+- client/src/pages/CalendarPage.tsx:213: socket.on('task:deleted', handleTaskDeleted);
+- client/src/pages/CalendarPage.tsx:214: socket.on('calendar:refresh', handleCalendarRefresh);
+- client/src/pages/CalendarPage.tsx:215: socket.on('task:created', handleTaskCreated);
+- client/src/pages/KanbanPage.tsx:443: socket.on('task_updated', handleTaskUpdated);
+- client/src/pages/KanbanPage.tsx:444: socket.on('attachment_updated', handleAttachmentUpdated);
+- client/src/pages/KanbanPage.tsx:445: socket.on('task:created', handleTaskCreated);
+- client/src/pages/KanbanPage.tsx:446: socket.on('task:deleted', handleTaskDeleted);
+- client/src/pages/KanbanPage.tsx:470: socket.emit('task_moved', {
+- client/src/pages/ManagerDashboardPage.tsx:191: socket.on('projects:changed', refreshDashboard);
+## H. Tác vụ nền/cron
+- server/src/server.ts:21: import { startDeadlineReminderJob } from './jobs/deadlineReminderJob';
+- server/src/controllers/authController.ts:622: const { name, avatar, phone, jobTitle } = req.body;
+- server/src/controllers/authController.ts:633: if (jobTitle !== undefined) updateData.jobTitle = jobTitle ? String(jobTitle).trim() : null;
+- server/src/controllers/authController.ts:644: jobTitle: true,
+- server/src/controllers/userController.ts:64: jobTitle: true,
+- server/src/controllers/userController.ts:121: jobTitle: true,
+- server/src/controllers/userController.ts:1014: jobTitle: true,
+- server/src/controllers/userController.ts:1091: jobTitle: true,
+- server/src/jobs/deadlineReminderJob.ts:138: console.error('[Cron][DeadlineReminder] Lỗi toàn cục trong job nhắc deadline:', err?.message || err);
+- server/src/jobs/deadlineReminderJob.ts:145: * Khởi động cron job chạy mỗi giờ (phút 0) nếu ENABLE_CRON !== 'false'.
+- server/src/jobs/deadlineReminderJob.ts:154: cron.schedule('0 * * * *', () => {
+- server/src/jobs/deadlineReminderJob.ts:157: console.log('⏰ [Cron] Đã khởi động job nhắc deadline tự động (chạy mỗi giờ).');
+- server/src/routes/adminJobRoutes.ts:3: import { runDeadlineReminderJob } from '../jobs/deadlineReminderJob';
+- server/src/routes/adminJobRoutes.ts:10: * POST /api/admin/jobs/deadline-reminder/run
+- server/src/routes/adminJobRoutes.ts:11: * Cho phép ADMIN kích hoạt thủ công job nhắc deadline khi demo hoặc kiểm thử.
+- server/src/routes/adminJobRoutes.ts:13: router.post('/deadline-reminder/run', authorizeRoles('ADMIN'), async (req: AuthenticatedRequest, res: Response) => {
+- server/src/routes/adminJobRoutes.ts:25: message: 'Lỗi khi chạy job nhắc deadline.',
+- server/src/routes/index.ts:32: router.use('/admin/jobs', adminJobRoutes);
+- server/src/scripts/seedTestData.ts:50: create: { email, name, role, departmentId, isActive, password: passwordHash, jobTitle: 'Nhân viên kiểm thử' },
+- server/src/services/geminiService.ts:150: const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+- server/src/services/geminiService.ts:158: timer = setTimeout(() => reject(new Error(`Gemini request timeout sau ${timeoutMs}ms`)), timeoutMs);
+## I. Trạng thái tải/rỗng/lỗi/quyền
+- client/src/components/AdminAuditLogsTab.tsx:100: const [isLoading, setIsLoading] = useState(true);
+- client/src/components/AdminAuditLogsTab.tsx:101: const [errorMsg, setErrorMsg] = useState<string | null>(null);
+- client/src/components/AdminAuditLogsTab.tsx:199: toast.error(err?.response?.data?.message || 'Lỗi khi xuất Excel nhật ký hoạt động.');
+- client/src/components/AdminAuditLogsTab.tsx:239: {summary.byAction.length === 0 ? (
+- client/src/components/AdminAuditLogsTab.tsx:273: {summary.topUsers.length === 0 ? (
+- client/src/components/AdminAuditLogsTab.tsx:433: {isLoading ? (
+- client/src/components/AdminAuditLogsTab.tsx:438: ) : errorMsg ? (
+- client/src/components/AdminAuditLogsTab.tsx:444: <p className="text-xs text-slate-500 dark:text-slate-400 mb-4 max-w-md">{errorMsg}</p>
+- client/src/components/AdminAuditLogsTab.tsx:454: ) : items.length === 0 ? (
+- client/src/components/AdminAuditLogsTab.tsx:576: {!isLoading && !errorMsg && total > 0 && (
+- client/src/components/AIAssistantModal.tsx:51: const [isLoading, setIsLoading] = useState(false);
+- client/src/components/AIAssistantModal.tsx:53: const [errorMessage, setErrorMessage] = useState('');
+- client/src/components/AIAssistantModal.tsx:274: if (riskResults.length === 0) handleDetectRisks();
+- client/src/components/AIAssistantModal.tsx:289: {errorMessage && (
+- client/src/components/AIAssistantModal.tsx:291: {errorMessage}
+- client/src/components/AIAssistantModal.tsx:328: disabled={isLoading || !taskTitle.trim()}
+- client/src/components/AIAssistantModal.tsx:331: {isLoading ? (
+- client/src/components/AIAssistantModal.tsx:342: {isLoading && (
+- client/src/components/AIAssistantModal.tsx:358: {!isLoading && subTaskResults.length > 0 && (
+- client/src/components/AIAssistantModal.tsx:431: disabled={isLoading}
+- client/src/components/AIAssistantModal.tsx:450: {isLoading ? (
+- client/src/components/AIAssistantModal.tsx:474: disabled={isLoading}
+- client/src/components/AIAssistantModal.tsx:482: {isLoading ? (
+- client/src/components/AIAssistantModal.tsx:489: ) : riskResults.length === 0 ? (
+- client/src/components/AssigneeSuggestionBox.tsx:27: const [isLoading, setIsLoading] = useState(false);
+- client/src/components/AssigneeSuggestionBox.tsx:72: if (!isLoading && suggestions.length === 0) {
+- client/src/components/AssigneeSuggestionBox.tsx:86: {isLoading && (
+- client/src/components/BurndownEvmPanel.tsx:76: const [loading, setLoading] = useState(true);
+- client/src/components/BurndownEvmPanel.tsx:77: const [error, setError] = useState<string | null>(null);
+- client/src/components/BurndownEvmPanel.tsx:106: if (evmErr?.response?.status === 403) {
+- client/src/components/BurndownEvmPanel.tsx:125: if (loading) {
+- client/src/components/BurndownEvmPanel.tsx:134: if (error) {
+- client/src/components/BurndownEvmPanel.tsx:137: <span>{error}</span>
+- client/src/components/DashboardAiResponse.tsx:6: isLoading: boolean;
+- client/src/components/DashboardAiResponse.tsx:7: error: string | null;
+- client/src/components/DashboardAiResponse.tsx:28: isLoading,
+- client/src/components/DashboardAiResponse.tsx:29: error,
+- client/src/components/DashboardAiResponse.tsx:50: {isLoading ? (
+- client/src/components/DashboardAiResponse.tsx:60: ) : error ? (
+- client/src/components/DashboardAiResponse.tsx:61: <p role="alert" className="text-sm text-rose-600 dark:text-rose-300">{error}</p>
+- client/src/components/DashboardAiResponse.tsx:90: disabled={isLoading}
+- client/src/components/DashboardAiResponse.tsx:93: {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+- client/src/components/DashboardAiResponse.tsx:94: {isLoading ? 'Đang phân tích...' : buttonLabel}
+- client/src/components/GanttChart.tsx:100: const [loading, setLoading] = useState(true);
+- client/src/components/GanttChart.tsx:101: const [error, setError] = useState<string | null>(null);
+- client/src/components/GanttChart.tsx:209: if (loading) {
+- client/src/components/GanttChart.tsx:218: if (error) {
+- client/src/components/GanttChart.tsx:221: <span>{error}</span>
+- client/src/components/GanttChart.tsx:335: {timeline.orderedTasks.length === 0 ? (
+- client/src/components/NotificationBell.tsx:155: } catch (error) {
+- client/src/components/NotificationBell.tsx:156: console.error('Không thể tải thông báo:', error);
+- client/src/components/NotificationBell.tsx:187: } catch (error) {
+- client/src/components/NotificationBell.tsx:188: console.error('Không thể đánh dấu tất cả thông báo đã đọc:', error);
+- client/src/components/NotificationBell.tsx:189: toast.error('Không thể cập nhật trạng thái thông báo.');
+- client/src/components/NotificationBell.tsx:200: } catch (error) {
+- client/src/components/NotificationBell.tsx:201: console.error('Không thể đánh dấu thông báo đã đọc:', error);
+- client/src/components/NotificationBell.tsx:243: } catch (error) {
+- client/src/components/NotificationBell.tsx:244: console.warn('Không thể truy xuất thông tin dự án của task:', error);
+- client/src/components/NotificationBell.tsx:369: {displayedNotifications.length === 0 ? (
+- client/src/components/ProjectAiReportModal.tsx:118: const [isLoading, setIsLoading] = useState(false);
+- client/src/components/ProjectAiReportModal.tsx:120: const [errorMsg, setErrorMsg] = useState<string | null>(null);
+- client/src/components/ProjectAiReportModal.tsx:166: toast.error(msg);
+- client/src/components/ProjectAiReportModal.tsx:284: disabled={isLoading}
+- client/src/components/ProjectAiReportModal.tsx:287: {isLoading ? (
+- client/src/components/ProjectAiReportModal.tsx:304: {isLoading && (
+- client/src/components/ProjectAiReportModal.tsx:321: {!isLoading && errorMsg && (
+- client/src/components/ProjectAiReportModal.tsx:332: <p className="mt-1 text-xs text-rose-700 dark:text-rose-300">{errorMsg}</p>
+- client/src/components/ProjectAiReportModal.tsx:347: {!isLoading && !errorMsg && !report && (
+- client/src/components/ProjectAiReportModal.tsx:360: {!isLoading && !errorMsg && report && data && (
+- client/src/components/ProjectAiReportModal.tsx:479: {data.topRisks.length === 0 ? (
+- client/src/components/ProjectAiReportModal.tsx:517: {data.memberWorkloads.length === 0 ? (
+- client/src/components/RealtimeActivityFeed.tsx:99: const [isLoading, setIsLoading] = useState(false);
+- client/src/components/RealtimeActivityFeed.tsx:111: .catch((error) => {
+- client/src/components/RealtimeActivityFeed.tsx:112: console.error('Không thể tải lịch sử hoạt động:', error);
+- client/src/components/RealtimeActivityFeed.tsx:215: {isLoading ? (
+- client/src/components/RealtimeActivityFeed.tsx:227: ) : activities.length === 0 ? (
+- client/src/components/TaskDetailsModal.tsx:136: const [isLoading, setIsLoading] = useState(true);
+- client/src/components/TaskDetailsModal.tsx:138: const [isUploadingAttachment, setIsUploadingAttachment] = useState(false);
+- client/src/components/TaskDetailsModal.tsx:182: .catch((error: unknown) => {
+- client/src/components/TaskDetailsModal.tsx:183: console.error('Không thể tải danh sách người dùng cho chi tiết công việc:', error);
+- client/src/components/TaskDetailsModal.tsx:184: toast.error('Không thể tải danh sách người dùng.');
+- client/src/components/TaskDetailsModal.tsx:210: const [isLoadingActivities, setIsLoadingActivities] = useState(false);
+- client/src/components/TaskDetailsModal.tsx:256: .catch((error: unknown) => {
+- client/src/components/TaskDetailsModal.tsx:257: console.error('Không thể tải chi tiết công việc:', error);
+- client/src/components/TaskDetailsModal.tsx:258: if (active) toast.error('Không thể tải chi tiết công việc.');
+- client/src/components/TaskDetailsModal.tsx:276: .catch((err) => console.error('Lỗi tải audit log:', err))
+- client/src/components/TaskDetailsModal.tsx:321: setIsUploadingAttachment(true);
+- client/src/components/TaskDetailsModal.tsx:330: } catch (error: any) {
+- client/src/components/TaskDetailsModal.tsx:331: toast.error(error?.response?.data?.message || 'Không thể tải lên tệp đính kèm.');
+- client/src/components/TaskDetailsModal.tsx:333: setIsUploadingAttachment(false);
+- client/src/components/TaskDetailsModal.tsx:357: toast.error('Không thể xóa tệp đính kèm.');
+- client/src/components/TaskDetailsModal.tsx:375: } catch (error) {
+- client/src/components/TaskDetailsModal.tsx:376: toast.error('Không thể tải file đính kèm.');
+- client/src/components/TaskDetailsModal.tsx:385: toast.error('Ngày bắt đầu phải nhỏ hơn hoặc bằng hạn chót.');
+- client/src/components/TaskDetailsModal.tsx:417: } catch (error: any) {
+- client/src/components/TaskDetailsModal.tsx:418: toast.error(error?.response?.data?.message || 'Không thể lưu thông tin công việc.');
+- client/src/components/TaskDetailsModal.tsx:433: } catch (error: any) {
+- client/src/components/TaskDetailsModal.tsx:434: toast.error(error?.response?.data?.message || 'Không thể lưu thay đổi việc cá nhân.');
+- client/src/components/TaskDetailsModal.tsx:444: toast.error('Tiêu đề công việc không được để trống.');
+- client/src/components/TaskDetailsModal.tsx:490: } catch (error: any) {
+- client/src/components/TaskDetailsModal.tsx:491: toast.error(error?.response?.data?.message || 'Không thể thêm việc nhỏ.');
+- client/src/components/TaskDetailsModal.tsx:502: } catch (error: any) {
+- client/src/components/TaskDetailsModal.tsx:503: toast.error(error?.response?.data?.message || 'Không thể cập nhật việc nhỏ.');
+- client/src/components/TaskDetailsModal.tsx:513: } catch (error: any) {
+- client/src/components/TaskDetailsModal.tsx:514: toast.error(error?.response?.data?.message || 'Không thể xóa việc nhỏ.');
+- client/src/components/TaskDetailsModal.tsx:526: } catch (error: any) {
+- client/src/components/TaskDetailsModal.tsx:527: toast.error(error?.response?.data?.message || 'Không thể xóa việc cá nhân.');
+- client/src/components/TaskDetailsModal.tsx:537: toast.error('Vui lòng nhập số giờ làm việc hợp lệ lớn hơn 0.');
+- client/src/components/TaskDetailsModal.tsx:562: } catch (error: any) {
+- client/src/components/TaskDetailsModal.tsx:563: toast.error(error?.response?.data?.message || 'Không thể ghi nhận giờ làm.');
+- client/src/components/TaskDetailsModal.tsx:582: toast.error('Không thể thêm bình luận.');
+- client/src/components/TaskDetailsModal.tsx:619: } catch (error: any) {
+- client/src/components/TaskDetailsModal.tsx:620: toast.error(error?.response?.data?.message || 'Không thể tạo công việc con.');
+- client/src/components/TaskDetailsModal.tsx:640: toast.error('Không thể xóa công việc con.');
+- client/src/components/TaskDetailsModal.tsx:657: toast.error(err?.response?.data?.message || 'Không thể phân rã công việc bằng AI lúc này.');
+- client/src/components/TaskDetailsModal.tsx:673: toast.error(err?.response?.data?.message || 'Không thể phê duyệt công việc.');
+- client/src/components/TaskDetailsModal.tsx:690: } catch (error: any) {
+- client/src/components/TaskDetailsModal.tsx:691: toast.error(error?.response?.data?.message || 'Không thể cập nhật trạng thái công việc.');
+- client/src/components/TaskDetailsModal.tsx:706: } catch (error: any) {
+- client/src/components/TaskDetailsModal.tsx:707: toast.error(error?.response?.data?.message || 'Không thể cập nhật trạng thái công việc.');
+- client/src/components/TaskDetailsModal.tsx:716: toast.error('Vui lòng nhập lý do từ chối để nhân sự chỉnh sửa.');
+- client/src/components/TaskDetailsModal.tsx:728: toast.error(err?.response?.data?.message || 'Không thể từ chối công việc.');
+- client/src/components/TaskDetailsModal.tsx:743: toast.error('Lỗi cập nhật tiêu chí nghiệm thu.');
+- client/src/components/TaskDetailsModal.tsx:757: toast.error('Không thể thêm tiêu chí.');
+- client/src/components/TaskDetailsModal.tsx:769: toast.error('Không thể xóa tiêu chí.');
+- client/src/components/TaskDetailsModal.tsx:776: toast.error('Vui lòng chọn công việc để tạo liên kết.');
+- client/src/components/TaskDetailsModal.tsx:788: toast.error(err?.response?.data?.message || 'Không thể thêm liên kết phụ thuộc.');
+- client/src/components/TaskDetailsModal.tsx:801: toast.error('Không thể gỡ liên kết.');
+- client/src/components/TaskDetailsModal.tsx:984: {isLoading ? (
+- client/src/components/TaskDetailsModal.tsx:1117: {(!task.subTasks || task.subTasks.length === 0) && (
+- client/src/components/TaskDetailsModal.tsx:1194: disabled={isUploadingAttachment}
+- client/src/components/TaskDetailsModal.tsx:1197: {isUploadingAttachment ? <Loader2 className="h-4 w-4 animate-spin" /> : <UploadCloud className="h-4 w-4" />}
+- client/src/components/TaskDetailsModal.tsx:1236: {(!task.attachments || task.attachments.length === 0) && (
+- client/src/components/TaskDetailsModal.tsx:1256: {(!task.comments || task.comments.length === 0) && (
+- client/src/components/TaskDetailsModal.tsx:1508: {checklists.length === 0 && (
+- client/src/components/TaskDetailsModal.tsx:1696: {wbsSubtasks.length === 0 && (
+- client/src/components/TaskDetailsModal.tsx:1723: disabled={isUploadingAttachment}
+- client/src/components/TaskDetailsModal.tsx:1832: {dependencies.filter((d) => d.type === 'BLOCKED_BY').length === 0 && (
+- client/src/components/TaskDetailsModal.tsx:1874: {dependedBy.length === 0 && (
+- client/src/components/TaskDetailsModal.tsx:2188: {(!task.comments || task.comments.length === 0) && (
+- client/src/components/TaskDetailsModal.tsx:2226: {workLogsList.length === 0 && (
+- client/src/components/TaskDetailsModal.tsx:2235: {isLoadingActivities ? (
+- client/src/components/TaskDetailsModal.tsx:2250: {!isLoadingActivities && activities.length === 0 && (
+- client/src/components/WorkloadBalancingModal.tsx:51: const [loading, setLoading] = useState(false);
+- client/src/components/WorkloadBalancingModal.tsx:70: } catch (error: any) {
+- client/src/components/WorkloadBalancingModal.tsx:71: console.error('Lỗi khi tải dữ liệu phân bổ nhân sự:', error);
+- client/src/components/WorkloadBalancingModal.tsx:72: toast.error(error?.response?.data?.message || 'Không thể tải bản đồ tải nhân sự.');
+- client/src/components/WorkloadBalancingModal.tsx:108: if ((result.recommendations || []).length === 0) {
+- client/src/components/WorkloadBalancingModal.tsx:113: } catch (error: any) {
+- client/src/components/WorkloadBalancingModal.tsx:114: console.error('Lỗi khi chạy AI Rebalance:', error);
+- client/src/components/WorkloadBalancingModal.tsx:115: toast.error(error?.response?.data?.message || 'Không thể tạo đề xuất cân bằng tải.');
+- client/src/components/WorkloadBalancingModal.tsx:136: if (!aiRecommendations || aiRecommendations.length === 0) return;
+- client/src/components/WorkloadBalancingModal.tsx:147: toast.error('Vui lòng chọn ít nhất một đề xuất điều chuyển để áp dụng.');
+- client/src/components/WorkloadBalancingModal.tsx:181: } catch (error: any) {
+- client/src/components/WorkloadBalancingModal.tsx:182: console.error('Lỗi khi áp dụng điều chuyển:', error);
+- client/src/components/WorkloadBalancingModal.tsx:183: toast.error(error?.response?.data?.message || 'Không thể áp dụng điều chuyển tải.');
+- client/src/components/WorkloadBalancingModal.tsx:274: disabled={loading}
+- client/src/components/WorkloadBalancingModal.tsx:278: <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+- client/src/components/WorkloadBalancingModal.tsx:364: {loading ? (
+- client/src/components/WorkloadBalancingModal.tsx:369: ) : members.length === 0 ? (
+- client/src/components/WorkloadBalancingModal.tsx:371: Không tìm thấy thành viên hoặc công việc nào trong dự án này.
+- client/src/components/WorkloadBalancingModal.tsx:523: disabled={analyzingAi || loading}
+- client/src/components/WorkloadBalancingModal.tsx:540: {/* Hiệu ứng loading phân tích */}
+- client/src/components/WorkloadBalancingModal.tsx:574: {aiRecommendations.length === 0 ? (
+- client/src/components/auth/ProtectedRoute.tsx:10: const { isAuthenticated, isLoading } = useAppSelector((state) => state.auth);
+- client/src/components/auth/ProtectedRoute.tsx:17: if (isLoading) {
+- client/src/components/calendar/ScheduleSummaryModal.tsx:173: utterance.onerror = () => setIsSpeaking(false);
+- client/src/components/calendar/VoiceCommandModal.tsx:193: recognition.onerror = (event: any) => {
+- client/src/components/calendar/VoiceCommandModal.tsx:194: console.warn('SpeechRecognition error:', event.error);
+- client/src/components/calendar/VoiceCommandModal.tsx:195: if (event.error === 'not-allowed') {
+- client/src/components/calendar/VoiceCommandModal.tsx:196: toast.error('Vui lòng cấp quyền Micro trên trình duyệt để sử dụng giọng nói.');
+- client/src/components/calendar/VoiceCommandModal.tsx:277: toast.error('Chưa nhận diện được giọng nói. Vui lòng nói vào micro.');
+- client/src/components/kpi/KpiAiFeedbackModal.tsx:119: } catch (error: any) {
+- client/src/components/kpi/KpiAiFeedbackModal.tsx:121: error?.response?.data?.message ||
+- client/src/components/kpi/KpiAiFeedbackModal.tsx:123: toast.error(msg);
+- client/src/components/kpi/KpiAiFeedbackModal.tsx:138: toast.error(
+- client/src/components/kpi/KpiAiFeedbackModal.tsx:164: } catch (error: any) {
+- client/src/components/kpi/KpiAiFeedbackModal.tsx:166: error?.response?.data?.message ||
+- client/src/components/kpi/KpiAiFeedbackModal.tsx:168: toast.error(msg);
+- client/src/components/kpi/KpiAiFeedbackModal.tsx:193: toast.error('Không thể sao chép nội dung vào clipboard.');
+- client/src/components/kpi/PayrollWhatIfPanel.tsx:153: console.error('Lỗi mô phỏng lương 3P:', err);
+- client/src/components/layout/ActivityAndFocusDrawer.tsx:217: const { data: activities = [], isLoading: isLoadingActivities, refetch: refetchActivities } = useQuery({
+- client/src/components/layout/ActivityAndFocusDrawer.tsx:426: {isLoadingActivities ? (
+- client/src/components/layout/ActivityAndFocusDrawer.tsx:431: ) : activities.length === 0 ? (
+- client/src/components/payroll/PayrollTab.tsx:28: isLoading: boolean;
+- client/src/components/payroll/PayrollTab.tsx:59: isLoading,
+- client/src/components/payroll/PayrollTab.tsx:147: disabled={isConfirmingAll || isLoading || visibleRecords.length === 0}
+- client/src/components/payroll/PayrollTab.tsx:170: disabled={isExporting || isLoading || visibleRecords.length === 0}
+- client/src/components/payroll/PayrollTab.tsx:205: {isLoading ? (
+- client/src/components/payroll/PayrollTab.tsx:233: ) : visibleRecords.length === 0 ? (
+- client/src/components/ui/ConfirmDialog.tsx:16: isLoading?: boolean;
+- client/src/components/ui/ConfirmDialog.tsx:56: isLoading = false,
+- client/src/components/ui/ConfirmDialog.tsx:62: if (e.key === 'Escape' && !isLoading) {
+- client/src/components/ui/ConfirmDialog.tsx:66: [onCancel, isLoading]
+- client/src/components/ui/ConfirmDialog.tsx:99: if (!isLoading) onCancel();
+- client/src/components/ui/ConfirmDialog.tsx:114: disabled={isLoading}
+- client/src/components/ui/ConfirmDialog.tsx:145: disabled={isLoading}
+- client/src/components/ui/ConfirmDialog.tsx:154: disabled={isLoading}
+- client/src/components/ui/ConfirmDialog.tsx:157: {isLoading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+- client/src/components/ui/StatsCard.tsx:16: isLoading?: boolean;
+- client/src/components/ui/StatsCard.tsx:74: isLoading = false,
+- client/src/components/ui/StatsCard.tsx:112: if (isLoading) {
+- client/src/components/workload/WorkloadHeatmapModal.tsx:178: if (overloadedMembers.length === 0) {
+- client/src/components/workload/WorkloadHeatmapModal.tsx:184: if (idleMembers.length === 0) {
+- client/src/components/workload/WorkloadHeatmapModal.tsx:185: toast.error('Không tìm thấy nhân sự đang rảnh rỗi để điều chuyển công việc.');
+- client/src/components/workload/WorkloadHeatmapModal.tsx:215: if (suggestions.length === 0) {
+- client/src/components/workload/WorkloadHeatmapModal.tsx:216: toast.error('Các task của nhân sự quá tải đang trong trạng thái Đang làm (In Progress/Review) nên AI không thể tự động dời.');
+- client/src/components/workload/WorkloadHeatmapModal.tsx:227: if (!previewPlan || previewPlan.length === 0) return;
+- client/src/components/workload/WorkloadHeatmapModal.tsx:245: console.error('Lỗi rebalance:', err);
+- client/src/components/workload/WorkloadHeatmapModal.tsx:246: toast.error(err?.response?.data?.message || 'Không thể thực thi cân bằng tải.');
+- client/src/components/workload/WorkloadHeatmapModal.tsx:403: {memberWorkloads.length === 0 ? (
+- client/src/components/workload/WorkloadHeatmapModal.tsx:405: Không tìm thấy dữ liệu nhân sự để tính toán tải công việc.
+- client/src/pages/AdminPage.tsx:133: const [isLoading, setIsLoading] = useState(true);
+- client/src/pages/AdminPage.tsx:230: } catch (error) {
+- client/src/pages/AdminPage.tsx:231: console.error('Không thể tải toàn bộ dữ liệu quản trị:', error);
+- client/src/pages/AdminPage.tsx:232: toast.error('Lỗi khi cập nhật dữ liệu quản trị từ hệ thống.');
+- client/src/pages/AdminPage.tsx:251: } catch (error) {
+- client/src/pages/AdminPage.tsx:252: console.error('Không thể đồng bộ luồng nhật ký quản trị:', error);
+- client/src/pages/AdminPage.tsx:345: } catch (error: any) {
+- client/src/pages/AdminPage.tsx:346: toast.error(error?.response?.data?.message || 'Không thể cập nhật vai trò.');
+- client/src/pages/AdminPage.tsx:364: } catch (error: any) {
+- client/src/pages/AdminPage.tsx:365: toast.error(error?.response?.data?.message || 'Không thể cập nhật phòng ban.');
+- client/src/pages/AdminPage.tsx:383: } catch (error: any) {
+- client/src/pages/AdminPage.tsx:384: toast.error(error?.response?.data?.message || 'Không thể thay đổi trạng thái tài khoản.');
+- client/src/pages/AdminPage.tsx:392: toast.error('Vui lòng điền đầy đủ các trường bắt buộc.');
+- client/src/pages/AdminPage.tsx:396: toast.error('Mật khẩu tối thiểu phải 6 ký tự.');
+- client/src/pages/AdminPage.tsx:418: } catch (error: any) {
+- client/src/pages/AdminPage.tsx:419: toast.error(error?.response?.data?.message || 'Không thể tạo tài khoản người dùng.');
+- client/src/pages/AdminPage.tsx:430: toast.error('Mật khẩu mới phải có ít nhất 6 ký tự.');
+- client/src/pages/AdminPage.tsx:451: } catch (error: any) {
+- client/src/pages/AdminPage.tsx:452: toast.error(error?.response?.data?.message || 'Không thể đặt lại mật khẩu.');
+- client/src/pages/AdminPage.tsx:494: } catch (error: any) {
+- client/src/pages/AdminPage.tsx:495: toast.error(error?.response?.data?.message || 'Không thể lưu phòng ban.');
+- client/src/pages/AdminPage.tsx:510: } catch (error: any) {
+- client/src/pages/AdminPage.tsx:511: toast.error(error?.response?.data?.message || 'Không thể xóa phòng ban.');
+- client/src/pages/AdminPage.tsx:594: value={isLoading ? '—' : dashboardStats?.users.total ?? users.length}
+- client/src/pages/AdminPage.tsx:603: value={isLoading ? '—' : dashboardStats?.departments.total ?? departments.length}
+- client/src/pages/AdminPage.tsx:612: value={isLoading ? '—' : dashboardStats?.projects.total ?? projects.length}
+- client/src/pages/AdminPage.tsx:621: value={systemHealth?.status === 'ONLINE' ? 'ONLINE' : systemHealth?.status ?? (isLoading ? '…' : '—')}
+- client/src/pages/AdminPage.tsx:667: title={isLoading ? 'Đang tải nhân sự' : 'Chưa có tài khoản để hiển thị'}
+- client/src/pages/AdminPage.tsx:668: description={isLoading ? 'Danh sách sẽ xuất hiện trong giây lát.' : 'Tạo tài khoản mới để bắt đầu quản lý nhân sự.'}
+- client/src/pages/AdminPage.tsx:669: action={!isLoading && <button type="button" onClick={() => setIsCreateUserModalOpen(true)} className="role-accent-text text-sm font-semibold hover:underline">Thêm người dùng</button>}
+- client/src/pages/AdminPage.tsx:708: title={isLoading ? 'Đang đồng bộ nhật ký' : 'Chưa có hoạt động mới'}
+- client/src/pages/AdminPage.tsx:709: description={isLoading ? 'Các sự kiện sẽ xuất hiện tại đây.' : 'Hoạt động quản trị sẽ được ghi nhận và hiển thị ở đây.'}
+- client/src/pages/AdminPage.tsx:888: {currentUsers.length === 0 ? (
+- client/src/pages/AdminPage.tsx:891: Không tìm thấy người dùng phù hợp với điều kiện tìm kiếm.
+- client/src/pages/AdminPage.tsx:1195: {deptMembers.length === 0 && (
+- client/src/pages/AdminPage.tsx:1514: {currentAuditLogs.length === 0 ? (
+- client/src/pages/AIAssistantPage.tsx:205: } catch (error) {
+- client/src/pages/AIAssistantPage.tsx:206: console.error('Không thể tải danh sách dự án:', error);
+- client/src/pages/AIAssistantPage.tsx:250: toast.error('Vui lòng nhập mô tả hoặc User Story công việc.');
+- client/src/pages/AIAssistantPage.tsx:275: if (suggestions.length === 0) {
+- client/src/pages/AIAssistantPage.tsx:290: } catch (error: any) {
+- client/src/pages/AIAssistantPage.tsx:291: console.error('Lỗi khi phân tách task:', error);
+- client/src/pages/AIAssistantPage.tsx:292: toast.error('Không thể phân tách task. Vui lòng thử lại sau.');
+- client/src/pages/AIAssistantPage.tsx:301: if (selected.length === 0) {
+- client/src/pages/AIAssistantPage.tsx:302: toast.error('Vui lòng chọn ít nhất 1 task con để đưa vào bảng Kanban.');
+- client/src/pages/AIAssistantPage.tsx:322: } catch (error) {
+- client/src/pages/AIAssistantPage.tsx:323: console.error('Lỗi khi đẩy task vào Kanban:', error);
+- client/src/pages/AIAssistantPage.tsx:324: toast.error('Có lỗi xảy ra khi tạo task trên Kanban.');
+- client/src/pages/AIAssistantPage.tsx:331: toast.error('Vui lòng chọn dự án cần tổng hợp báo cáo.');
+- client/src/pages/AIAssistantPage.tsx:353: } catch (error) {
+- client/src/pages/AIAssistantPage.tsx:354: console.error('Lỗi khi sinh báo cáo:', error);
+- client/src/pages/AIAssistantPage.tsx:355: toast.error('Không thể sinh báo cáo. Vui lòng thử lại sau.');
+- client/src/pages/AIAssistantPage.tsx:362: if (generatedSubtasks.length === 0) return;
+- client/src/pages/AIAssistantPage.tsx:421: } catch (error: any) {
+- client/src/pages/AIAssistantPage.tsx:422: console.error('Lỗi khi gửi câu hỏi tới AI Live:', error);
+- client/src/pages/AIAssistantPage.tsx:470: toast.error('Không tìm thấy thông tin công việc chỉ định.');
+- client/src/pages/AIAssistantPage.tsx:914: {generatedSubtasks.length === 0 ? (
+- client/src/pages/ApprovalsPage.tsx:102: const [isLoading, setIsLoading] = useState<boolean>(true);
+- client/src/pages/ApprovalsPage.tsx:181: console.error('Lỗi khi fetch danh sách đề xuất:', err);
+- client/src/pages/ApprovalsPage.tsx:182: toast.error(err?.response?.data?.message || 'Không thể tải danh sách đề xuất.');
+- client/src/pages/ApprovalsPage.tsx:212: toast.error(err?.response?.data?.message || 'Không thể tạo đề xuất.');
+- client/src/pages/ApprovalsPage.tsx:238: toast.error(err?.response?.data?.message || 'Lỗi khi xử lý phê duyệt.');
+- client/src/pages/ApprovalsPage.tsx:252: toast.error(err?.response?.data?.message || 'Không thể hủy đề xuất này.');
+- client/src/pages/ApprovalsPage.tsx:272: toast.error(err?.response?.data?.message || 'Không thể xử lý thao tác hàng loạt.');
+- client/src/pages/ApprovalsPage.tsx:286: toast.error(err?.response?.data?.message || 'Không thể xóa đề xuất này.');
+- client/src/pages/ApprovalsPage.tsx:314: toast.error('Lý do từ chối là bắt buộc (tối thiểu 5 ký tự).');
+- client/src/pages/ApprovalsPage.tsx:359: toast.error('Lý do từ chối là bắt buộc (tối thiểu 5 ký tự).');
+- client/src/pages/ApprovalsPage.tsx:401: console.error('Lỗi khi phân tích AI:', err);
+- client/src/pages/ApprovalsPage.tsx:402: toast.error(err?.response?.data?.message || 'Không thể thẩm định đề xuất bằng AI.');
+- client/src/pages/ApprovalsPage.tsx:439: if (selectedIds.length === 0) return;
+- client/src/pages/ApprovalsPage.tsx:457: toast.error('Lý do từ chối hàng loạt là bắt buộc (tối thiểu 5 ký tự).');
+- client/src/pages/ApprovalsPage.tsx:470: toast.error('Vui lòng nhập tiêu đề đề xuất.');
+- client/src/pages/ApprovalsPage.tsx:474: toast.error('Vui lòng nhập mô tả chi tiết lý do đề xuất.');
+- client/src/pages/ApprovalsPage.tsx:480: toast.error('Vui lòng chọn công việc cần xin gia hạn deadline.');
+- client/src/pages/ApprovalsPage.tsx:484: toast.error('Vui lòng chọn hạn chót mới mong muốn.');
+- client/src/pages/ApprovalsPage.tsx:490: toast.error('Vui lòng chọn ngày bắt đầu và ngày kết thúc nghỉ phép.');
+- client/src/pages/ApprovalsPage.tsx:866: {isLoading ? (
+- client/src/pages/ApprovalsPage.tsx:871: ) : approvals.length === 0 ? (
+- client/src/pages/ApprovalsPage.tsx:878: Không tìm thấy đề xuất nào
+- client/src/pages/ApprovalsPage.tsx:907: disabled={pendingApprovalsOnScreen.length === 0}
+- client/src/pages/CalendarPage.tsx:149: const { data: calendarData, isLoading, refetch: refetchCalendar } = useQuery({
+- client/src/pages/CalendarPage.tsx:302: // silent check error
+- client/src/pages/CalendarPage.tsx:357: const toastId = toast.loading(`Đang dời hạn chót sang ngày ${dayFormatted}...`);
+- client/src/pages/CalendarPage.tsx:372: } catch (error: any) {
+- client/src/pages/CalendarPage.tsx:384: toast.error(
+- client/src/pages/CalendarPage.tsx:385: error.response?.data?.message || err2.response?.data?.message || 'Không thể dời hạn chót công việc.',
+- client/src/pages/CalendarPage.tsx:397: toast.error('Vui lòng nhập tiêu đề công việc / sự kiện.');
+- client/src/pages/CalendarPage.tsx:454: } catch (error: any) {
+- client/src/pages/CalendarPage.tsx:455: toast.error(error.response?.data?.message || 'Không thể tạo công việc. Vui lòng thử lại.');
+- client/src/pages/CalendarPage.tsx:481: const toastId = toast.loading('Đang xóa công việc...');
+- client/src/pages/CalendarPage.tsx:491: } catch (error: any) {
+- client/src/pages/CalendarPage.tsx:492: toast.error(error.response?.data?.message || 'Không thể xóa công việc.', { id: toastId });
+- client/src/pages/CalendarPage.tsx:586: toast.error('Vui lòng cung cấp tiêu đề công việc.');
+- client/src/pages/CalendarPage.tsx:590: const toastId = toast.loading(`⚡ Đang tự động thêm "${title.trim()}" vào ngày ${date}...`);
+- client/src/pages/CalendarPage.tsx:647: } catch (error: any) {
+- client/src/pages/CalendarPage.tsx:648: toast.error(error.response?.data?.message || 'Không thể tạo công việc tự động.', { id: toastId });
+- client/src/pages/CalendarPage.tsx:1608: {selectedDayItems.projects.length === 0 && selectedDayItems.tasks.length === 0 && (
+- client/src/pages/KanbanPage.tsx:47: static getDerivedStateFromError(error: Error) {
+- client/src/pages/KanbanPage.tsx:48: return { hasError: true, message: error?.message || 'Lỗi hiển thị thành phần.' };
+- client/src/pages/KanbanPage.tsx:168: const redirectMissingProject = useCallback((error: unknown) => {
+- client/src/pages/KanbanPage.tsx:170: typeof error === 'object' && error !== null && 'response' in error
+- client/src/pages/KanbanPage.tsx:171: ? (error as { response?: { status?: number } }).response?.status
+- client/src/pages/KanbanPage.tsx:241: .catch((error: unknown) => {
+- client/src/pages/KanbanPage.tsx:242: console.error('Không thể tải danh sách người thực hiện:', error);
+- client/src/pages/KanbanPage.tsx:339: .catch((error: unknown) => {
+- client/src/pages/KanbanPage.tsx:340: if (redirectMissingProject(error)) return;
+- client/src/pages/KanbanPage.tsx:341: console.error('Không thể tải công việc của dự án:', error);
+- client/src/pages/KanbanPage.tsx:342: toast.error('Không thể tải danh sách công việc.');
+- client/src/pages/KanbanPage.tsx:363: toast.error('Lỗi khi tạo việc bằng giọng nói: ' + (err?.response?.data?.message || err.message));
+- client/src/pages/KanbanPage.tsx:377: if (!highlightTaskId || tasks.length === 0) return;
+- client/src/pages/KanbanPage.tsx:485: } catch (error: any) {
+- client/src/pages/KanbanPage.tsx:486: console.error('Không thể cập nhật trạng thái công việc:', error);
+- client/src/pages/KanbanPage.tsx:487: const msg = error?.response?.data?.message || 'Không thể cập nhật trạng thái công việc.';
+- client/src/pages/KanbanPage.tsx:488: toast.error(msg, { duration: 5000 });
+- client/src/pages/KanbanPage.tsx:495: toast.error('Ngày bắt đầu phải nhỏ hơn hoặc bằng hạn hoàn thành.');
+- client/src/pages/KanbanPage.tsx:525: } catch (error) {
+- client/src/pages/KanbanPage.tsx:526: console.error('Không thể tạo công việc:', error);
+- client/src/pages/KanbanPage.tsx:527: toast.error('Không thể tạo công việc.');
+- client/src/pages/KanbanPage.tsx:1277: {colTasks.length === 0 && (
+- client/src/pages/KpiPage.tsx:110: const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+- client/src/pages/KpiPage.tsx:115: const [isLoadingAiReview, setIsLoadingAiReview] = useState(false);
+- client/src/pages/KpiPage.tsx:141: const { data: fetchedEmployees, isLoading } = useQuery({
+- client/src/pages/KpiPage.tsx:176: isLoading: isLoadingPayroll,
+- client/src/pages/KpiPage.tsx:194: isLoading: isLoadingWorkflow,
+- client/src/pages/KpiPage.tsx:236: } catch (error: unknown) {
+- client/src/pages/KpiPage.tsx:237: const message = axios.isAxiosError<{ message?: string }>(error)
+- client/src/pages/KpiPage.tsx:238: ? error.response?.data?.message
+- client/src/pages/KpiPage.tsx:240: toast.error(message || 'Không thể tính KPI. Vui lòng thử lại sau.');
+- client/src/pages/KpiPage.tsx:267: } catch (error: any) {
+- client/src/pages/KpiPage.tsx:268: toast.error(error.response?.data?.message || 'Không thể cập nhật điểm thưởng.');
+- client/src/pages/KpiPage.tsx:305: toast.error('Không nhận được nội dung nhận xét từ AI.');
+- client/src/pages/KpiPage.tsx:307: } catch (error: any) {
+- client/src/pages/KpiPage.tsx:308: toast.error(error.response?.data?.message || 'Không thể tạo nhận xét AI lúc này. Vui lòng thử lại.');
+- client/src/pages/KpiPage.tsx:323: toast.error('Không thể sao chép văn bản vào clipboard.');
+- client/src/pages/KpiPage.tsx:516: toast.error(err?.response?.data?.message || err?.message || 'Có lỗi khi xác nhận bảng lương.');
+- client/src/pages/KpiPage.tsx:554: toast.error(err?.response?.data?.message || err?.message || 'Có lỗi khi chốt lương hàng loạt.');
+- client/src/pages/KpiPage.tsx:589: toast.error(err?.response?.data?.message || err?.message || 'Có lỗi khi mở khóa kỳ lương.');
+- client/src/pages/KpiPage.tsx:600: } catch (error: unknown) {
+- client/src/pages/KpiPage.tsx:601: const message = axios.isAxiosError<{ message?: string }>(error)
+- client/src/pages/KpiPage.tsx:602: ? error.response?.data?.message
+- client/src/pages/KpiPage.tsx:604: toast.error(message || 'Không thể xuất Excel bảng lương. Vui lòng thử lại.');
+- client/src/pages/KpiPage.tsx:613: toast.error('Trình duyệt của bạn không hỗ trợ Web Speech API.');
+- client/src/pages/KpiPage.tsx:666: utterance.onerror = () => {
+- client/src/pages/KpiPage.tsx:668: toast.error('Không thể hoàn tất phát âm thanh AI.');
+- client/src/pages/KpiPage.tsx:694: toast.error(err.response?.data?.message || 'Không thể cập nhật tiến trình quy trình.');
+- client/src/pages/KpiPage.tsx:1242: {filteredEmployees.length === 0 ? (
+- client/src/pages/KpiPage.tsx:1828: isLoading={isLoadingPayroll}
+- client/src/pages/KpiPage.tsx:2217: disabled={isLoadingAiReview}
+- client/src/pages/KpiPage.tsx:2220: {isLoadingAiReview ? (
+- client/src/pages/KpiPage.tsx:2326: {isLoadingHistory ? (
+- client/src/pages/KpiPage.tsx:2330: ) : userHistoryLogs.length === 0 ? (
+- client/src/pages/LoginPage.tsx:26: const { isAuthenticated, user, login, isLoading } = useAuth();
+- client/src/pages/LoginPage.tsx:49: const error = searchParams.get('error');
+- client/src/pages/LoginPage.tsx:50: if (!error) return;
+- client/src/pages/LoginPage.tsx:52: toast.error(
+- client/src/pages/LoginPage.tsx:53: error === 'GoogleOAuthNotConfigured'
+- client/src/pages/LoginPage.tsx:126: toast.error(responseMessage || 'Không thể hoàn tất yêu cầu. Vui lòng kiểm tra thông tin và thử lại.');
+- client/src/pages/LoginPage.tsx:610: } catch (error: unknown) {
+- client/src/pages/LoginPage.tsx:611: const message = axios.isAxiosError<{ message?: string }>(error)
+- client/src/pages/LoginPage.tsx:612: ? error.response?.data?.message
+- client/src/pages/LoginPage.tsx:614: toast.error(message || 'Không thể gửi lại mã xác nhận.');
+- client/src/pages/LoginPage.tsx:668: } catch (error: unknown) {
+- client/src/pages/LoginPage.tsx:669: const message = axios.isAxiosError<{ message?: string }>(error)
+- client/src/pages/LoginPage.tsx:670: ? error.response?.data?.message
+- client/src/pages/LoginPage.tsx:672: toast.error(message || 'Không thể gửi lại mã khôi phục.');
+- client/src/pages/LoginPage.tsx:773: disabled={isLoading || isSubmitting}
+- client/src/pages/LoginPage.tsx:776: {isLoading || isSubmitting ? (
+- client/src/pages/ManagerDashboardPage.tsx:178: const { data, isLoading, isError, refetch } = useQuery({
+- client/src/pages/ManagerDashboardPage.tsx:347: } catch (error) {
+- client/src/pages/ManagerDashboardPage.tsx:348: console.error('Không thể phân tích rủi ro quản trị:', error);
+- client/src/pages/ManagerDashboardPage.tsx:349: const msg = error instanceof Error ? error.message : 'Không thể lấy phân tích từ AI. Vui lòng thử lại.';
+- client/src/pages/ManagerDashboardPage.tsx:351: toast.error(msg);
+- client/src/pages/ManagerDashboardPage.tsx:367: } catch (error) {
+- client/src/pages/ManagerDashboardPage.tsx:368: console.error('Không thể phê duyệt task:', error);
+- client/src/pages/ManagerDashboardPage.tsx:369: toast.error('Không thể phê duyệt công việc. Vui lòng thử lại.');
+- client/src/pages/ManagerDashboardPage.tsx:380: } catch (error) {
+- client/src/pages/ManagerDashboardPage.tsx:381: console.error('Không thể gửi yêu cầu chỉnh sửa:', error);
+- client/src/pages/ManagerDashboardPage.tsx:390: {items.length === 0 ? (
+- client/src/pages/ManagerDashboardPage.tsx:453: {isLoading ? (
+- client/src/pages/ManagerDashboardPage.tsx:661: isLoading={isAiLoading}
+- client/src/pages/ManagerDashboardPage.tsx:662: error={aiError}
+- client/src/pages/MyWorkPage.tsx:153: const { data, isLoading, isError, refetch } = useQuery<MyWorkResponse>({
+- client/src/pages/MyWorkPage.tsx:224: } catch (error) {
+- client/src/pages/MyWorkPage.tsx:225: console.error('Không thể cập nhật subtask:', error);
+- client/src/pages/MyWorkPage.tsx:233: } catch (error) {
+- client/src/pages/MyWorkPage.tsx:234: console.error('Không thể cập nhật trạng thái task:', error);
+- client/src/pages/MyWorkPage.tsx:244: } catch (error) {
+- client/src/pages/MyWorkPage.tsx:245: console.error('Không thể phân tích công việc cá nhân:', error);
+- client/src/pages/MyWorkPage.tsx:246: setAiError(error instanceof Error ? error.message : 'Không thể lấy phân tích từ AI. Vui lòng thử lại.');
+- client/src/pages/MyWorkPage.tsx:282: {isLoading ? (
+- client/src/pages/MyWorkPage.tsx:419: isLoading={isAiLoading}
+- client/src/pages/MyWorkPage.tsx:420: error={aiError}
+- client/src/pages/MyWorkPage.tsx:635: Không có dữ liệu phù hợp.
+- client/src/pages/OAuthCallbackPage.tsx:22: toast.error('Đăng nhập Google không thành công.');
+- client/src/pages/OAuthCallbackPage.tsx:49: toast.error('Không thể hoàn tất phiên đăng nhập Google.');
+- client/src/pages/ProfilePage.tsx:37: const { user, updateProfile, isLoading } = useAuth();
+- client/src/pages/ProfilePage.tsx:85: toast.error('Vui lòng nhập họ và tên.');
+- client/src/pages/ProfilePage.tsx:113: toast.error('Không thể cập nhật hồ sơ. Vui lòng thử lại.');
+- client/src/pages/ProfilePage.tsx:120: toast.error('Vui lòng nhập đầy đủ thông tin mật khẩu.');
+- client/src/pages/ProfilePage.tsx:124: toast.error('Mật khẩu mới phải có ít nhất 6 ký tự.');
+- client/src/pages/ProfilePage.tsx:128: toast.error('Mật khẩu xác nhận không khớp.');
+- client/src/pages/ProfilePage.tsx:132: toast.error('Mật khẩu mới phải khác mật khẩu hiện tại.');
+- client/src/pages/ProfilePage.tsx:144: toast.error(err?.response?.data?.message || 'Đổi mật khẩu thất bại.');
+- client/src/pages/ProfilePage.tsx:159: toast.error('Kích thước ảnh tối đa là 2MB.');
+- client/src/pages/ProfilePage.tsx:430: disabled={isLoading}
+- client/src/pages/ProfilePage.tsx:434: <span>{isLoading ? 'Đang lưu...' : 'Lưu Thay Đổi'}</span>
+- client/src/pages/ProjectsPage.tsx:138: const { data: projects = [], isLoading: isLoadingProjects } = useQuery({
+- client/src/pages/ProjectsPage.tsx:150: const { data: myTasksRaw, isLoading: isLoadingMyTasks, refetch: refetchMyTasks } = useQuery({
+- client/src/pages/ProjectsPage.tsx:274: console.error('Lỗi khi cập nhật trạng thái task:', err);
+- client/src/pages/ProjectsPage.tsx:275: toast.error('Không thể cập nhật trạng thái công việc.');
+- client/src/pages/ProjectsPage.tsx:315: toast.error('Vui lòng nhập tên dự án.');
+- client/src/pages/ProjectsPage.tsx:347: console.error('Lỗi khi lưu dự án:', err);
+- client/src/pages/ProjectsPage.tsx:348: toast.error(err.response?.data?.message || 'Không thể lưu thông tin dự án.');
+- client/src/pages/ProjectsPage.tsx:363: console.error('Lỗi khi xóa dự án:', err);
+- client/src/pages/ProjectsPage.tsx:364: toast.error(err.response?.data?.message || 'Không thể xóa dự án.');
+- client/src/pages/ProjectsPage.tsx:609: {isLoadingProjects ? (
+- client/src/pages/ProjectsPage.tsx:615: ) : filteredProjects.length === 0 ? (
+- client/src/pages/ProjectsPage.tsx:618: <h3 className="text-base font-bold text-slate-800 dark:text-slate-200">Không tìm thấy dự án</h3>
+- client/src/pages/ProjectsPage.tsx:1048: {isLoadingMyTasks ? (
+- client/src/pages/ProjectsPage.tsx:1054: ) : filteredMyTasks.length === 0 ? (
+- client/src/pages/ProjectsPage.tsx:1386: {departmentUsers.length === 0 && (
+
+- Tổng dòng kiểm kê: 2342

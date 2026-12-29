@@ -256,9 +256,6 @@ export const CalendarPage: React.FC = () => {
     return uniqueTasks;
   }, [tasks, createdTasks]);
 
-  // DEBUG LOG theo đúng yêu cầu đề bài
-  console.log("CALENDAR RAW TASKS:", allTasksList);
-
   // 2. Fetch Projects List for Quick Task Select dropdown
   const { data: projectOptions = [] } = useQuery<Array<{ id: string; name: string }>>({
     queryKey: ['user-projects-select'],
